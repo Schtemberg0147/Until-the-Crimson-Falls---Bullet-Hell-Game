@@ -54,12 +54,25 @@ func _create_blade_node(angle: float) -> Area2D:
 
 	var visual := Polygon2D.new()
 	visual.color = Color(0.68, 0.88, 1.0, 0.9)
-	visual.polygon = PackedVector2Array(-14, -3.5, 8, -4.5, 18, 0, 8, 4.5, -14, 3.5, -10, 0)
+	visual.polygon = PackedVector2Array([
+		Vector2(-14, -3.5),
+		Vector2(8, -4.5),
+		Vector2(18, 0),
+		Vector2(8, 4.5),
+		Vector2(-14, 3.5),
+		Vector2(-10, 0),
+	])
 	blade.add_child(visual)
 
 	var core := Polygon2D.new()
 	core.color = Color(0.96, 0.92, 1.0, 1.0)
-	core.polygon = PackedVector2Array(-8, -1.5, 11, -1.5, 15, 0, 11, 1.5, -8, 1.5)
+	core.polygon = PackedVector2Array([
+		Vector2(-8, -1.5),
+		Vector2(11, -1.5),
+		Vector2(15, 0),
+		Vector2(11, 1.5),
+		Vector2(-8, 1.5),
+	])
 	blade.add_child(core)
 
 	return blade
