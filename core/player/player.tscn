@@ -1,0 +1,86 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://core/player/player.gd" id="1_player"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_feet"]
+size = Vector2(20, 10)
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_slash"]
+radius = 22.0
+height = 76.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurtbox"]
+radius = 10.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_parry"]
+radius = 42.0
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+
+[node name="BodyVisual" type="Polygon2D" parent="."]
+color = Color(0.28, 0.56, 0.9, 1)
+polygon = PackedVector2Array(-16, -24, 16, -24, 16, 24, -16, 24)
+
+[node name="FeetCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, 19)
+shape = SubResource("RectangleShape2D_feet")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0
+
+[node name="WeaponPivot" type="Node2D" parent="."]
+
+[node name="WeaponVisual" type="Polygon2D" parent="WeaponPivot"]
+position = Vector2(32, 0)
+color = Color(0.85, 0.88, 0.94, 1)
+polygon = PackedVector2Array(-14, -4, 12, -4, 22, 0, 12, 4, -14, 4)
+
+[node name="SlashArea" type="Area2D" parent="WeaponPivot"]
+collision_layer = 16
+collision_mask = 4
+monitorable = false
+
+[node name="SlashCollision" type="CollisionShape2D" parent="WeaponPivot/SlashArea"]
+position = Vector2(40, 0)
+shape = SubResource("CapsuleShape2D_slash")
+disabled = true
+
+[node name="SlashVisual" type="Polygon2D" parent="WeaponPivot/SlashArea"]
+visible = false
+color = Color(0.95, 0.25, 0.35, 0.65)
+polygon = PackedVector2Array(26, -34, 44, -26, 56, -12, 60, 0, 56, 12, 44, 26, 26, 34, 38, 18, 44, 0, 38, -18)
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 8
+monitoring = false
+
+[node name="HurtboxCollision" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurtbox")
+
+[node name="ParryShield" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 12
+
+[node name="ParryShieldCollision" type="CollisionShape2D" parent="ParryShield"]
+shape = SubResource("CircleShape2D_parry")
+disabled = true
+
+[node name="ParryShieldVisual" type="Line2D" parent="ParryShield"]
+visible = false
+points = PackedVector2Array(42, 0, 40.57, 10.87, 36.37, 21, 29.7, 29.7, 21, 36.37, 10.87, 40.57, 0, 42, -10.87, 40.57, -21, 36.37, -29.7, 29.7, -36.37, 21, -40.57, 10.87, -42, 0, -40.57, -10.87, -36.37, -21, -29.7, -29.7, -21, -36.37, -10.87, -40.57, 0, -42, 10.87, -40.57, 21, -36.37, 29.7, -29.7, 36.37, -21, 40.57, -10.87)
+closed = true
+width = 4.0
+default_color = Color(1, 1, 1, 1)
+
+[node name="ShieldFill" type="Polygon2D" parent="ParryShield/ParryShieldVisual"]
+color = Color(1, 1, 1, 0.22)
+polygon = PackedVector2Array(42, 0, 40.57, 10.87, 36.37, 21, 29.7, 29.7, 21, 36.37, 10.87, 40.57, 0, 42, -10.87, 40.57, -21, 36.37, -29.7, 29.7, -36.37, 21, -40.57, 10.87, -42, 0, -40.57, -10.87, -36.37, -21, -29.7, -29.7, -21, -36.37, -10.87, -40.57, 0, -42, 10.87, -40.57, 21, -36.37, 29.7, -29.7, 36.37, -21, 40.57, -10.87)
+
+[node name="ParryTimer" type="Timer" parent="."]
+wait_time = 0.26
+one_shot = true
