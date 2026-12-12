@@ -94,7 +94,9 @@ func _on_body_entered(body: Node2D) -> void:
 			body.receive_projectile(self)
 	else:
 		if body is CollisionObject2D and (body.collision_layer & LAYER_ENEMIES) != 0:
-			if body.has_method("take_damage"):
+			if body is EnemyBase:
+				body.take_damage(damage, direction, 180.0)
+			elif body.has_method("take_damage"):
 				body.take_damage(damage)
 			consume()
 
