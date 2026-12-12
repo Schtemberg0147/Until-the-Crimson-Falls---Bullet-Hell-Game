@@ -1,0 +1,47 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/enemies/acolyte.gd" id="1_acolyte"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_acolyte_body"]
+radius = 15.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_acolyte_contact"]
+radius = 18.0
+
+[node name="CrimsonAcolyte" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("1_acolyte")
+max_hp = 45.0
+move_speed = 80.0
+contact_damage = 10.0
+xp_drop = 20
+
+[node name="BodyVisual" type="Polygon2D" parent="."]
+color = Color(0.38, 0.08, 0.14, 1)
+polygon = PackedVector2Array(0, -22, 17, 16, -17, 16)
+
+[node name="HoodTrim" type="Polygon2D" parent="."]
+color = Color(0.58, 0.12, 0.22, 1)
+polygon = PackedVector2Array(0, -14, 8, -2, -8, -2)
+
+[node name="LeftEye" type="Polygon2D" parent="."]
+position = Vector2(-4, -5)
+color = Color(1, 0.18, 0.3, 1)
+polygon = PackedVector2Array(-2, -1.5, 2, -1.5, 2, 1.5, -2, 1.5)
+
+[node name="RightEye" type="Polygon2D" parent="."]
+position = Vector2(4, -5)
+color = Color(1, 0.18, 0.3, 1)
+polygon = PackedVector2Array(-2, -1.5, 2, -1.5, 2, 1.5, -2, 1.5)
+
+[node name="BodyCollision" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_acolyte_body")
+
+[node name="ContactArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="ContactCollision" type="CollisionShape2D" parent="ContactArea"]
+shape = SubResource("CircleShape2D_acolyte_contact")
