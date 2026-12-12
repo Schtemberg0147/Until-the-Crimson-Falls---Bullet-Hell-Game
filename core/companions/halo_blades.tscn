@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/companions/halo_blades.gd" id="1_halo_blades"]
+
+[node name="HaloBlades" type="Node2D"]
+visible = false
+z_index = 2
+script = ExtResource("1_halo_blades")

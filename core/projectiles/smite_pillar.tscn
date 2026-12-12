@@ -1,0 +1,38 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/projectiles/smite_pillar.gd" id="1_smite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_smite"]
+radius = 75.0
+
+[node name="SmitePillar" type="Area2D"]
+z_index = 2
+collision_layer = 16
+collision_mask = 4
+monitorable = false
+script = ExtResource("1_smite")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_smite")
+
+[node name="SpriteSlot" type="Sprite2D" parent="."]
+
+[node name="TelegraphRing" type="Line2D" parent="."]
+points = PackedVector2Array(75, 0, 72.44, 19.41, 64.95, 37.5, 53.03, 53.03, 37.5, 64.95, 19.41, 72.44, 0, 75, -19.41, 72.44, -37.5, 64.95, -53.03, 53.03, -64.95, 37.5, -72.44, 19.41, -75, 0, -72.44, -19.41, -64.95, -37.5, -53.03, -53.03, -37.5, -64.95, -19.41, -72.44, 0, -75, 19.41, -72.44, 37.5, -64.95, 53.03, -53.03, 64.95, -37.5, 72.44, -19.41)
+closed = true
+width = 3.5
+default_color = Color(1, 0.9, 0.45, 0.9)
+
+[node name="TelegraphFill" type="Polygon2D" parent="."]
+color = Color(1, 0.86, 0.35, 0.22)
+polygon = PackedVector2Array(75, 0, 72.44, 19.41, 64.95, 37.5, 53.03, 53.03, 37.5, 64.95, 19.41, 72.44, 0, 75, -19.41, 72.44, -37.5, 64.95, -53.03, 53.03, -64.95, 37.5, -72.44, 19.41, -75, 0, -72.44, -19.41, -64.95, -37.5, -53.03, -53.03, -37.5, -64.95, -19.41, -72.44, 0, -75, 19.41, -72.44, 37.5, -64.95, 53.03, -53.03, 64.95, -37.5, 72.44, -19.41)
+
+[node name="BeamVisual" type="Polygon2D" parent="."]
+visible = false
+color = Color(1, 0.88, 0.42, 0.78)
+polygon = PackedVector2Array(-42, -620, 42, -620, 56, 10, -56, 10)
+
+[node name="BeamCore" type="Polygon2D" parent="."]
+visible = false
+color = Color(1, 0.98, 0.9, 0.95)
+polygon = PackedVector2Array(-18, -620, 18, -620, 24, 6, -24, 6)
