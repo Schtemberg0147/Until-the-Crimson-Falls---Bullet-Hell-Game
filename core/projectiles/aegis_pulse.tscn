@@ -1,0 +1,25 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/projectiles/aegis_pulse.gd" id="1_aegis_pulse"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_pulse"]
+radius = 16.0
+
+[node name="AegisPulse" type="Area2D"]
+collision_layer = 16
+collision_mask = 12
+monitorable = false
+script = ExtResource("1_aegis_pulse")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_pulse")
+
+[node name="RingLine" type="Line2D" parent="."]
+points = PackedVector2Array(42, 0, 40.57, 10.87, 36.37, 21, 29.7, 29.7, 21, 36.37, 10.87, 40.57, 0, 42, -10.87, 40.57, -21, 36.37, -29.7, 29.7, -36.37, 21, -40.57, 10.87, -42, 0, -40.57, -10.87, -36.37, -21, -29.7, -29.7, -21, -36.37, -10.87, -40.57, 0, -42, 10.87, -40.57, 21, -36.37, 29.7, -29.7, 36.37, -21, 40.57, -10.87)
+closed = true
+width = 5.0
+default_color = Color(0.95, 0.78, 0.35, 0.9)
+
+[node name="RingFill" type="Polygon2D" parent="."]
+color = Color(0.95, 0.78, 0.35, 0.2)
+polygon = PackedVector2Array(42, 0, 40.57, 10.87, 36.37, 21, 29.7, 29.7, 21, 36.37, 10.87, 40.57, 0, 42, -10.87, 40.57, -21, 36.37, -29.7, 29.7, -36.37, 21, -40.57, 10.87, -42, 0, -40.57, -10.87, -36.37, -21, -29.7, -29.7, -21, -36.37, -10.87, -40.57, 0, -42, 10.87, -40.57, 21, -36.37, 29.7, -29.7, 36.37, -21, 40.57, -10.87)

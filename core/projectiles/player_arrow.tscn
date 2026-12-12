@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/projectiles/player_arrow.gd" id="1_player_arrow"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_arrow"]
+size = Vector2(26, 8)
+
+[node name="PlayerArrow" type="Area2D"]
+collision_layer = 16
+collision_mask = 13
+monitorable = false
+script = ExtResource("1_player_arrow")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_arrow")
+
+[node name="ArrowVisual" type="Polygon2D" parent="."]
+color = Color(0.82, 0.74, 0.98, 1)
+polygon = PackedVector2Array(-14, -3, 6, -3, 16, 0, 6, 3, -14, 3, -10, 0)
+
+[node name="ArrowCore" type="Polygon2D" parent="."]
+color = Color(0.96, 0.94, 1, 1)
+polygon = PackedVector2Array(-8, -1.2, 8, -1.2, 13, 0, 8, 1.2, -8, 1.2)
+
+[node name="SpectralWaveVisual" type="Polygon2D" parent="."]
+visible = false
+color = Color(0.72, 0.45, 0.98, 0.9)
+polygon = PackedVector2Array(-10, -28, 6, -20, 14, -8, 17, 0, 14, 8, 6, 20, -10, 28, 0, 14, 4, 0, 0, -14)

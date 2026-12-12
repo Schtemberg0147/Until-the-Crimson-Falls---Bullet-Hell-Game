@@ -1,0 +1,26 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/projectiles/boss_chest.gd" id="1_chest"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_chest"]
+radius = 16.0
+
+[node name="BossChest" type="Area2D"]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("1_chest")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_chest")
+
+[node name="ChestBody" type="Polygon2D" parent="."]
+color = Color(0.95, 0.76, 0.2, 1)
+polygon = PackedVector2Array(-14, -10, 14, -10, 14, 10, -14, 10)
+
+[node name="ChestTrim" type="Polygon2D" parent="."]
+color = Color(0.65, 0.14, 0.24, 1)
+polygon = PackedVector2Array(-14, -3, 14, -3, 14, 2, -14, 2)
+
+[node name="ChestClasp" type="Polygon2D" parent="."]
+color = Color(1, 0.96, 0.8, 1)
+polygon = PackedVector2Array(-3, -4, 3, -4, 3, 4, -3, 4)

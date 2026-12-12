@@ -1,0 +1,26 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/projectiles/starfall_zone.gd" id="1_starfall"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_starfall"]
+radius = 110.0
+
+[node name="StarfallZone" type="Area2D"]
+z_index = -2
+collision_layer = 16
+collision_mask = 4
+monitorable = false
+script = ExtResource("1_starfall")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_starfall")
+
+[node name="RingLine" type="Line2D" parent="."]
+points = PackedVector2Array(110, 0, 106.25, 28.47, 95.26, 55, 77.78, 77.78, 55, 95.26, 28.47, 106.25, 0, 110, -28.47, 106.25, -55, 95.26, -77.78, 77.78, -95.26, 55, -106.25, 28.47, -110, 0, -106.25, -28.47, -95.26, -55, -77.78, -77.78, -55, -95.26, -28.47, -106.25, 0, -110, 28.47, -106.25, 55, -95.26, 77.78, -77.78, 95.26, -55, 106.25, -28.47)
+closed = true
+width = 3.0
+default_color = Color(0.82, 0.56, 1, 0.85)
+
+[node name="ZoneFill" type="Polygon2D" parent="."]
+color = Color(0.62, 0.28, 0.95, 0.16)
+polygon = PackedVector2Array(110, 0, 106.25, 28.47, 95.26, 55, 77.78, 77.78, 55, 95.26, 28.47, 106.25, 0, 110, -28.47, 106.25, -55, 95.26, -77.78, 77.78, -95.26, 55, -106.25, 28.47, -110, 0, -106.25, -28.47, -95.26, -55, -77.78, -77.78, -55, -95.26, -28.47, -106.25, 0, -110, 28.47, -106.25, 55, -95.26, 77.78, -77.78, 95.26, -55, 106.25, -28.47)

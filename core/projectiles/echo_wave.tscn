@@ -1,0 +1,20 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/projectiles/echo_wave.gd" id="1_echo_wave"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_wave"]
+radius = 14.0
+height = 68.0
+
+[node name="EchoWave" type="Area2D"]
+collision_layer = 16
+collision_mask = 5
+monitorable = false
+script = ExtResource("1_echo_wave")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CapsuleShape2D_wave")
+
+[node name="WaveVisual" type="Polygon2D" parent="."]
+color = Color(0.75, 0.88, 1, 0.75)
+polygon = PackedVector2Array(-10, -34, 6, -24, 15, -10, 18, 0, 15, 10, 6, 24, -10, 34, 1, 18, 5, 0, 1, -18)
