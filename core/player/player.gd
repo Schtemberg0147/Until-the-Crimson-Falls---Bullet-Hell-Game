@@ -2,6 +2,8 @@ extends CharacterBody2D
 
 signal hp_changed(current: float, max_hp: float)
 signal guard_changed(current: float, max_guard: float, is_broken: bool)
+signal xp_changed(current_xp: int, xp_to_next_level: int, level: int)
+signal leveled_up(new_level: int)
 signal parry_succeeded
 signal died
 
@@ -16,6 +18,7 @@ const PARRY_GUARD_REFUND: float = 25.0
 const PARRY_HITSTOP_DURATION: float = 0.06
 const PARRY_HITSTOP_TIMESCALE: float = 0.05
 const INVULN_DURATION: float = 0.35
+const XP_LEVEL_SCALING: float = 1.35
 
 @export var aim_smooth_speed: float = 18.0
 @export var swing_half_angle_deg: float = 70.0
@@ -29,6 +32,7 @@ const INVULN_DURATION: float = 0.35
 @onready var parry_shield: Area2D = $ParryShield
 @onready var parry_shield_collision: CollisionShape2D = $ParryShield/ParryShieldCollision
 @onready var parry_shield_visual: Line2D = $ParryShield/ParryShieldVisual
+@onready var pickup_magnet: Area2D = $PickupMagnet
 @onready var parry_timer: Timer = $ParryTimer
 
 var max_hp: float = 100.0
@@ -39,6 +43,10 @@ var attack_speed: float = 1.35
 var max_guard: float = 100.0
 var current_guard: float = 100.0
 var parry_window: float = 0.26
+
+var level: int = 1
+var current_xp: int = 0
+var xp_to_next_level: int = 50
 
 var is_parrying: bool = false
 var is_blocking: bool = false
@@ -60,6 +68,7 @@ var _flash_tween: Tween
 var _shield_flash_tween: Tween
 var _invuln_tween: Tween
 var _hit_bodies: Array[Node2D] = []
+var _parried_bodies: Array[Node2D] = []
 
 var _default_body_color: Color
 var _default_weapon_color: Color
@@ -67,6 +76,7 @@ var _default_slash_color: Color
 
 
 func _ready() -> void:
+	add_to_group("player")
 	_load_stats_from_game_state()
 	_default_body_color = body_visual.color
 	_default_weapon_color = weapon_visual.color
@@ -84,6 +94,7 @@ func _ready() -> void:
 	slash_area.body_entered.connect(_on_slash_area_body_entered)
 	parry_shield.area_entered.connect(_on_parry_shield_area_entered)
 	parry_shield.body_entered.connect(_on_parry_shield_body_entered)
+	pickup_magnet.area_entered.connect(_on_pickup_magnet_area_entered)
 	parry_timer.timeout.connect(_on_parry_timer_timeout)
 
 	call_deferred("_emit_initial_stats")
@@ -109,6 +120,7 @@ func _load_stats_from_game_state() -> void:
 func _emit_initial_stats() -> void:
 	hp_changed.emit(current_hp, max_hp)
 	guard_changed.emit(current_guard, max_guard, is_guard_broken)
+	xp_changed.emit(current_xp, xp_to_next_level, level)
 
 
 func _physics_process(delta: float) -> void:
@@ -190,7 +202,10 @@ func _on_slash_area_body_entered(body: Node2D) -> void:
 	print("[Player] Slash hit enemy '%s' for %.1f damage" % [body.name, attack_damage])
 	_flash_hit()
 
-	if body.has_method("take_damage"):
+	if body is EnemyBase:
+		var kb_dir: Vector2 = (body.global_position - global_position).normalized()
+		body.take_damage(attack_damage, kb_dir)
+	elif body.has_method("take_damage"):
 		body.take_damage(attack_damage)
 
 
@@ -216,6 +231,7 @@ func _handle_parry_and_block_input() -> void:
 func _start_parry() -> void:
 	if _shield_flash_tween and _shield_flash_tween.is_valid():
 		_shield_flash_tween.kill()
+	_parried_bodies.clear()
 	is_parrying = true
 	is_blocking = true
 	parry_shield_collision.disabled = false
@@ -247,6 +263,7 @@ func _end_block_and_parry() -> void:
 		_shield_flash_tween.kill()
 	is_parrying = false
 	is_blocking = false
+	_parried_bodies.clear()
 	parry_timer.stop()
 	parry_shield_collision.set_deferred("disabled", true)
 	parry_shield_visual.visible = false
@@ -288,9 +305,46 @@ func _on_parry_shield_area_entered(area: Area2D) -> void:
 		receive_projectile(area)
 
 
-func _on_parry_shield_body_entered(_body: Node2D) -> void:
-	# Reserved for melee enemy parry/block interactions on Layer 3
-	pass
+func _on_parry_shield_body_entered(body: Node2D) -> void:
+	if is_dead or not is_parrying:
+		return
+	if body.has_method("on_parried"):
+		_parry_melee_enemy(body)
+
+
+func _parry_melee_enemy(enemy: Node2D) -> void:
+	if enemy in _parried_bodies:
+		return
+	_parried_bodies.append(enemy)
+
+	enemy.on_parried(global_position, 1.0)
+	_refund_guard(PARRY_GUARD_REFUND)
+	parry_succeeded.emit()
+	print("[Player] PERFECT PARRY (melee '%s')! Guard: %.0f/%.0f" % [enemy.name, current_guard, max_guard])
+	_flash_parry_shield()
+	_trigger_hitstop(PARRY_HITSTOP_DURATION)
+
+
+func _on_pickup_magnet_area_entered(area: Area2D) -> void:
+	if is_dead:
+		return
+	if area.has_method("start_magnet"):
+		area.start_magnet(self)
+
+
+func gain_xp(amount: int) -> void:
+	if is_dead or amount <= 0:
+		return
+
+	current_xp += amount
+	while current_xp >= xp_to_next_level:
+		current_xp -= xp_to_next_level
+		level += 1
+		xp_to_next_level = int(round(float(xp_to_next_level) * XP_LEVEL_SCALING))
+		print("[Player] LEVEL UP! Level %d (next: %d XP)" % [level, xp_to_next_level])
+		leveled_up.emit(level)
+
+	xp_changed.emit(current_xp, xp_to_next_level, level)
 
 
 func receive_projectile(proj: Projectile) -> void:
@@ -325,14 +379,17 @@ func receive_projectile(proj: Projectile) -> void:
 	take_damage(dmg)
 
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, source: Node2D = null) -> void:
 	if is_dead or amount <= 0.0:
 		return
 
 	if is_parrying:
+		if source != null and source.has_method("on_parried"):
+			_parry_melee_enemy(source)
+			return
 		_refund_guard(PARRY_GUARD_REFUND)
 		parry_succeeded.emit()
-		print("[Player] PERFECT PARRY (melee/direct)! Guard: %.0f/%.0f" % [current_guard, max_guard])
+		print("[Player] PERFECT PARRY (direct)! Guard: %.0f/%.0f" % [current_guard, max_guard])
 		_flash_parry_shield()
 		_trigger_hitstop(PARRY_HITSTOP_DURATION)
 		return

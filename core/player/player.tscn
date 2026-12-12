@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://core/player/player.gd" id="1_player"]
 
@@ -15,7 +15,10 @@ radius = 10.0
 [sub_resource type="CircleShape2D" id="CircleShape2D_parry"]
 radius = 42.0
 
-[node name="Player" type="CharacterBody2D"]
+[sub_resource type="CircleShape2D" id="CircleShape2D_magnet"]
+radius = 95.0
+
+[node name="Player" type="CharacterBody2D" groups=["player"]]
 collision_layer = 2
 collision_mask = 1
 script = ExtResource("1_player")
@@ -80,6 +83,14 @@ default_color = Color(1, 1, 1, 1)
 [node name="ShieldFill" type="Polygon2D" parent="ParryShield/ParryShieldVisual"]
 color = Color(1, 1, 1, 0.22)
 polygon = PackedVector2Array(42, 0, 40.57, 10.87, 36.37, 21, 29.7, 29.7, 21, 36.37, 10.87, 40.57, 0, 42, -10.87, 40.57, -21, 36.37, -29.7, 29.7, -36.37, 21, -40.57, 10.87, -42, 0, -40.57, -10.87, -36.37, -21, -29.7, -29.7, -21, -36.37, -10.87, -40.57, 0, -42, 10.87, -40.57, 21, -36.37, 29.7, -29.7, 36.37, -21, 40.57, -10.87)
+
+[node name="PickupMagnet" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 32
+monitorable = false
+
+[node name="PickupMagnetCollision" type="CollisionShape2D" parent="PickupMagnet"]
+shape = SubResource("CircleShape2D_magnet")
 
 [node name="ParryTimer" type="Timer" parent="."]
 wait_time = 0.26
