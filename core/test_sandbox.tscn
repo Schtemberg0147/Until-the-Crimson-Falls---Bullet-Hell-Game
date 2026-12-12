@@ -1,0 +1,115 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://core/test_sandbox.gd" id="1_sandbox"]
+[ext_resource type="PackedScene" path="res://core/player/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://core/enemies/dummy_turret.gd" id="3_turret"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
+size = Vector2(1160, 24)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
+size = Vector2(24, 680)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_turret"]
+radius = 20.0
+
+[node name="TestSandbox" type="Node2D"]
+script = ExtResource("1_sandbox")
+
+[node name="ArenaFloor" type="ColorRect" parent="."]
+z_index = -10
+offset_left = -580.0
+offset_top = -340.0
+offset_right = 580.0
+offset_bottom = 340.0
+color = Color(0.11, 0.11, 0.15, 1)
+
+[node name="ArenaWalls" type="StaticBody2D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="TopWall" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(0, -340)
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="BottomWall" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(0, 340)
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="LeftWall" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(-580, 0)
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="RightWall" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(580, 0)
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="WallVisualTop" type="ColorRect" parent="ArenaWalls"]
+offset_left = -580.0
+offset_top = -352.0
+offset_right = 580.0
+offset_bottom = -328.0
+color = Color(0.24, 0.24, 0.32, 1)
+
+[node name="WallVisualBottom" type="ColorRect" parent="ArenaWalls"]
+offset_left = -580.0
+offset_top = 328.0
+offset_right = 580.0
+offset_bottom = 352.0
+color = Color(0.24, 0.24, 0.32, 1)
+
+[node name="WallVisualLeft" type="ColorRect" parent="ArenaWalls"]
+offset_left = -592.0
+offset_top = -340.0
+offset_right = -568.0
+offset_bottom = 340.0
+color = Color(0.24, 0.24, 0.32, 1)
+
+[node name="WallVisualRight" type="ColorRect" parent="ArenaWalls"]
+offset_left = 568.0
+offset_top = -340.0
+offset_right = 592.0
+offset_bottom = 340.0
+color = Color(0.24, 0.24, 0.32, 1)
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="DummyTurret" type="CharacterBody2D" parent="."]
+position = Vector2(300, 0)
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("3_turret")
+target_path = NodePath("../Player")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DummyTurret"]
+shape = SubResource("CircleShape2D_turret")
+
+[node name="BodyVisual" type="Polygon2D" parent="DummyTurret"]
+color = Color(0.68, 0.16, 0.22, 1)
+polygon = PackedVector2Array(-20, -12, -12, -20, 12, -20, 20, -12, 20, 12, 12, 20, -12, 20, -20, 12)
+
+[node name="BarrelPivot" type="Node2D" parent="DummyTurret"]
+
+[node name="BarrelVisual" type="Polygon2D" parent="DummyTurret/BarrelPivot"]
+color = Color(0.9, 0.85, 0.85, 1)
+polygon = PackedVector2Array(8, -5, 28, -4, 28, 4, 8, 5)
+
+[node name="HpLabel" type="Label" parent="DummyTurret"]
+offset_left = -48.0
+offset_top = -44.0
+offset_right = 48.0
+offset_bottom = -20.0
+text = "HP: 100/100"
+horizontal_alignment = 1
+
+[node name="FireTimer" type="Timer" parent="DummyTurret"]
+wait_time = 1.2
+
+[node name="DebugHUD" type="CanvasLayer" parent="."]
+
+[node name="StatusLabel" type="Label" parent="DebugHUD"]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 560.0
+offset_bottom = 140.0
+text = "Loading..."
