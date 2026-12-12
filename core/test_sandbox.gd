@@ -51,7 +51,7 @@ func _refresh_label() -> void:
 		+ "HP: %.0f / %.0f\n"
 		+ "Guard: %.0f / %.0f%s\n"
 		+ "Parries: %d\n"
-		+ "Controls: WASD/Arrows Move | LMB Slash | RMB/Space Parry & Block"
+		+ "Controls: WASD/Arrows Move | LMB Melee (Hold Charge) | RMB Ranged (Hold Charge) | Space Parry & Block"
 	) % [
 		GameState.selected_character,
 		death_state,
