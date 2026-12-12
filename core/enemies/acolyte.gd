@@ -14,9 +14,6 @@ var _attack_cooldown: float = 0.6
 
 
 func _ready() -> void:
-	max_hp = 45.0
-	move_speed = 80.0
-	xp_drop = 20
 	super._ready()
 
 
@@ -26,15 +23,15 @@ func _update_ai(delta: float) -> void:
 		return
 
 	if _attack_cooldown > 0.0:
-		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+		_attack_cooldown = maxf(0.0, _attack_cooldown - delta * get_cooldown_rate())
 
 	if _is_telegraphing:
 		_move_velocity = Vector2.ZERO
-		_telegraph_timer -= delta
+		_telegraph_timer -= delta * get_cooldown_rate()
 		# Pulse bright crimson telegraph
 		if is_instance_valid(body_visual):
 			var pulse: float = 0.5 + 0.5 * sin(_telegraph_timer * 32.0)
-			body_visual.color = _default_body_color.lerp(COLOR_TELEGRAPH, 0.55 + 0.45 * pulse)
+			body_visual.color = _get_status_body_color().lerp(COLOR_TELEGRAPH, 0.55 + 0.45 * pulse)
 		if _telegraph_timer <= 0.0:
 			_finish_telegraph_and_fire()
 		return
@@ -59,8 +56,7 @@ func _start_telegraph() -> void:
 
 func _finish_telegraph_and_fire() -> void:
 	_is_telegraphing = false
-	if is_instance_valid(body_visual):
-		body_visual.color = _default_body_color
+	_sync_body_color()
 
 	_fire_spread()
 	_attack_cooldown = fire_cooldown

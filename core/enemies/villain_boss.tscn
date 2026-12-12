@@ -1,0 +1,57 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/enemies/villain_boss.gd" id="1_villain"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_villain_body"]
+radius = 30.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_villain_contact"]
+radius = 36.0
+
+[node name="VillainBoss" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("1_villain")
+max_hp = 2400.0
+move_speed = 95.0
+contact_damage = 22.0
+xp_drop = 0
+knockback_resistance = 0.8
+
+[node name="AuraVisual" type="Polygon2D" parent="."]
+z_index = -1
+color = Color(0.85, 0.08, 0.22, 0.24)
+polygon = PackedVector2Array(0, -52, 36, -34, 48, 0, 36, 38, 0, 50, -36, 38, -48, 0, -36, -34)
+
+[node name="CapeVisual" type="Polygon2D" parent="."]
+color = Color(0.45, 0.05, 0.14, 1)
+polygon = PackedVector2Array(-20, -24, 20, -24, 34, 36, 0, 44, -34, 36)
+
+[node name="BodyVisual" type="Polygon2D" parent="."]
+color = Color(0.11, 0.08, 0.14, 1)
+polygon = PackedVector2Array(0, -40, 18, -26, 20, 26, 0, 34, -20, 26, -18, -26)
+
+[node name="CrownCollar" type="Polygon2D" parent="."]
+color = Color(0.65, 0.1, 0.22, 1)
+polygon = PackedVector2Array(-18, -20, -26, -34, -10, -26, 0, -36, 10, -26, 26, -34, 18, -20)
+
+[node name="LeftEye" type="Polygon2D" parent="."]
+position = Vector2(-7, -18)
+color = Color(1, 0.1, 0.2, 1)
+polygon = PackedVector2Array(-4, -2, 3, -1, 2, 2, -4, 1)
+
+[node name="RightEye" type="Polygon2D" parent="."]
+position = Vector2(7, -18)
+color = Color(1, 0.1, 0.2, 1)
+polygon = PackedVector2Array(-3, -1, 4, -2, 4, 1, -2, 2)
+
+[node name="BodyCollision" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_villain_body")
+
+[node name="ContactArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="ContactCollision" type="CollisionShape2D" parent="ContactArea"]
+shape = SubResource("CircleShape2D_villain_contact")

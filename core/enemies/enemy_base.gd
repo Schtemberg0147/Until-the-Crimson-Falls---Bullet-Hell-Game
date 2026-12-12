@@ -1,13 +1,19 @@
 class_name EnemyBase
 extends CharacterBody2D
 
+signal enemy_died(enemy: EnemyBase)
+
 const COLOR_STUNNED: Color = Color(1.0, 0.88, 0.45, 1.0)
+const COLOR_BURN_TINT: Color = Color(1.0, 0.48, 0.14, 1.0)
+const COLOR_FROST_TINT: Color = Color(0.32, 0.88, 1.0, 1.0)
+const BURN_TICK_INTERVAL: float = 0.5
 
 @export var max_hp: float = 35.0
 @export var move_speed: float = 95.0
 @export var contact_damage: float = 10.0
 @export var xp_drop: int = 10
 @export var knockback_decay: float = 650.0
+@export var knockback_resistance: float = 0.0
 @export var parry_knockback_force: float = 340.0
 @export var contact_cooldown_duration: float = 0.6
 @export var xp_gem_scene: PackedScene = preload("res://core/projectiles/xp_gem.tscn")
@@ -26,8 +32,16 @@ var _is_dead: bool = false
 var _default_body_color: Color = Color.WHITE
 var _hit_flash_tween: Tween
 
+# Status effects
+var _burn_timer: float = 0.0
+var _burn_tick_accum: float = 0.0
+var _burn_damage_per_tick: float = 0.0
+var _frost_timer: float = 0.0
+var _frost_slow_percent: float = 0.0
+
 
 func _ready() -> void:
+	add_to_group("enemies")
 	current_hp = max_hp
 	if is_instance_valid(body_visual):
 		_default_body_color = body_visual.color
@@ -45,6 +59,10 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(target_player):
 		_acquire_player()
 
+	_update_status_effects(delta)
+	if _is_dead:
+		return
+
 	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, knockback_decay * delta)
 
 	if _contact_cooldown > 0.0:
@@ -54,14 +72,99 @@ func _physics_process(delta: float) -> void:
 		_stun_timer = maxf(0.0, _stun_timer - delta)
 		velocity = _knockback_velocity
 		move_and_slide()
-		if _stun_timer <= 0.0 and is_instance_valid(body_visual):
-			body_visual.color = _default_body_color
+		if _stun_timer <= 0.0:
+			_sync_body_color()
 		return
 
 	_update_ai(delta)
-	velocity = _move_velocity + _knockback_velocity
+	velocity = (_move_velocity * get_speed_multiplier()) + _knockback_velocity
 	move_and_slide()
 	_process_contact_damage()
+
+
+func _update_status_effects(delta: float) -> void:
+	var visual_changed: bool = false
+
+	if _burn_timer > 0.0:
+		_burn_timer = maxf(0.0, _burn_timer - delta)
+		_burn_tick_accum += delta
+		while _burn_tick_accum >= BURN_TICK_INTERVAL and not _is_dead:
+			_burn_tick_accum -= BURN_TICK_INTERVAL
+			take_damage(_burn_damage_per_tick, Vector2.ZERO, 0.0)
+		if _burn_timer <= 0.0:
+			_burn_damage_per_tick = 0.0
+			_burn_tick_accum = 0.0
+			visual_changed = true
+
+	if _frost_timer > 0.0:
+		_frost_timer = maxf(0.0, _frost_timer - delta)
+		if _frost_timer <= 0.0:
+			_frost_slow_percent = 0.0
+			visual_changed = true
+
+	if visual_changed and not _is_dead:
+		_sync_body_color()
+
+
+func apply_burn(total_damage: float, duration: float = 3.0) -> void:
+	if _is_dead or total_damage <= 0.0 or duration <= 0.0:
+		return
+	var tick_count: float = maxf(1.0, duration / BURN_TICK_INTERVAL)
+	var new_tick_dmg: float = total_damage / tick_count
+	_burn_damage_per_tick = maxf(_burn_damage_per_tick, new_tick_dmg)
+	_burn_timer = maxf(_burn_timer, duration)
+	_sync_body_color()
+
+
+func apply_frost(slow_percent: float, duration: float = 2.5) -> void:
+	if _is_dead or slow_percent <= 0.0 or duration <= 0.0:
+		return
+	_frost_slow_percent = maxf(_frost_slow_percent, clampf(slow_percent, 0.0, 0.85))
+	_frost_timer = maxf(_frost_timer, duration)
+	_sync_body_color()
+
+
+func apply_stun(duration: float) -> void:
+	if _is_dead or duration <= 0.0:
+		return
+	_move_velocity = Vector2.ZERO
+	_stun_timer = maxf(_stun_timer, duration)
+	if _hit_flash_tween and _hit_flash_tween.is_valid():
+		_hit_flash_tween.kill()
+	if is_instance_valid(body_visual):
+		body_visual.color = COLOR_STUNNED
+	_on_stunned()
+
+
+func get_speed_multiplier() -> float:
+	if _frost_timer > 0.0:
+		return clampf(1.0 - _frost_slow_percent, 0.15, 1.0)
+	return 1.0
+
+
+func get_cooldown_rate() -> float:
+	if _frost_timer > 0.0:
+		return clampf(1.0 - _frost_slow_percent, 0.15, 1.0)
+	return 1.0
+
+
+func _get_status_body_color() -> Color:
+	if _stun_timer > 0.0:
+		return COLOR_STUNNED
+	var col: Color = _default_body_color
+	if _burn_timer > 0.0:
+		col = col.lerp(COLOR_BURN_TINT, 0.45)
+	if _frost_timer > 0.0:
+		col = col.lerp(COLOR_FROST_TINT, 0.45)
+	return col
+
+
+func _sync_body_color() -> void:
+	if not is_instance_valid(body_visual):
+		return
+	if _hit_flash_tween and _hit_flash_tween.is_valid():
+		return
+	body_visual.color = _get_status_body_color()
 
 
 func _update_ai(_delta: float) -> void:
@@ -96,8 +199,10 @@ func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback
 		return
 
 	current_hp = maxf(0.0, current_hp - amount)
-	if knockback_dir.length_squared() > 0.0:
-		_knockback_velocity = knockback_dir.normalized() * knockback_force
+	if knockback_dir.length_squared() > 0.0 and knockback_force > 0.0:
+		var effective_kb: float = knockback_force * clampf(1.0 - knockback_resistance, 0.0, 1.0)
+		if effective_kb > 0.0:
+			_knockback_velocity = knockback_dir.normalized() * effective_kb
 
 	_flash_white()
 
@@ -134,7 +239,7 @@ func _flash_white() -> void:
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		_hit_flash_tween.kill()
 
-	var restore_color: Color = COLOR_STUNNED if _stun_timer > 0.0 else _default_body_color
+	var restore_color: Color = _get_status_body_color()
 	body_visual.color = Color(1.0, 1.0, 1.0, 1.0)
 	_hit_flash_tween = create_tween()
 	_hit_flash_tween.tween_property(body_visual, "color", restore_color, 0.1)
@@ -145,6 +250,9 @@ func _die() -> void:
 		return
 	_is_dead = true
 	GameState.kills += 1
+	enemy_died.emit(self)
+	if is_instance_valid(target_player) and target_player.has_method("on_enemy_killed"):
+		target_player.on_enemy_killed(self)
 	_spawn_xp_gem()
 	queue_free()
 

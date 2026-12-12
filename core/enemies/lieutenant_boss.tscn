@@ -1,0 +1,85 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://core/enemies/lieutenant_boss.gd" id="1_lieutenant"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_lt_body"]
+radius = 28.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_lt_contact"]
+radius = 34.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_laser"]
+size = Vector2(560, 22)
+
+[node name="LieutenantBoss" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("1_lieutenant")
+max_hp = 1200.0
+move_speed = 115.0
+contact_damage = 18.0
+xp_drop = 0
+knockback_resistance = 0.72
+
+[node name="DashTelegraph" type="Line2D" parent="."]
+visible = false
+z_index = -1
+points = PackedVector2Array(0, 0, 270, 0)
+width = 4.0
+default_color = Color(1, 0.14, 0.26, 0.85)
+
+[node name="BodyVisual" type="Polygon2D" parent="."]
+scale = Vector2(1.6, 1.6)
+color = Color(0.22, 0.06, 0.14, 1)
+polygon = PackedVector2Array(0, -24, 16, -12, 20, 8, 12, 22, -12, 22, -20, 8, -16, -12)
+
+[node name="LeftHorn" type="Polygon2D" parent="."]
+scale = Vector2(1.6, 1.6)
+color = Color(0.55, 0.12, 0.22, 1)
+polygon = PackedVector2Array(-12, -16, -24, -32, -16, -26, -6, -18)
+
+[node name="RightHorn" type="Polygon2D" parent="."]
+scale = Vector2(1.6, 1.6)
+color = Color(0.55, 0.12, 0.22, 1)
+polygon = PackedVector2Array(12, -16, 24, -32, 16, -26, 6, -18)
+
+[node name="ThirdEye" type="Polygon2D" parent="."]
+position = Vector2(0, -18)
+color = Color(1, 0.22, 0.34, 1)
+polygon = PackedVector2Array(0, -6, 7, 0, 0, 6, -7, 0)
+
+[node name="LaserPivot" type="Node2D" parent="."]
+position = Vector2(0, -18)
+
+[node name="LaserWarningLine" type="Line2D" parent="LaserPivot"]
+visible = false
+points = PackedVector2Array(0, 0, 560, 0)
+width = 3.0
+default_color = Color(1, 0.45, 0.5, 0.85)
+
+[node name="LaserBeamLine" type="Line2D" parent="LaserPivot"]
+visible = false
+points = PackedVector2Array(0, 0, 560, 0)
+width = 24.0
+default_color = Color(0.96, 0.12, 0.26, 0.92)
+
+[node name="LaserArea" type="Area2D" parent="LaserPivot"]
+collision_layer = 8
+collision_mask = 2
+monitorable = false
+
+[node name="LaserCollision" type="CollisionShape2D" parent="LaserPivot/LaserArea"]
+position = Vector2(280, 0)
+shape = SubResource("RectangleShape2D_laser")
+disabled = true
+
+[node name="BodyCollision" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_lt_body")
+
+[node name="ContactArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="ContactCollision" type="CollisionShape2D" parent="ContactArea"]
+shape = SubResource("CircleShape2D_lt_contact")

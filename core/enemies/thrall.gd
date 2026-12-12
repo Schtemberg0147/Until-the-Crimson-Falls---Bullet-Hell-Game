@@ -4,9 +4,6 @@ extends EnemyBase
 
 
 func _ready() -> void:
-	max_hp = 30.0
-	move_speed = 115.0
-	xp_drop = 10
 	super._ready()
 
 
