@@ -1,0 +1,104 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://core/game_arena.gd" id="1_arena"]
+[ext_resource type="PackedScene" path="res://core/player/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://core/wave_spawner.gd" id="3_spawner"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
+size = Vector2(2464, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
+size = Vector2(32, 2400)
+
+[node name="GameArena" type="Node2D"]
+script = ExtResource("1_arena")
+
+[node name="ArenaPlaceholder" type="Node2D" parent="."]
+
+[node name="ArenaFloor" type="ColorRect" parent="ArenaPlaceholder"]
+z_index = -10
+offset_left = -1200.0
+offset_top = -1200.0
+offset_right = 1200.0
+offset_bottom = 1200.0
+color = Color(0.137255, 0.156863, 0.2, 1)
+
+[node name="TopWall" type="StaticBody2D" parent="ArenaPlaceholder"]
+position = Vector2(0, -1216)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ArenaPlaceholder/TopWall"]
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="Visual" type="ColorRect" parent="ArenaPlaceholder/TopWall"]
+offset_left = -1232.0
+offset_top = -16.0
+offset_right = 1232.0
+offset_bottom = 16.0
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="BottomWall" type="StaticBody2D" parent="ArenaPlaceholder"]
+position = Vector2(0, 1216)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ArenaPlaceholder/BottomWall"]
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="Visual" type="ColorRect" parent="ArenaPlaceholder/BottomWall"]
+offset_left = -1232.0
+offset_top = -16.0
+offset_right = 1232.0
+offset_bottom = 16.0
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="LeftWall" type="StaticBody2D" parent="ArenaPlaceholder"]
+position = Vector2(-1216, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ArenaPlaceholder/LeftWall"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="Visual" type="ColorRect" parent="ArenaPlaceholder/LeftWall"]
+offset_left = -16.0
+offset_top = -1200.0
+offset_right = 16.0
+offset_bottom = 1200.0
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="RightWall" type="StaticBody2D" parent="ArenaPlaceholder"]
+position = Vector2(1216, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ArenaPlaceholder/RightWall"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="Visual" type="ColorRect" parent="ArenaPlaceholder/RightWall"]
+offset_left = -16.0
+offset_top = -1200.0
+offset_right = 16.0
+offset_bottom = 1200.0
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="EnemiesContainer" type="Node2D" parent="." groups=["enemies_container"]]
+
+[node name="ProjectilesContainer" type="Node2D" parent="." groups=["projectiles_container"]]
+
+[node name="PickupsContainer" type="Node2D" parent="." groups=["pickups_container"]]
+
+[node name="WaveSpawner" type="Node" parent="."]
+script = ExtResource("3_spawner")
+
+[node name="DebugHUD" type="CanvasLayer" parent="."]
+
+[node name="StatusLabel" type="Label" parent="DebugHUD"]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 420.0
+offset_bottom = 160.0
+text = "Time: 00:00"
