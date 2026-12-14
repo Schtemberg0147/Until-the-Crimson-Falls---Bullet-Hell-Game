@@ -1,0 +1,39 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/pickups/relic_chest.gd" id="1_relic"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_relic"]
+radius = 20.0
+
+[node name="RelicChest" type="Area2D"]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("1_relic")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_relic")
+
+[node name="AuraRing" type="Polygon2D" parent="."]
+color = Color(1, 0.84, 0.36, 0.3)
+polygon = PackedVector2Array(0, -24, 17, -17, 24, 0, 17, 17, 0, 24, -17, 17, -24, 0, -17, -17)
+
+[node name="ChestBody" type="Polygon2D" parent="."]
+color = Color(0.24, 0.12, 0.34, 1)
+polygon = PackedVector2Array(-15, -11, 15, -11, 17, 11, -17, 11)
+
+[node name="ChestLid" type="Polygon2D" parent="."]
+color = Color(0.95, 0.78, 0.24, 1)
+polygon = PackedVector2Array(-16, -12, 16, -12, 15, -5, -15, -5)
+
+[node name="ChestTrim" type="Polygon2D" parent="."]
+color = Color(0.68, 0.14, 0.3, 1)
+polygon = PackedVector2Array(-16, -3, 16, -3, 16, 2, -16, 2)
+
+[node name="ChestClasp" type="Polygon2D" parent="."]
+color = Color(1, 0.96, 0.78, 1)
+polygon = PackedVector2Array(0, -6, 5, 0, 0, 6, -5, 0)
+
+[node name="RelicLight" type="PointLight2D" parent="."]
+color = Color(1, 0.86, 0.48, 1)
+energy = 1.2
+texture_scale = 1.8
