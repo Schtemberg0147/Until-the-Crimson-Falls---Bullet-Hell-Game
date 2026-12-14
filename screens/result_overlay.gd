@@ -40,4 +40,5 @@ func _loadout() -> void:
 func _endless() -> void:
 	GameState.is_endless = true; GameState.reset_run_stats(); get_tree().paused = false; get_tree().change_scene_to_file("res://core/game_arena.tscn")
 func _chronicles() -> void:
-	var scene := load("res://screens/chronicles_overlay.tscn").instantiate(); add_child(scene)
+	var scene := preload("res://screens/chronicles_overlay.tscn").instantiate()
+	add_child(scene)
