@@ -1,0 +1,77 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
+size = Vector2(2464, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
+size = Vector2(32, 2400)
+
+[node name="ArenaMap" type="Node2D"]
+
+[node name="ArenaFloor" type="ColorRect" parent="."]
+z_index = -10
+offset_left = -1200.0
+offset_top = -1200.0
+offset_right = 1200.0
+offset_bottom = 1200.0
+color = Color(0.137255, 0.156863, 0.2, 1)
+
+[node name="TopWall" type="StaticBody2D" parent="."]
+position = Vector2(0, -1216)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TopWall"]
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="Visual" type="ColorRect" parent="TopWall"]
+offset_left = -1232.0
+offset_top = -16.0
+offset_right = 1232.0
+offset_bottom = 16.0
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="BottomWall" type="StaticBody2D" parent="."]
+position = Vector2(0, 1216)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BottomWall"]
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="Visual" type="ColorRect" parent="BottomWall"]
+offset_left = -1232.0
+offset_top = -16.0
+offset_right = 1232.0
+offset_bottom = 16.0
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="LeftWall" type="StaticBody2D" parent="."]
+position = Vector2(-1216, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LeftWall"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="Visual" type="ColorRect" parent="LeftWall"]
+offset_left = -16.0
+offset_top = -1200.0
+offset_right = 16.0
+offset_bottom = 1200.0
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="RightWall" type="StaticBody2D" parent="."]
+position = Vector2(1216, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="RightWall"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="Visual" type="ColorRect" parent="RightWall"]
+offset_left = -16.0
+offset_top = -1200.0
+offset_right = 16.0
+offset_bottom = 1200.0
+color = Color(0.08, 0.09, 0.12, 1)

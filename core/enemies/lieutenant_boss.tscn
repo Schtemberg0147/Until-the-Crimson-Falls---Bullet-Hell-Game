@@ -15,6 +15,7 @@ size = Vector2(560, 22)
 collision_layer = 4
 collision_mask = 7
 script = ExtResource("1_lieutenant")
+visual_id = "lieutenant"
 max_hp = 1200.0
 move_speed = 115.0
 contact_damage = 18.0

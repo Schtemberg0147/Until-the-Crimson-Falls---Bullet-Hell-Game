@@ -8,6 +8,7 @@ const COLOR_BURN_TINT: Color = Color(1.0, 0.48, 0.14, 1.0)
 const COLOR_FROST_TINT: Color = Color(0.32, 0.88, 1.0, 1.0)
 const BURN_TICK_INTERVAL: float = 0.5
 
+@export var visual_id: String = ""
 @export var max_hp: float = 35.0
 @export var move_speed: float = 95.0
 @export var contact_damage: float = 10.0
@@ -31,6 +32,8 @@ var _contact_cooldown: float = 0.0
 var _is_dead: bool = false
 var _default_body_color: Color = Color.WHITE
 var _hit_flash_tween: Tween
+var _custom_visual: Node2D = null
+var _custom_sprite: AnimatedSprite2D = null
 
 # Status effects
 var _burn_timer: float = 0.0
@@ -45,7 +48,76 @@ func _ready() -> void:
 	current_hp = max_hp
 	if is_instance_valid(body_visual):
 		_default_body_color = body_visual.color
+	_load_visual_socket()
 	_acquire_player()
+
+
+func _load_visual_socket() -> void:
+	if visual_id.is_empty():
+		return
+	var visual_path: String = "res://sprites/visuals/%s_visual.tscn" % visual_id
+	if not ResourceLoader.exists(visual_path):
+		return
+	var scene := load(visual_path) as PackedScene
+	if scene == null:
+		return
+	var inst := scene.instantiate() as Node2D
+	if inst == null:
+		return
+
+	var anim := inst.get_node_or_null("Sprite") as AnimatedSprite2D
+	if anim != null and anim.sprite_frames != null and anim.sprite_frames.get_animation_names().size() > 0:
+		add_child(inst)
+		_custom_visual = inst
+		_custom_sprite = anim
+		_hide_placeholder_visuals()
+		_play_custom_anim("idle")
+	else:
+		inst.queue_free()
+
+
+func _hide_placeholder_visuals() -> void:
+	for child in get_children():
+		if child == _custom_visual:
+			continue
+		if child is Polygon2D:
+			child.visible = false
+		elif child.name in ["EyesPivot", "DorsalDots"]:
+			child.visible = false
+
+
+func _play_custom_anim(preferred: String) -> void:
+	if not is_instance_valid(_custom_sprite) or _custom_sprite.sprite_frames == null:
+		return
+	var frames: SpriteFrames = _custom_sprite.sprite_frames
+	var anim_name: String = ""
+	if frames.has_animation(preferred):
+		anim_name = preferred
+	elif preferred == "walk" and frames.has_animation("run"):
+		anim_name = "run"
+	elif frames.has_animation("idle"):
+		anim_name = "idle"
+	else:
+		var names: PackedStringArray = frames.get_animation_names()
+		if names.size() > 0:
+			anim_name = names[0]
+
+	if not anim_name.is_empty() and (_custom_sprite.animation != anim_name or not _custom_sprite.is_playing()):
+		_custom_sprite.play(anim_name)
+
+
+func _update_custom_sprite_animation() -> void:
+	if not is_instance_valid(_custom_sprite):
+		return
+	if velocity.length() > 10.0:
+		_play_custom_anim("walk")
+	else:
+		_play_custom_anim("idle")
+
+	if absf(velocity.x) > 5.0:
+		_custom_sprite.flip_h = velocity.x < 0.0
+	elif is_instance_valid(target_player):
+		_custom_sprite.flip_h = target_player.global_position.x < global_position.x
 
 
 func _acquire_player() -> void:
@@ -72,6 +144,7 @@ func _physics_process(delta: float) -> void:
 		_stun_timer = maxf(0.0, _stun_timer - delta)
 		velocity = _knockback_velocity
 		move_and_slide()
+		_update_custom_sprite_animation()
 		if _stun_timer <= 0.0:
 			_sync_body_color()
 		return
@@ -79,6 +152,7 @@ func _physics_process(delta: float) -> void:
 	_update_ai(delta)
 	velocity = (_move_velocity * get_speed_multiplier()) + _knockback_velocity
 	move_and_slide()
+	_update_custom_sprite_animation()
 	_process_contact_damage()
 
 
@@ -159,12 +233,24 @@ func _get_status_body_color() -> Color:
 	return col
 
 
+func _get_status_modulate_color() -> Color:
+	if _stun_timer > 0.0:
+		return COLOR_STUNNED
+	var col: Color = Color.WHITE
+	if _burn_timer > 0.0:
+		col = col.lerp(COLOR_BURN_TINT, 0.45)
+	if _frost_timer > 0.0:
+		col = col.lerp(COLOR_FROST_TINT, 0.45)
+	return col
+
+
 func _sync_body_color() -> void:
-	if not is_instance_valid(body_visual):
-		return
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		return
-	body_visual.color = _get_status_body_color()
+	if is_instance_valid(_custom_sprite):
+		_custom_sprite.modulate = _get_status_modulate_color()
+	elif is_instance_valid(body_visual):
+		body_visual.color = _get_status_body_color()
 
 
 func _update_ai(_delta: float) -> void:
@@ -234,15 +320,19 @@ func _on_stunned() -> void:
 
 
 func _flash_white() -> void:
-	if not is_instance_valid(body_visual):
-		return
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		_hit_flash_tween.kill()
 
-	var restore_color: Color = _get_status_body_color()
-	body_visual.color = Color(1.0, 1.0, 1.0, 1.0)
-	_hit_flash_tween = create_tween()
-	_hit_flash_tween.tween_property(body_visual, "color", restore_color, 0.1)
+	if is_instance_valid(_custom_sprite):
+		var restore_mod: Color = _get_status_modulate_color()
+		_custom_sprite.modulate = Color(2.0, 2.0, 2.0, 1.0)
+		_hit_flash_tween = create_tween()
+		_hit_flash_tween.tween_property(_custom_sprite, "modulate", restore_mod, 0.1)
+	elif is_instance_valid(body_visual):
+		var restore_color: Color = _get_status_body_color()
+		body_visual.color = Color(1.0, 1.0, 1.0, 1.0)
+		_hit_flash_tween = create_tween()
+		_hit_flash_tween.tween_property(body_visual, "color", restore_color, 0.1)
 
 
 func _die() -> void:

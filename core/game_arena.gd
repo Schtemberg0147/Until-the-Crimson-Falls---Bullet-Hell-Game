@@ -1,7 +1,14 @@
 extends Node2D
 
+const TERRAIN_MAP_PATH: String = "res://terrain/arena_map.tscn"
+const CUSTOM_HUD_PATH: String = "res://screens/hud.tscn"
+const CUSTOM_LEVEL_UP_MODAL_PATH: String = "res://screens/level_up_modal.tscn"
+
+@onready var terrain_slot: Node2D = $TerrainSlot
+@onready var arena_placeholder: Node2D = $TerrainSlot/ArenaPlaceholder
 @onready var player: CharacterBody2D = $Player
 @onready var wave_spawner: Node = $WaveSpawner
+@onready var debug_hud: CanvasLayer = $DebugHUD
 @onready var status_label: Label = $DebugHUD/StatusLabel
 @onready var boss_bar_container: VBoxContainer = $DebugHUD/BossBarContainer
 @onready var boss_name_label: Label = $DebugHUD/BossBarContainer/BossNameLabel
@@ -32,6 +39,9 @@ var _active_boss: EnemyBase = null
 var _ult_ready_pulse: float = 0.0
 var _ult_energy_cached: float = 0.0
 var _ult_active_cached: float = 0.0
+var _custom_hud: Node = null
+var _custom_level_up_modal: Node = null
+var _pending_custom_level_ups: int = 0
 
 
 func _ready() -> void:
@@ -39,6 +49,9 @@ func _ready() -> void:
 	boss_bar_container.visible = false
 	run_result_overlay.visible = false
 	endless_badge.visible = false
+
+	_load_terrain_socket()
+	_load_ui_sockets()
 
 	player.hp_changed.connect(_on_hp_changed)
 	player.guard_changed.connect(_on_guard_changed)
@@ -53,6 +66,52 @@ func _ready() -> void:
 	retry_button.pressed.connect(_on_retry_pressed)
 
 	_refresh_hud()
+
+
+func _load_terrain_socket() -> void:
+	if not ResourceLoader.exists(TERRAIN_MAP_PATH):
+		return
+	var map_scene := load(TERRAIN_MAP_PATH) as PackedScene
+	if map_scene == null:
+		return
+	var map_instance := map_scene.instantiate()
+	if map_instance == null:
+		return
+
+	terrain_slot.add_child(map_instance)
+	arena_placeholder.visible = false
+	arena_placeholder.process_mode = Node.PROCESS_MODE_DISABLED
+	for col in arena_placeholder.find_children("*", "CollisionShape2D", true, false):
+		if col is CollisionShape2D:
+			col.set_deferred("disabled", true)
+
+
+func _load_ui_sockets() -> void:
+	if ResourceLoader.exists(CUSTOM_HUD_PATH):
+		var hud_scene := load(CUSTOM_HUD_PATH) as PackedScene
+		if hud_scene != null:
+			var hud_inst := hud_scene.instantiate()
+			if hud_inst != null:
+				if hud_inst.get("use_custom_hud") == true:
+					add_child(hud_inst)
+					_custom_hud = hud_inst
+					if hud_inst.has_method("setup"):
+						hud_inst.setup(player, wave_spawner)
+					debug_hud.visible = false
+				else:
+					hud_inst.queue_free()
+
+	if ResourceLoader.exists(CUSTOM_LEVEL_UP_MODAL_PATH):
+		var modal_scene := load(CUSTOM_LEVEL_UP_MODAL_PATH) as PackedScene
+		if modal_scene != null:
+			var modal_inst := modal_scene.instantiate()
+			if modal_inst != null:
+				if modal_inst.get("use_custom_modal") == true:
+					add_child(modal_inst)
+					_custom_level_up_modal = modal_inst
+					level_up_modal.visible = false
+				else:
+					modal_inst.queue_free()
 
 
 func _process(delta: float) -> void:
@@ -70,7 +129,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_F2:
-				level_up_modal.open_for_player(player)
+				_open_level_up_modal()
 			KEY_F3:
 				_print_active_upgrades()
 			KEY_F4:
@@ -114,7 +173,34 @@ func _on_xp_changed(current_xp: int, xp_to_next: int, level: int) -> void:
 
 func _on_player_leveled_up(_new_level: int) -> void:
 	if not run_result_overlay.visible:
+		_open_level_up_modal()
+
+
+func _open_level_up_modal() -> void:
+	if is_instance_valid(_custom_level_up_modal) and _custom_level_up_modal.has_method("show_choices"):
+		if _custom_level_up_modal.visible:
+			_pending_custom_level_ups += 1
+			return
+		var raw_choices: Array = UpgradeDatabase.get_random_choices(player.upgrade_ranks, 3)
+		if raw_choices.is_empty():
+			_pending_custom_level_ups = 0
+			return
+		var enriched: Array = []
+		for item in raw_choices:
+			var copy: Dictionary = item.duplicate()
+			copy["current_rank"] = player.get_upgrade_rank(String(item["id"]))
+			enriched.append(copy)
+		_custom_level_up_modal.show_choices(enriched, _on_custom_upgrade_selected)
+	else:
 		level_up_modal.open_for_player(player)
+
+
+func _on_custom_upgrade_selected(upgrade_id: String) -> void:
+	if not upgrade_id.is_empty():
+		player.apply_upgrade(upgrade_id)
+	if _pending_custom_level_ups > 0 and not run_result_overlay.visible:
+		_pending_custom_level_ups -= 1
+		_open_level_up_modal()
 
 
 func _on_skills_updated(dash_cd: float, _dash_max: float, parry_cd: float, q_cd: float, _q_max: float, ult_energy: float, ult_active_left: float) -> void:
@@ -221,6 +307,9 @@ func _on_victory_achieved(first_endless_unlock: bool) -> void:
 
 func _show_run_result(is_victory: bool, show_endless_badge: bool) -> void:
 	level_up_modal.visible = false
+	if is_instance_valid(_custom_level_up_modal):
+		_custom_level_up_modal.visible = false
+	_pending_custom_level_ups = 0
 	Engine.time_scale = 1.0
 	get_tree().paused = true
 

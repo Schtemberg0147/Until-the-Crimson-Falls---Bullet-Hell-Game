@@ -221,6 +221,14 @@ var _default_body_color: Color
 var _default_weapon_color: Color
 var _default_bow_pos: Vector2
 
+# Runtime visual sockets (loaded from res://sprites/visuals/)
+var _custom_body_visual: Node2D = null
+var _custom_body_sprite: AnimatedSprite2D = null
+var _custom_sword_visual: Node2D = null
+var _custom_sword_sprite: Sprite2D = null
+var _custom_bow_visual: Node2D = null
+var _custom_bow_sprite: Sprite2D = null
+
 
 func _ready() -> void:
 	add_to_group("player")
@@ -253,9 +261,107 @@ func _ready() -> void:
 	pickup_magnet.area_entered.connect(_on_pickup_magnet_area_entered)
 	parry_timer.timeout.connect(_on_parry_timer_timeout)
 
+	_load_visual_sockets()
 	_apply_element_visuals()
 	recalculate_stats()
 	call_deferred("_emit_initial_stats")
+
+
+func _load_visual_sockets() -> void:
+	# Character visual socket (adult_mc_visual.tscn / mentor_visual.tscn)
+	var char_path: String = "res://sprites/visuals/%s_visual.tscn" % GameState.selected_character
+	if ResourceLoader.exists(char_path):
+		var char_scene := load(char_path) as PackedScene
+		if char_scene != null:
+			var inst := char_scene.instantiate() as Node2D
+			if inst != null:
+				var anim := inst.get_node_or_null("Sprite") as AnimatedSprite2D
+				if anim != null and anim.sprite_frames != null and anim.sprite_frames.get_animation_names().size() > 0:
+					add_child(inst)
+					_custom_body_visual = inst
+					_custom_body_sprite = anim
+					body_visual.visible = false
+					_play_custom_body_anim("idle")
+				else:
+					inst.queue_free()
+
+	# Sword visual socket
+	var sword_path: String = "res://sprites/visuals/weapon_sword_visual.tscn"
+	if ResourceLoader.exists(sword_path):
+		var sword_scene := load(sword_path) as PackedScene
+		if sword_scene != null:
+			var inst := sword_scene.instantiate() as Node2D
+			if inst != null:
+				var spr := inst.get_node_or_null("Sprite") as Sprite2D
+				if spr != null and spr.texture != null:
+					inst.position = weapon_visual.position
+					weapon_pivot.add_child(inst)
+					_custom_sword_visual = inst
+					_custom_sword_sprite = spr
+					weapon_visual.visible = false
+					inst.visible = (_active_weapon_mode == "melee")
+				else:
+					inst.queue_free()
+
+	# Bow visual socket
+	var bow_path: String = "res://sprites/visuals/weapon_bow_visual.tscn"
+	if ResourceLoader.exists(bow_path):
+		var bow_scene := load(bow_path) as PackedScene
+		if bow_scene != null:
+			var inst := bow_scene.instantiate() as Node2D
+			if inst != null:
+				var spr := inst.get_node_or_null("Sprite") as Sprite2D
+				if spr != null and spr.texture != null:
+					inst.position = _default_bow_pos
+					weapon_pivot.add_child(inst)
+					_custom_bow_visual = inst
+					_custom_bow_sprite = spr
+					bow_visual.visible = false
+					inst.visible = (_active_weapon_mode == "ranged")
+				else:
+					inst.queue_free()
+
+
+func _get_active_sword_node() -> Node2D:
+	return _custom_sword_visual if is_instance_valid(_custom_sword_visual) else weapon_visual
+
+
+func _get_active_bow_node() -> Node2D:
+	return _custom_bow_visual if is_instance_valid(_custom_bow_visual) else bow_visual
+
+
+func _play_custom_body_anim(preferred: String) -> void:
+	if not is_instance_valid(_custom_body_sprite) or _custom_body_sprite.sprite_frames == null:
+		return
+	var frames: SpriteFrames = _custom_body_sprite.sprite_frames
+	var anim_name: String = ""
+	if frames.has_animation(preferred):
+		anim_name = preferred
+	elif preferred == "walk" and frames.has_animation("run"):
+		anim_name = "run"
+	elif frames.has_animation("idle"):
+		anim_name = "idle"
+	else:
+		var names: PackedStringArray = frames.get_animation_names()
+		if names.size() > 0:
+			anim_name = names[0]
+
+	if not anim_name.is_empty() and (_custom_body_sprite.animation != anim_name or not _custom_body_sprite.is_playing()):
+		_custom_body_sprite.play(anim_name)
+
+
+func _update_custom_body_animation() -> void:
+	if not is_instance_valid(_custom_body_sprite):
+		return
+	if velocity.length() > 10.0:
+		_play_custom_body_anim("walk")
+	else:
+		_play_custom_body_anim("idle")
+
+	if absf(velocity.x) > 5.0:
+		_custom_body_sprite.flip_h = velocity.x < 0.0
+	else:
+		_custom_body_sprite.flip_h = cos(_aim_angle) < 0.0
 
 
 func _exit_tree() -> void:
@@ -322,8 +428,9 @@ func recalculate_stats() -> void:
 	_guard_regen_rate = BASE_GUARD_REGEN_RATE * (1.0 + 0.40 * float(ward_rank))
 	_block_speed_multiplier = minf(0.95, BASE_BLOCK_SPEED_MULTIPLIER + 0.12 * float(ward_rank))
 
-	if is_instance_valid(weapon_visual) and not _charging_melee and not _is_mentor_tempest_active():
-		weapon_visual.scale = Vector2.ONE * _slash_scale
+	var sword_node: Node2D = _get_active_sword_node()
+	if is_instance_valid(sword_node) and not _charging_melee and not _is_mentor_tempest_active():
+		sword_node.scale = Vector2.ONE * _slash_scale
 
 	_sync_companions()
 
@@ -411,6 +518,7 @@ func _physics_process(delta: float) -> void:
 		_handle_movement()
 
 	_update_weapon_aim(delta)
+	_update_custom_body_animation()
 
 
 func _update_timers(delta: float) -> void:
@@ -474,10 +582,14 @@ func _apply_element_visuals() -> void:
 	_default_weapon_color = col
 	if is_instance_valid(weapon_visual):
 		weapon_visual.color = col
+	if is_instance_valid(_custom_sword_sprite):
+		_custom_sword_sprite.modulate = Color.WHITE.lerp(col, 0.45)
 	if is_instance_valid(bow_arc):
 		bow_arc.default_color = col
 	if is_instance_valid(nocked_arrow):
 		nocked_arrow.color = col.lerp(Color.WHITE, 0.35)
+	if is_instance_valid(_custom_bow_sprite):
+		_custom_bow_sprite.modulate = Color.WHITE.lerp(col, 0.45)
 	if is_instance_valid(slash_visual) and not _is_mentor_tempest_active():
 		slash_visual.color = Color(col.r, col.g, col.b, 0.78)
 
@@ -658,7 +770,7 @@ func _activate_ultimate() -> void:
 		_set_weapon_mode("melee")
 
 		var tempest_scale: Vector2 = Vector2.ONE * _slash_scale * 2.2
-		weapon_visual.scale = tempest_scale
+		_get_active_sword_node().scale = tempest_scale
 		slash_area.scale = tempest_scale
 		slash_visual.color = Color(1.0, 0.78, 0.28, 0.85)
 		slash_visual.visible = true
@@ -958,12 +1070,14 @@ func _set_weapon_mode(mode: String) -> void:
 	if _active_weapon_mode == mode:
 		return
 	_active_weapon_mode = mode
+	var sword_node: Node2D = _get_active_sword_node()
+	var bow_node: Node2D = _get_active_bow_node()
 	if mode == "ranged":
-		weapon_visual.visible = false
-		bow_visual.visible = true
+		sword_node.visible = false
+		bow_node.visible = true
 	else:
-		weapon_visual.visible = true
-		bow_visual.visible = false
+		sword_node.visible = true
+		bow_node.visible = false
 
 
 func _handle_combat_input(delta: float) -> void:
@@ -987,11 +1101,11 @@ func _handle_combat_input(delta: float) -> void:
 				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.85, 0.85, 0.95, 0.9)
 
 			var pulse: float = 1.0 + 0.18 * ratio + (0.06 * sin(_melee_charge_time * 26.0) if ratio >= 1.0 else 0.0)
-			weapon_visual.scale = Vector2.ONE * _slash_scale * pulse
+			_get_active_sword_node().scale = Vector2.ONE * _slash_scale * pulse
 
 			if ratio >= 1.0 and not _charge_ready_flashed:
 				_charge_ready_flashed = true
-				_flash_charge_ready(weapon_visual, _default_weapon_color)
+				_flash_charge_ready(_get_active_sword_node(), Color.WHITE if is_instance_valid(_custom_sword_visual) else _default_weapon_color)
 		else:
 			var is_heavy: bool = _melee_charge_time >= MELEE_CHARGE_THRESHOLD
 			_cancel_charge()
@@ -1015,11 +1129,11 @@ func _handle_combat_input(delta: float) -> void:
 				charge_bar.value = ratio
 				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.75, 0.65, 1.0, 0.9)
 
-			bow_visual.position = _default_bow_pos - Vector2(8.0 * ratio, 0.0)
+			_get_active_bow_node().position = _default_bow_pos - Vector2(8.0 * ratio, 0.0)
 
 			if ratio >= 1.0 and not _charge_ready_flashed:
 				_charge_ready_flashed = true
-				_flash_charge_ready(bow_visual, Color.WHITE)
+				_flash_charge_ready(_get_active_bow_node(), Color.WHITE)
 		else:
 			var is_charged: bool = _ranged_charge_time >= RANGED_CHARGE_THRESHOLD
 			_cancel_charge()
@@ -1036,12 +1150,18 @@ func _cancel_charge() -> void:
 	if is_instance_valid(charge_bar):
 		charge_bar.visible = false
 		charge_bar.value = 0.0
-	if is_instance_valid(weapon_visual) and not _is_mentor_tempest_active():
-		weapon_visual.scale = Vector2.ONE * _slash_scale
-		weapon_visual.color = _default_weapon_color
-	if is_instance_valid(bow_visual):
-		bow_visual.position = _default_bow_pos
-		bow_visual.modulate = Color.WHITE
+	if not _is_mentor_tempest_active():
+		var sword_node: Node2D = _get_active_sword_node()
+		if is_instance_valid(sword_node):
+			sword_node.scale = Vector2.ONE * _slash_scale
+		if is_instance_valid(weapon_visual):
+			weapon_visual.color = _default_weapon_color
+		if is_instance_valid(_custom_sword_visual):
+			_custom_sword_visual.modulate = Color.WHITE
+	var bow_node: Node2D = _get_active_bow_node()
+	if is_instance_valid(bow_node):
+		bow_node.position = _default_bow_pos
+		bow_node.modulate = Color.WHITE
 
 
 func _flash_charge_ready(target_node: CanvasItem, restore_color: Color) -> void:
@@ -1516,7 +1636,11 @@ func _trigger_imperfect_parry_penalty() -> void:
 	parry_cd_left = IMPERFECT_PARRY_COOLDOWN
 	_emit_skills_updated()
 	# Brief dim gray flash on body so the player feels the whiff recovery
-	if is_instance_valid(body_visual):
+	if is_instance_valid(_custom_body_sprite):
+		_custom_body_sprite.modulate = COLOR_PARRY_WHIFF
+		var tw := create_tween()
+		tw.tween_property(_custom_body_sprite, "modulate", Color.WHITE, 0.18)
+	elif is_instance_valid(body_visual):
 		body_visual.color = COLOR_PARRY_WHIFF
 		var tw := create_tween()
 		tw.tween_property(body_visual, "color", _default_body_color, 0.18)
@@ -1792,8 +1916,12 @@ func _start_invulnerability(duration: float) -> void:
 
 	_invuln_tween = create_tween()
 	_invuln_tween.set_loops(3)
-	_invuln_tween.tween_property(body_visual, "color", Color(1.0, 0.35, 0.35, 0.45), duration / 6.0)
-	_invuln_tween.tween_property(body_visual, "color", _default_body_color, duration / 6.0)
+	if is_instance_valid(_custom_body_sprite):
+		_invuln_tween.tween_property(_custom_body_sprite, "modulate", Color(1.0, 0.45, 0.45, 0.45), duration / 6.0)
+		_invuln_tween.tween_property(_custom_body_sprite, "modulate", Color.WHITE, duration / 6.0)
+	else:
+		_invuln_tween.tween_property(body_visual, "color", Color(1.0, 0.35, 0.35, 0.45), duration / 6.0)
+		_invuln_tween.tween_property(body_visual, "color", _default_body_color, duration / 6.0)
 
 
 func _update_invulnerability(delta: float) -> void:
@@ -1802,6 +1930,8 @@ func _update_invulnerability(delta: float) -> void:
 	_invuln_timer = maxf(0.0, _invuln_timer - delta)
 	if _invuln_timer <= 0.0:
 		_is_invulnerable = false
+		if is_instance_valid(_custom_body_sprite):
+			_custom_body_sprite.modulate = Color.WHITE
 		body_visual.color = _default_body_color
 
 
@@ -1818,6 +1948,9 @@ func _die() -> void:
 	elemental_orbit_pivot.visible = false
 	slash_collision.set_deferred("disabled", true)
 	slash_visual.visible = false
+	if is_instance_valid(_custom_body_sprite):
+		_custom_body_sprite.modulate = Color(0.45, 0.45, 0.5, 0.7)
+		_custom_body_sprite.stop()
 	body_visual.color = Color(0.35, 0.35, 0.4, 0.7)
 	print("[Player] Died!")
 	died.emit()
