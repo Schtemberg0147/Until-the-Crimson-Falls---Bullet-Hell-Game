@@ -1,356 +1,96 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene format=3]
 
-[ext_resource type="Script" path="res://screens/main_menu.gd" id="1_main_menu"]
-[ext_resource type="Texture2D" path="res://screens/assets/main_menu/main_menu_background.png" id="2_background_artwork"]
-[ext_resource type="Texture2D" path="res://screens/assets/main_menu/protagonist_adult.png" id="3_character_artwork"]
-[ext_resource type="Texture2D" path="res://screens/assets/main_menu/seraphim_logo.png" id="4_game_logo"]
-[ext_resource type="PackedScene" path="res://screens/fantasy_button.tscn" id="5_fantasy_button"]
-[ext_resource type="PackedScene" path="res://screens/effects/atmosphere_effects.tscn" id="6_atmosphere_effects"]
-[ext_resource type="Shader" path="res://screens/shaders/logo_shimmer.gdshader" id="7_logo_shimmer"]
-[ext_resource type="PackedScene" path="res://screens/effects/environmental_effects.tscn" id="8_environmental_effects"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_logo_shimmer"]
-shader = ExtResource("7_logo_shimmer")
-shader_parameter/shimmer_color = Color(0.718, 0.478, 1, 1)
-shader_parameter/shimmer_intensity = 0.2
-shader_parameter/sweep_speed = 0.75
-shader_parameter/sweep_width = 0.055
-shader_parameter/repeat_interval = 11.0
-shader_parameter/initial_delay = 2.0
-
-[sub_resource type="Animation" id="Animation_idle_float"]
-resource_name = "idle_float"
-length = 5.5
-loop_mode = 1
-step = 0.001
-tracks/0/type = "value"
-tracks/0/imported = false
-tracks/0/enabled = true
-tracks/0/path = NodePath("CharacterMotionPivot:position")
-tracks/0/interp = 2
-tracks/0/loop_wrap = true
-tracks/0/keys = {
-"times": PackedFloat32Array(0, 1.375, 2.75, 4.125, 5.5),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
-"update": 0,
-"values": [Vector2(0, 0), Vector2(0.8, -1.5), Vector2(0, 0), Vector2(-0.8, 1.5), Vector2(0, 0)]
-}
-
-[sub_resource type="AnimationLibrary" id="AnimationLibrary_idle_float"]
-_data = {
-&"idle_float": SubResource("Animation_idle_float")
-}
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_overlay_panel"]
-content_margin_left = 28.0
-content_margin_top = 24.0
-content_margin_right = 28.0
-content_margin_bottom = 24.0
-bg_color = Color(0.082, 0.047, 0.145, 0.96)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.545, 0.02, 0.949, 0.85)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+[ext_resource type="Script" path="res://screens/main_menu.gd" id="script"]
+[ext_resource type="Theme" path="res://screens/theme/sanctum_theme.tres" id="theme"]
+[ext_resource type="AnimationLibrary" path="res://assets/ui/menu/characters/animation/stage_animations.tres" id="motions"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/background/far_sky.png" id="far_sky"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/background/mid_ruins.png" id="mid_ruins"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/background/banners.png" id="banners"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/background/fg_crystals.png" id="fg_crystals"]
 
 [node name="MainMenu" type="Control"]
-layout_mode = 3
-anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("1_main_menu")
-
-[node name="Background" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.035, 0.031, 0.055, 1)
-
-[node name="BackgroundArtwork" type="TextureRect" parent="."]
-texture_filter = 2
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("2_background_artwork")
+theme = ExtResource("theme")
+script = ExtResource("script")
+
+[node name="Courtyard" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Weather" type="CanvasModulate" parent="Courtyard"]
+
+[node name="far_sky" type="TextureRect" parent="Courtyard"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("far_sky")
 expand_mode = 1
-stretch_mode = 6
+stretch_mode = 0
 
-[node name="EnvironmentalEffects" parent="." instance=ExtResource("8_environmental_effects")]
-layout_mode = 1
-
-[node name="AtmosphereEffects" parent="." instance=ExtResource("6_atmosphere_effects")]
-
-[node name="CharacterIdlePivot" type="Control" parent="."]
-layout_mode = 1
-anchor_left = 0.432
-anchor_top = 0.02
-anchor_right = 1.0
-anchor_bottom = 1.111
-offset_left = 14.336
-offset_bottom = -17.928
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="CharacterMotionPivot" type="Control" parent="CharacterIdlePivot"]
-layout_mode = 1
-anchors_preset = 15
+[node name="mid_ruins" type="TextureRect" parent="Courtyard"]
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 mouse_filter = 2
+texture = ExtResource("mid_ruins")
+expand_mode = 1
+stretch_mode = 0
 
-[node name="CharacterArtwork" type="TextureRect" parent="CharacterIdlePivot/CharacterMotionPivot"]
+[node name="banners" type="TextureRect" parent="Courtyard"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("banners")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="fg_crystals" type="TextureRect" parent="Courtyard"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("fg_crystals")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="CharacterStage" type="Node2D" parent="."]
 texture_filter = 1
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
+
+[node name="SecondaryBackSocket" type="Sprite2D" parent="CharacterStage"]
+
+[node name="CharacterBodySocket" type="Sprite2D" parent="CharacterStage"]
+
+[node name="PrimaryHandSocket" type="Sprite2D" parent="CharacterStage"]
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterStage"]
+libraries = {&"": ExtResource("motions")}
+
+[node name="Iron" type="ColorRect" parent="."]
+anchor_right = 0.425
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("3_character_artwork")
-expand_mode = 1
-stretch_mode = 5
+color = Color(0.063, 0.069, 0.086, 0.98)
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterIdlePivot"]
-root_node = NodePath("..")
-libraries = {
-&"": SubResource("AnimationLibrary_idle_float")
-}
-autoplay = "idle_float"
-callback_mode_process = 1
+[node name="Column" type="VBoxContainer" parent="."]
+anchor_left = 0.035
+anchor_top = 0.045
+anchor_right = 0.393
+anchor_bottom = 0.92
+alignment = 1
+theme_override_constants/separation = 9
 
-[node name="GameLogo" type="TextureRect" parent="."]
-texture_filter = 2
-material = SubResource("ShaderMaterial_logo_shimmer")
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.08
-anchor_top = 0.015
-anchor_right = 0.43
-anchor_bottom = 0.335
-grow_horizontal = 2
-grow_vertical = 2
+[node name="Footer" type="Label" parent="."]
+anchor_left = 0.035
+anchor_top = 0.94
+anchor_right = 0.42
+anchor_bottom = 0.985
 mouse_filter = 2
-texture = ExtResource("4_game_logo")
-expand_mode = 1
-stretch_mode = 5
+theme_override_font_sizes/font_size = 13
+text = "WASD / Arrows   Navigate     ·     Enter   Select     ·     Esc   Back"
 
-[node name="ContentCenter" type="CenterContainer" parent="."]
-layout_mode = 1
-anchors_preset = -1
-anchor_top = 0.36
-anchor_right = 0.55
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="MenuLayout" type="VBoxContainer" parent="ContentCenter"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 7
-alignment = 1
-
-[node name="NewGameButton" parent="ContentCenter/MenuLayout" instance=ExtResource("5_fantasy_button")]
-unique_name_in_owner = true
-layout_mode = 2
-label_text = "New Game"
-selected = true
-
-[node name="ContinueButton" parent="ContentCenter/MenuLayout" instance=ExtResource("5_fantasy_button")]
-unique_name_in_owner = true
-layout_mode = 2
-label_text = "Endless Mode"
-button_enabled = false
-
-[node name="SettingsButton" parent="ContentCenter/MenuLayout" instance=ExtResource("5_fantasy_button")]
-unique_name_in_owner = true
-layout_mode = 2
-label_text = "Settings"
-
-[node name="CreditsButton" parent="ContentCenter/MenuLayout" instance=ExtResource("5_fantasy_button")]
-unique_name_in_owner = true
-layout_mode = 2
-label_text = "Credits"
-
-[node name="ExitGameButton" parent="ContentCenter/MenuLayout" instance=ExtResource("5_fantasy_button")]
-unique_name_in_owner = true
-layout_mode = 2
-label_text = "Exit Game"
-
-[node name="SettingsOverlay" type="ColorRect" parent="."]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 15
+[node name="Blackout" type="ColorRect" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.025, 0.015, 0.055, 0.8)
-
-[node name="Panel" type="PanelContainer" parent="SettingsOverlay"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -340.0
-offset_top = -245.0
-offset_right = 340.0
-offset_bottom = 245.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_overlay_panel")
-
-[node name="VBox" type="VBoxContainer" parent="SettingsOverlay/Panel"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="Title" type="Label" parent="SettingsOverlay/Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85098, 0.352941, 1)
-theme_override_font_sizes/font_size = 26
-text = "SETTINGS & CONTROLS"
-horizontal_alignment = 1
-
-[node name="VolumeRow" type="HBoxContainer" parent="SettingsOverlay/Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="VolumeTitle" type="Label" parent="SettingsOverlay/Panel/VBox/VolumeRow"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.89, 0.98, 1)
-theme_override_font_sizes/font_size = 17
-text = "Master Volume"
-
-[node name="VolumeSlider" type="HSlider" parent="SettingsOverlay/Panel/VBox/VolumeRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-max_value = 1.0
-step = 0.05
-value = 1.0
-
-[node name="VolumeValueLabel" type="Label" parent="SettingsOverlay/Panel/VBox/VolumeRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(54, 0)
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85098, 0.352941, 1)
-theme_override_font_sizes/font_size = 17
-text = "100%"
-horizontal_alignment = 2
-
-[node name="Divider" type="HSeparator" parent="SettingsOverlay/Panel/VBox"]
-layout_mode = 2
-
-[node name="ControlsHeader" type="Label" parent="SettingsOverlay/Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.56, 1, 1)
-theme_override_font_sizes/font_size = 19
-text = "Controls"
-horizontal_alignment = 1
-
-[node name="ControlsText" type="Label" parent="SettingsOverlay/Panel/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_colors/font_color = Color(0.9, 0.88, 0.96, 1)
-theme_override_font_sizes/font_size = 15
-text = "WASD / Arrow Keys          —  Move
-Left-Click (Tap / Hold)     —  Sword Slash / Charged Heavy Cleave
-Right-Click (Tap / Hold)    —  Quick Arrow / Charged Piercing Shot
-Spacebar (Tap / Hold)       —  Perfect Parry / Guard Block
-1 / 2 / 3 / 4 & Q           —  Fire / Ice / Wind / Lightning & Quick-Switch
-Shift                       —  Dash (Veil Step / Iron Tackle)
-F                           —  Tactical Skill (Starfall / Earthshatter)
-E                           —  Ultimate (Elemental Convergence / Tempest)"
-
-[node name="CloseSettingsButton" type="Button" parent="SettingsOverlay/Panel/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 42)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Close"
-
-[node name="CreditsOverlay" type="ColorRect" parent="."]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.025, 0.015, 0.055, 0.8)
-
-[node name="Panel" type="PanelContainer" parent="CreditsOverlay"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -300.0
-offset_top = -205.0
-offset_right = 300.0
-offset_bottom = 205.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_overlay_panel")
-
-[node name="VBox" type="VBoxContainer" parent="CreditsOverlay/Panel"]
-layout_mode = 2
-theme_override_constants/separation = 16
-alignment = 1
-
-[node name="Title" type="Label" parent="CreditsOverlay/Panel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85098, 0.352941, 1)
-theme_override_font_sizes/font_size = 26
-text = "CREDITS"
-horizontal_alignment = 1
-
-[node name="Body" type="Label" parent="CreditsOverlay/Panel/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_colors/font_color = Color(0.92, 0.9, 0.97, 1)
-theme_override_font_sizes/font_size = 16
-text = "SERAPHIM: THE SHATTERED VEIL
-Until the Crimson Falls
-
-Core Combat, Bosses & Survival Systems
-Game Development Team
-
-Character, Boss & Attack Sprite Art
-AroneHaha
-
-Main Menu, Shaders & Fantasy UI
-janelfrancisco
-
-Built with Godot Engine 4.8"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="CloseCreditsButton" type="Button" parent="CreditsOverlay/Panel/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 42)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "Close"
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+modulate = Color(1, 1, 1, 0)
+z_index = 20
