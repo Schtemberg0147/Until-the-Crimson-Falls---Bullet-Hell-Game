@@ -55,7 +55,9 @@ const RANGED_CHARGE_THRESHOLD: float = 0.50
 const CHARGE_BAR_SHOW_DELAY: float = 0.08
 const BASE_KNOCKBACK: float = 120.0
 const RIPOSTE_DURATION: float = 3.0
-const RIPOSTE_ATTACK_SPEED_BONUS: float = 0.25
+const RIPOSTE_ATTACK_SPEED_BONUS: float = 0.20
+const BASE_VISION_LIGHT_SCALE: float = 2.2
+const BASE_VISION_LIGHT_ENERGY: float = 0.85
 
 const DASH_INVULN_DURATION: float = 0.25
 const Q_COOLDOWN_MAX: float = 7.5
@@ -106,8 +108,16 @@ const SMITE_RANGE: float = 380.0
 @onready var tackle_collision: CollisionShape2D = $TackleArea/TackleCollision
 @onready var pickup_magnet: Area2D = $PickupMagnet
 @onready var halo_blades: HaloBlades = $HaloBlades
+@onready var vision_light: PointLight2D = $VisionLight
 @onready var charge_bar: ProgressBar = $ChargeBar
 @onready var parry_timer: Timer = $ParryTimer
+
+# Resolved character & loadout data (from GameState + CharacterDatabase / WeaponDatabase)
+var character_id: String = "frey"
+var character_data: Dictionary = {}
+var primary_weapon: Dictionary = {}
+var secondary_weapon: Dictionary = {}
+var signature_awakened: bool = false
 
 # Base character stats
 var _base_move_speed: float = 210.0
@@ -158,6 +168,13 @@ var _knockback_mult: float = 1.0
 var _guard_regen_rate: float = BASE_GUARD_REGEN_RATE
 var _block_speed_multiplier: float = BASE_BLOCK_SPEED_MULTIPLIER
 var _riposte_timer: float = 0.0
+var _aegis_resonance_timer: float = 0.0
+var _vision_boost_timer: float = 0.0
+var _kyle_light_timer: float = 0.0
+var _kyle_aura_hit_count: int = 0
+var _frey_dash_volley_fired: bool = false
+var _spectral_echo: SpectralEcho = null
+var _sanctum_array: SanctumArray = null
 
 var _active_weapon_mode: String = "melee"
 var _aim_angle: float = 0.0
@@ -233,11 +250,18 @@ var _custom_bow_sprite: Sprite2D = null
 func _ready() -> void:
 	add_to_group("player")
 	_load_stats_from_game_state()
+	if is_instance_valid(body_visual) and character_data.has("body_color"):
+		body_visual.color = character_data["body_color"]
 	_default_body_color = body_visual.color
 	_default_weapon_color = weapon_visual.color
 	_default_bow_pos = bow_visual.position
 
-	dash_cd_max = 3.2 if GameState.selected_character == "mentor" else 2.5
+	if is_instance_valid(vision_light):
+		vision_light.texture = SanctumDeployable.create_radial_light_texture(256)
+		vision_light.texture_scale = BASE_VISION_LIGHT_SCALE
+		vision_light.energy = BASE_VISION_LIGHT_ENERGY
+
+	dash_cd_max = float(character_data.get("dash_cd", 2.5))
 
 	slash_collision.disabled = true
 	slash_visual.visible = false
@@ -268,22 +292,28 @@ func _ready() -> void:
 
 
 func _load_visual_sockets() -> void:
-	# Character visual socket (adult_mc_visual.tscn / mentor_visual.tscn)
-	var char_path: String = "res://sprites/visuals/%s_visual.tscn" % GameState.selected_character
-	if ResourceLoader.exists(char_path):
+	# Character visual socket (checks canonical + legacy visual scene names)
+	var visual_candidates: Array = character_data.get("visual_ids", [character_id])
+	for vid in visual_candidates:
+		var char_path: String = "res://sprites/visuals/%s_visual.tscn" % String(vid)
+		if not ResourceLoader.exists(char_path):
+			continue
 		var char_scene := load(char_path) as PackedScene
-		if char_scene != null:
-			var inst := char_scene.instantiate() as Node2D
-			if inst != null:
-				var anim := inst.get_node_or_null("Sprite") as AnimatedSprite2D
-				if anim != null and anim.sprite_frames != null and anim.sprite_frames.get_animation_names().size() > 0:
-					add_child(inst)
-					_custom_body_visual = inst
-					_custom_body_sprite = anim
-					body_visual.visible = false
-					_play_custom_body_anim("idle")
-				else:
-					inst.queue_free()
+		if char_scene == null:
+			continue
+		var inst := char_scene.instantiate() as Node2D
+		if inst == null:
+			continue
+		var anim := inst.get_node_or_null("Sprite") as AnimatedSprite2D
+		if anim != null and anim.sprite_frames != null and anim.sprite_frames.get_animation_names().size() > 0:
+			add_child(inst)
+			_custom_body_visual = inst
+			_custom_body_sprite = anim
+			body_visual.visible = false
+			_play_custom_body_anim("idle")
+			break
+		else:
+			inst.queue_free()
 
 	# Sword visual socket
 	var sword_path: String = "res://sprites/visuals/weapon_sword_visual.tscn"
@@ -371,27 +401,55 @@ func _exit_tree() -> void:
 		if is_instance_valid(wisp):
 			wisp.queue_free()
 	_active_wisps.clear()
+	if is_instance_valid(_spectral_echo):
+		_spectral_echo.queue_free()
+	if is_instance_valid(_sanctum_array):
+		_sanctum_array.queue_free()
 
 
 func _load_stats_from_game_state() -> void:
-	var stats: Dictionary = GameState.get_active_character_stats()
-	max_hp = float(stats["max_hp"])
+	character_id = CharacterDatabase.resolve_id(GameState.selected_character)
+	character_data = CharacterDatabase.get_character(character_id)
+	primary_weapon = WeaponDatabase.get_weapon(GameState.selected_primary, character_id, "primary")
+	secondary_weapon = WeaponDatabase.get_weapon(GameState.selected_secondary, character_id, "secondary")
+
+	max_hp = float(character_data["max_hp"])
 	current_hp = max_hp
-	_base_move_speed = float(stats["move_speed"])
-	_base_attack_damage = float(stats["damage"])
-	_base_attack_speed = float(stats["attack_speed"])
-	_base_max_guard = float(stats["max_guard"])
+	_base_move_speed = float(character_data["move_speed"])
+	_base_attack_damage = float(character_data["damage"])
+	_base_attack_speed = float(character_data["attack_speed"])
+	_base_max_guard = float(character_data["max_guard"])
 	max_guard = _base_max_guard
 	current_guard = max_guard
-	parry_window = float(stats["parry_window"])
+	parry_window = float(character_data["parry_window"])
+	GameState.awakening_progress = "0/3"
 
 
 func get_upgrade_rank(upgrade_id: String) -> int:
 	return int(upgrade_ranks.get(upgrade_id, 0))
 
 
+func get_level_up_choices(count: int = 3) -> Array:
+	var pool: Array = UpgradeDatabase.get_random_choices(upgrade_ranks, 99)
+	for sig in SignatureBlessingDatabase.get_unowned_pieces(character_id, upgrade_ranks):
+		pool.append(sig)
+	pool.shuffle()
+	if pool.size() > count:
+		pool.resize(count)
+	return pool
+
+
+func grant_relic_chest_blessing() -> Dictionary:
+	var piece: Dictionary = SignatureBlessingDatabase.get_guaranteed_relic_choice(character_id, upgrade_ranks)
+	if piece.is_empty():
+		return {}
+	apply_upgrade(String(piece["id"]))
+	return piece
+
+
 func apply_upgrade(upgrade_id: String) -> void:
-	var data: Dictionary = UpgradeDatabase.get_upgrade(upgrade_id)
+	var is_sig: bool = SignatureBlessingDatabase.is_signature_blessing(upgrade_id)
+	var data: Dictionary = SignatureBlessingDatabase.get_blessing(upgrade_id) if is_sig else UpgradeDatabase.get_upgrade(upgrade_id)
 	if data.is_empty():
 		push_warning("Player: Unknown upgrade '%s'" % upgrade_id)
 		return
@@ -404,11 +462,43 @@ func apply_upgrade(upgrade_id: String) -> void:
 	upgrade_ranks[upgrade_id] = current_rank + 1
 	if upgrade_id == "unbreakable_ward":
 		current_guard += 40.0
+	elif upgrade_id == "unbroken_vow":
+		current_guard += 30.0
+
+	if is_sig:
+		var owned_count: int = SignatureBlessingDatabase.get_owned_count(character_id, upgrade_ranks)
+		GameState.awakening_progress = "%d/3" % owned_count
+		if owned_count >= 3 and not signature_awakened:
+			_activate_signature_awakening()
 
 	recalculate_stats()
 	current_guard = minf(current_guard, max_guard)
 	guard_changed.emit(current_guard, max_guard, is_guard_broken)
-	print("[Player] Applied upgrade '%s' -> Rank %d/%d" % [data["name"], current_rank + 1, max_rank])
+	print("[Player] Applied '%s' -> Rank %d/%d (Awakening: %s)" % [
+		data["name"], current_rank + 1, max_rank, GameState.awakening_progress
+	])
+
+
+func _activate_signature_awakening() -> void:
+	signature_awakened = true
+	GameState.awakening_progress = "3/3"
+	var set_data: Dictionary = SignatureBlessingDatabase.get_set_for_character(character_id)
+	print("[Player] 3/3 AWAKENING UNLOCKED: %s!" % set_data.get("awakening_title", character_id))
+
+	var bus: Node = get_node_or_null("/root/EventBus")
+	if bus != null:
+		bus.signature_set_completed.emit(character_id)
+
+	var parent_node: Node = get_parent()
+	if character_id == "kyle" and not is_instance_valid(_spectral_echo) and parent_node != null:
+		_spectral_echo = SpectralEcho.new()
+		_spectral_echo.owner_player = self
+		_spectral_echo.global_position = global_position + Vector2(-46, -30)
+		parent_node.call_deferred("add_child", _spectral_echo)
+	elif character_id == "shirou" and not is_instance_valid(_sanctum_array) and parent_node != null:
+		_sanctum_array = SanctumArray.new()
+		_sanctum_array.owner_player = self
+		parent_node.call_deferred("add_child", _sanctum_array)
 
 
 func recalculate_stats() -> void:
@@ -417,15 +507,25 @@ func recalculate_stats() -> void:
 	var ward_rank: int = get_upgrade_rank("unbreakable_ward")
 
 	var riposte_mult: float = 1.0 + RIPOSTE_ATTACK_SPEED_BONUS if _riposte_timer > 0.0 else 1.0
-	attack_damage = _base_attack_damage
-	attack_speed = _base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * riposte_mult
-	move_speed = _base_move_speed * (1.0 + 0.06 * float(tempo_rank))
+	var resonance_mult: float = 1.15 if _aegis_resonance_timer > 0.0 else 1.0
+	var frey_awake_as: float = 1.30 if (character_id == "frey" and signature_awakened) else 1.0
+	var frey_awake_ms: float = 1.25 if (character_id == "frey" and signature_awakened) else 1.0
+	var kyle_awake_regen: float = 1.35 if (character_id == "kyle" and signature_awakened) else 1.0
+	var veil_shard_scale: float = 1.15 if get_upgrade_rank("veil_edged_shard") > 0 else 1.0
 
-	_slash_scale = 1.0 + 0.18 * float(titan_rank)
+	attack_damage = _base_attack_damage
+	attack_speed = _base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * riposte_mult * resonance_mult * frey_awake_as
+	move_speed = _base_move_speed * (1.0 + 0.06 * float(tempo_rank)) * frey_awake_ms
+
+	var base_dash_cd: float = float(character_data.get("dash_cd", 2.5))
+	dash_cd_max = base_dash_cd * (0.80 if get_upgrade_rank("eclipse_step") > 0 else 1.0)
+
+	_slash_scale = (1.0 + 0.18 * float(titan_rank)) * veil_shard_scale
 	_knockback_mult = 1.0 + 0.20 * float(titan_rank)
 
-	max_guard = _base_max_guard + 40.0 * float(ward_rank)
-	_guard_regen_rate = BASE_GUARD_REGEN_RATE * (1.0 + 0.40 * float(ward_rank))
+	var vow_guard_bonus: float = 30.0 if get_upgrade_rank("unbroken_vow") > 0 else 0.0
+	max_guard = _base_max_guard + 40.0 * float(ward_rank) + vow_guard_bonus
+	_guard_regen_rate = BASE_GUARD_REGEN_RATE * (1.0 + 0.40 * float(ward_rank)) * kyle_awake_regen
 	_block_speed_multiplier = minf(0.95, BASE_BLOCK_SPEED_MULTIPLIER + 0.12 * float(ward_rank))
 
 	var sword_node: Node2D = _get_active_sword_node()
@@ -495,7 +595,7 @@ func fill_ult_energy() -> void:
 
 
 func _is_mentor_tempest_active() -> bool:
-	return ult_active_left > 0.0 and GameState.selected_character == "mentor"
+	return ult_active_left > 0.0 and character_id == "kyle"
 
 
 func _physics_process(delta: float) -> void:
@@ -546,9 +646,34 @@ func _update_timers(delta: float) -> void:
 		_riposte_timer = maxf(0.0, _riposte_timer - delta)
 		if _riposte_timer <= 0.0:
 			recalculate_stats()
+	if _aegis_resonance_timer > 0.0:
+		_aegis_resonance_timer = maxf(0.0, _aegis_resonance_timer - delta)
+		if _aegis_resonance_timer <= 0.0:
+			recalculate_stats()
+	if _vision_boost_timer > 0.0:
+		_vision_boost_timer = maxf(0.0, _vision_boost_timer - delta)
+	if _kyle_light_timer > 0.0:
+		_kyle_light_timer = maxf(0.0, _kyle_light_timer - delta)
+	_update_vision_light(delta)
 
 	if skills_dirty:
 		_emit_skills_updated()
+
+
+func _update_vision_light(delta: float) -> void:
+	if not is_instance_valid(vision_light):
+		return
+	var target_scale: float = BASE_VISION_LIGHT_SCALE
+	var target_energy: float = BASE_VISION_LIGHT_ENERGY
+	if _vision_boost_timer > 0.0:
+		target_scale = BASE_VISION_LIGHT_SCALE * 1.65
+		target_energy = 1.25
+	elif _kyle_light_timer > 0.0:
+		target_scale = BASE_VISION_LIGHT_SCALE * 1.45
+		target_energy = 1.20
+	var w: float = 1.0 - exp(-6.0 * delta)
+	vision_light.texture_scale = lerpf(vision_light.texture_scale, target_scale, w)
+	vision_light.energy = lerpf(vision_light.energy, target_energy, w)
 
 
 func _handle_element_switch_inputs() -> void:
@@ -622,17 +747,20 @@ func _start_dash() -> void:
 	_afterimages_left = 3
 	_afterimage_timer = 0.0
 	_tackle_hit_bodies.clear()
+	_frey_dash_volley_fired = false
 
-	if GameState.selected_character == "mentor":
+	if character_id == "kyle":
 		# Iron Tackle
 		_dash_speed = 580.0
 		_dash_timer = 0.22
 		tackle_collision.disabled = false
 	else:
-		# Veil Step
+		# Veil Step (Frey & Shirou)
 		_dash_speed = 720.0
 		_dash_timer = 0.16
 		_spawn_veil_rune()
+		if character_id == "frey" and (get_upgrade_rank("eclipse_step") > 0 or signature_awakened):
+			tackle_collision.disabled = false
 
 	_spawn_dash_afterimage()
 	_afterimages_left -= 1
@@ -671,7 +799,7 @@ func _spawn_dash_afterimage() -> void:
 	var ghost := Polygon2D.new()
 	ghost.global_position = global_position
 	ghost.polygon = body_visual.polygon
-	ghost.color = Color(0.68, 0.35, 1.0, 0.55) if GameState.selected_character == "adult_mc" else Color(1.0, 0.72, 0.35, 0.55)
+	ghost.color = Color(0.68, 0.35, 1.0, 0.55) if character_id == "frey" else Color(1.0, 0.72, 0.35, 0.55)
 	ghost.z_index = -1
 	fx_parent.add_child(ghost)
 
@@ -695,23 +823,39 @@ func _spawn_veil_rune() -> void:
 
 
 func _on_tackle_area_body_entered(body: Node2D) -> void:
-	if not _is_dashing or GameState.selected_character != "mentor":
+	if not _is_dashing:
 		return
 	if body in _tackle_hit_bodies:
 		return
-	_tackle_hit_bodies.append(body)
 
-	var dmg: float = attack_damage * 1.6
-	if body is EnemyBase:
-		body.take_damage(dmg, _dash_dir, 320.0)
-	elif body.has_method("take_damage"):
-		body.take_damage(dmg)
-	apply_on_hit_buffs(body, false)
-	add_ult_energy(2.0)
+	if character_id == "kyle":
+		_tackle_hit_bodies.append(body)
+		body.set_meta("last_hit_by", "player")
+		var dmg: float = attack_damage * 1.6
+		if body is EnemyBase:
+			body.take_damage(dmg, _dash_dir, 320.0)
+		elif body.has_method("take_damage"):
+			body.take_damage(dmg)
+		_on_kyle_aura_hit()
+		apply_on_hit_buffs(body, false)
+		add_ult_energy(2.0)
+	elif character_id == "frey" and (get_upgrade_rank("eclipse_step") > 0 or signature_awakened):
+		_tackle_hit_bodies.append(body)
+		body.set_meta("last_hit_by", "player")
+		if get_upgrade_rank("eclipse_step") > 0:
+			var step_dmg: float = attack_damage * 1.4
+			if body is EnemyBase:
+				body.take_damage(step_dmg, _dash_dir, 140.0)
+			elif body.has_method("take_damage"):
+				body.take_damage(step_dmg)
+			_refund_guard(10.0)
+		if signature_awakened and not _frey_dash_volley_fired:
+			_frey_dash_volley_fired = true
+			_trigger_frey_awakening_volley()
 
 
 func _on_tackle_area_area_entered(area: Area2D) -> void:
-	if not _is_dashing or GameState.selected_character != "mentor":
+	if not _is_dashing or character_id != "kyle":
 		return
 	if area is Projectile and not area.is_reflected:
 		area.consume()
@@ -721,7 +865,7 @@ func _activate_q_skill() -> void:
 	q_cd_left = q_cd_max
 	_emit_skills_updated()
 
-	if GameState.selected_character == "mentor":
+	if character_id == "kyle":
 		# Earthshatter Slam: 160px expanding ring deleting enemy projectiles, 2.5x damage, 1.5s stun
 		var pulse := AEGIS_PULSE_SCENE.instantiate() as AegisPulse
 		if pulse != null:
@@ -737,7 +881,7 @@ func _activate_q_skill() -> void:
 			var fx_parent: Node = _get_projectiles_parent()
 			if fx_parent != null:
 				fx_parent.add_child(pulse)
-		print("[Player] Mentor Q: Earthshatter Slam!")
+		print("[Player] Kyle F: Earthshatter Slam!")
 	else:
 		# Starfall Volley: targeted 110px AoE zone at mouse position ticking 6 times over 1.5s
 		var zone := STARFALL_ZONE_SCENE.instantiate() as StarfallZone
@@ -750,7 +894,7 @@ func _activate_q_skill() -> void:
 			var fx_parent: Node = _get_projectiles_parent()
 			if fx_parent != null:
 				fx_parent.add_child(zone)
-		print("[Player] Adult MC Q: Starfall Volley!")
+		print("[Player] %s F: Starfall Volley!" % character_id.capitalize())
 
 
 func _activate_ultimate() -> void:
@@ -759,7 +903,7 @@ func _activate_ultimate() -> void:
 	_ult_aoe_element_index = 0
 	_spawn_ult_aura_flash()
 
-	if GameState.selected_character == "mentor":
+	if character_id == "kyle":
 		# Guillotine Tempest (5.0s)
 		ult_active_left = MENTOR_ULT_DURATION
 		_tempest_hit_timer = 0.0
@@ -820,7 +964,7 @@ func _update_active_ultimate(delta: float) -> void:
 		_spawn_ult_aoe_strike()
 		ult_aoe_timer = ULT_AOE_INTERVAL
 
-	if GameState.selected_character == "mentor":
+	if character_id == "kyle":
 		weapon_pivot.rotation += deg_to_rad(MENTOR_ULT_SPIN_DEG_PER_SEC) * delta
 		_tempest_hit_timer -= delta
 		if _tempest_hit_timer <= 0.0:
@@ -914,7 +1058,7 @@ func _spawn_ult_aoe_strike() -> void:
 		return
 
 	var target: Node2D
-	if GameState.selected_character == "mentor" and not far_preferred.is_empty():
+	if character_id == "kyle" and not far_preferred.is_empty():
 		target = far_preferred[randi() % far_preferred.size()]
 	else:
 		target = nearby[randi() % nearby.size()]
@@ -923,7 +1067,7 @@ func _spawn_ult_aoe_strike() -> void:
 	if strike == null:
 		return
 
-	if GameState.selected_character == "mentor":
+	if character_id == "kyle":
 		strike.element_type = "iron"
 	else:
 		strike.element_type = ELEMENT_CYCLE[_ult_aoe_element_index % ELEMENT_CYCLE.size()]
@@ -1121,9 +1265,10 @@ func _handle_combat_input(delta: float) -> void:
 		_charge_ready_flashed = false
 
 	if _charging_ranged:
+		var ranged_threshold: float = RANGED_CHARGE_THRESHOLD * (0.80 if get_upgrade_rank("quiver_of_echoes") > 0 else 1.0)
 		if Input.is_action_pressed("attack_ranged"):
 			_ranged_charge_time += delta
-			var ratio: float = clampf(_ranged_charge_time / RANGED_CHARGE_THRESHOLD, 0.0, 1.0)
+			var ratio: float = clampf(_ranged_charge_time / ranged_threshold, 0.0, 1.0)
 			if _ranged_charge_time >= CHARGE_BAR_SHOW_DELAY:
 				charge_bar.visible = true
 				charge_bar.value = ratio
@@ -1135,7 +1280,7 @@ func _handle_combat_input(delta: float) -> void:
 				_charge_ready_flashed = true
 				_flash_charge_ready(_get_active_bow_node(), Color.WHITE)
 		else:
-			var is_charged: bool = _ranged_charge_time >= RANGED_CHARGE_THRESHOLD
+			var is_charged: bool = _ranged_charge_time >= ranged_threshold
 			_cancel_charge()
 			if is_charged or _ranged_cooldown <= 0.0:
 				_fire_ranged_attack(is_charged)
@@ -1203,10 +1348,22 @@ func _start_swing(is_heavy: bool = false) -> void:
 	var heavy_scale_mult: float = 1.5 if is_heavy else 1.0
 	var vengeful_scale_mult: float = 1.4 if is_vengeful else 1.0
 
-	_current_swing_damage = attack_damage * heavy_dmg_mult * vengeful_mult
-	_current_swing_knockback = BASE_KNOCKBACK * _knockback_mult * heavy_kb_mult
+	var w_dmg_mult: float = float(primary_weapon.get("damage_mult", 1.0))
+	var w_spd_mult: float = float(primary_weapon.get("speed_mult", 1.0))
+	var w_scale_mult: float = float(primary_weapon.get("scale_mult", 1.0))
+	var w_kb_mult: float = float(primary_weapon.get("knockback_mult", 1.0))
+	var w_half_deg: float = float(primary_weapon.get("sweep_half_deg", swing_half_angle_deg))
 
-	var total_scale: float = _slash_scale * heavy_scale_mult * vengeful_scale_mult
+	var sig_melee_mult: float = 1.0
+	if get_upgrade_rank("veil_edged_shard") > 0:
+		sig_melee_mult *= 1.18
+	if get_upgrade_rank("inscribed_pike") > 0:
+		sig_melee_mult *= 1.22
+
+	_current_swing_damage = attack_damage * w_dmg_mult * sig_melee_mult * heavy_dmg_mult * vengeful_mult
+	_current_swing_knockback = BASE_KNOCKBACK * _knockback_mult * w_kb_mult * heavy_kb_mult
+
+	var total_scale: float = _slash_scale * w_scale_mult * heavy_scale_mult * vengeful_scale_mult
 	slash_area.scale = Vector2.ONE * total_scale
 
 	var slash_color: Color = _get_base_slash_color()
@@ -1217,11 +1374,12 @@ func _start_swing(is_heavy: bool = false) -> void:
 
 	slash_visual.color = slash_color
 
-	var attack_interval: float = 1.0 / maxf(attack_speed, 0.1)
-	var swing_duration: float = clampf(attack_interval * (0.36 if is_heavy else 0.28), 0.10, 0.28)
+	var eff_attack_speed: float = maxf(attack_speed * w_spd_mult, 0.1)
+	var attack_interval: float = 1.0 / eff_attack_speed
+	var swing_duration: float = clampf(attack_interval * (0.36 if is_heavy else 0.28), 0.09, 0.28)
 	_attack_cooldown = attack_interval * (0.85 if is_heavy else 1.0)
 
-	var half_deg: float = 120.0 if is_heavy else swing_half_angle_deg # 240° sweep for Heavy Cleave
+	var half_deg: float = maxf(120.0, w_half_deg * 1.4) if is_heavy else w_half_deg # 240° sweep for Heavy Cleave
 	var start_angle: float = deg_to_rad(half_deg * float(_swing_dir))
 	var end_angle: float = -start_angle
 	_swing_offset = start_angle
@@ -1233,6 +1391,10 @@ func _start_swing(is_heavy: bool = false) -> void:
 
 	if is_heavy:
 		_flash_heavy_burst()
+
+	# Luminous Javelin heavy cleave launches a bonus piercing spear bolt
+	if is_heavy and String(primary_weapon.get("id", "")) == "spear_javelin":
+		_spawn_echo_wave(_current_swing_damage * 0.75, 0.9, 180.0 * _knockback_mult, Color("#6effb8"), 680.0)
 
 	# Wind enchantment: melee slashes launch a fast translucent emerald wind-wave forward
 	if active_element == "wind":
@@ -1246,11 +1408,15 @@ func _start_swing(is_heavy: bool = false) -> void:
 		var echo_scale: float = (0.85 + 0.12 * float(echo_rank)) * vengeful_scale_mult
 		_spawn_echo_wave(echo_dmg, echo_scale, BASE_KNOCKBACK * _knockback_mult, slash_color)
 
-	# Mentor Passive: Iron Resolve (every 3rd swing launches heavy shock-arc with bonus knockback)
-	if GameState.selected_character == "mentor" and swing_counter % 3 == 0:
+	# Kyle heavy 3rd-swing aura wave
+	if character_id == "kyle" and swing_counter % 3 == 0:
 		var arc_dmg: float = attack_damage * 1.15 * vengeful_mult
 		var arc_kb: float = 280.0 * _knockback_mult
 		_spawn_echo_wave(arc_dmg, 1.35 * vengeful_scale_mult, arc_kb, Color(0.88, 0.68, 1.0, 0.85))
+
+	# Kyle 3/3 Awakening: Spectral Echo mimics LMB at 70% power
+	if character_id == "kyle" and signature_awakened and is_instance_valid(_spectral_echo):
+		_spectral_echo.mimic_melee(_aim_angle, _current_swing_damage, total_scale, half_deg, _current_swing_element)
 
 	# Phantom Feathers (every 2nd melee swing or arrow shot)
 	_try_trigger_phantom_feathers(Vector2.from_angle(_aim_angle))
@@ -1275,7 +1441,8 @@ func _on_swing_finished() -> void:
 
 func _fire_ranged_attack(is_charged: bool) -> void:
 	_set_weapon_mode("ranged")
-	var aim_dir: Vector2 = (get_global_mouse_position() - global_position).normalized()
+	var mouse_pos: Vector2 = get_global_mouse_position()
+	var aim_dir: Vector2 = (mouse_pos - global_position).normalized()
 	if aim_dir.length_squared() == 0.0:
 		aim_dir = Vector2.from_angle(_aim_angle)
 
@@ -1287,55 +1454,153 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 		var v_rank: int = maxi(1, get_upgrade_rank("vengeful_edge"))
 		vengeful_mult = VENGEFUL_MULT_TABLE[mini(v_rank - 1, VENGEFUL_MULT_TABLE.size() - 1)]
 
-	var is_mentor: bool = GameState.selected_character == "mentor"
-	var proj := PLAYER_ARROW_SCENE.instantiate() as PlayerArrow
-	if proj == null:
+	var sec_kind: String = String(secondary_weapon.get("kind", "ranged"))
+	var w_spd_mult: float = float(secondary_weapon.get("speed_mult", 1.0))
+
+	# Shirou Aegis Resonance bonus on tactical kit casts
+	if character_id == "shirou" and get_upgrade_rank("aegis_resonance") > 0:
+		_refund_guard(12.0)
+		_aegis_resonance_timer = 4.0
+		recalculate_stats()
+
+	# Shirou Deployable Tactical Kits (Volatile Flask / Scroll of Warding)
+	if sec_kind == "deployable":
+		_deploy_sanctum_kit(mouse_pos, is_charged, vengeful_mult)
+		_try_trigger_phantom_feathers(aim_dir)
+		_ranged_cooldown = (0.75 if is_charged else 0.90) / maxf(attack_speed * w_spd_mult, 0.1)
 		return
 
-	proj.global_position = global_position + aim_dir * 26.0
-	proj.direction = aim_dir
-	proj.element_type = active_element
-	proj.is_charged = is_charged
-	proj.is_spectral_wave = is_mentor
-	proj.is_vengeful_crit = is_vengeful
-	proj.owner_player = self
+	# Aegis Buckler restores +10 Guard on cast
+	if String(secondary_weapon.get("id", "")) == "kit_aegisbuckler":
+		_refund_guard(10.0)
 
-	if is_mentor:
-		if is_charged:
-			proj.speed = 660.0
-			proj.damage = attack_damage * 2.5 * vengeful_mult
-			proj.pierce_left = 6
-			proj.knockback_force = 240.0 * _knockback_mult
-		else:
-			proj.speed = 460.0
-			proj.damage = attack_damage * 0.85 * vengeful_mult
-			proj.pierce_left = 2
-			proj.knockback_force = 150.0 * _knockback_mult
-	else:
-		if is_charged:
-			proj.speed = 760.0
-			proj.damage = attack_damage * 2.5 * vengeful_mult
-			proj.pierce_left = 6
-			proj.knockback_force = 200.0 * _knockback_mult
-		else:
-			proj.speed = 520.0
-			proj.damage = attack_damage * 0.75 * vengeful_mult
-			proj.pierce_left = 0
-			proj.knockback_force = 100.0 * _knockback_mult
+	var proj_parent: Node = _get_projectiles_parent()
+	if proj_parent == null:
+		return
+
+	var base_count: int = int(secondary_weapon.get("proj_count", 1))
+	if character_id == "frey" and get_upgrade_rank("quiver_of_echoes") > 0:
+		base_count += 1
+	var spread_deg: float = float(secondary_weapon.get("spread_deg", 0.0))
+	if base_count > 1 and spread_deg <= 0.0:
+		spread_deg = 10.0
+
+	var w_dmg_mult: float = float(secondary_weapon.get("damage_mult", 0.85))
+	var undertow_dmg_mult: float = 1.20 if (character_id == "kyle" and get_upgrade_rank("spectral_undertow") > 0) else 1.0
+	var undertow_pierce_bonus: int = 2 if (character_id == "kyle" and get_upgrade_rank("spectral_undertow") > 0) else 0
+	var charge_dmg_mult: float = 2.5 if is_charged else 0.85
+
+	var shot_speed: float = float(secondary_weapon.get("charged_proj_speed" if is_charged else "proj_speed", 520.0))
+	var shot_pierce: int = int(secondary_weapon.get("charged_pierce" if is_charged else "pierce", 0)) + undertow_pierce_bonus
+	var shot_kb: float = 120.0 * float(secondary_weapon.get("knockback_mult", 1.0)) * _knockback_mult
+	var is_wave: bool = bool(secondary_weapon.get("is_spectral_wave", false))
 
 	# Wind enchantment: +20% arrow speed, +2 pierce on quick shots, +4 extra pierce on charged shots
 	if active_element == "wind":
-		proj.speed *= 1.2
-		proj.pierce_left += 4 if is_charged else 2
+		shot_speed *= 1.2
+		shot_pierce += 4 if is_charged else 2
 
-	var proj_parent: Node = _get_projectiles_parent()
-	if proj_parent != null:
+	for i in range(base_count):
+		var angle_offset_deg: float = 0.0
+		if base_count > 1:
+			var total_span: float = spread_deg * float(base_count - 1)
+			angle_offset_deg = lerpf(-total_span * 0.5, total_span * 0.5, float(i) / float(base_count - 1))
+		var shot_dir: Vector2 = aim_dir.rotated(deg_to_rad(angle_offset_deg))
+
+		var proj := PLAYER_ARROW_SCENE.instantiate() as PlayerArrow
+		if proj == null:
+			continue
+		proj.global_position = global_position + shot_dir * 26.0
+		proj.direction = shot_dir
+		proj.element_type = active_element
+		proj.is_charged = is_charged
+		proj.is_spectral_wave = is_wave
+		proj.is_vengeful_crit = is_vengeful
+		proj.speed = shot_speed
+		proj.damage = attack_damage * w_dmg_mult * undertow_dmg_mult * charge_dmg_mult * vengeful_mult
+		proj.pierce_left = shot_pierce
+		proj.knockback_force = shot_kb
+		proj.owner_player = self
 		proj_parent.add_child(proj)
+
+	# Kyle 3/3 Awakening: Spectral Echo mimics RMB at 70% power
+	if character_id == "kyle" and signature_awakened and is_instance_valid(_spectral_echo):
+		_spectral_echo.mimic_ranged(aim_dir, secondary_weapon, attack_damage * vengeful_mult, is_charged, active_element)
 
 	# Phantom Feathers (every 2nd melee swing or arrow shot)
 	_try_trigger_phantom_feathers(aim_dir)
 
-	_ranged_cooldown = (0.34 if is_charged else 0.42) / maxf(attack_speed, 0.1)
+	_ranged_cooldown = (0.34 if is_charged else 0.42) / maxf(attack_speed * w_spd_mult, 0.1)
+
+
+func _deploy_sanctum_kit(target_pos: Vector2, is_charged: bool, vengeful_mult: float) -> void:
+	var fx_parent: Node = _get_projectiles_parent()
+	if fx_parent == null:
+		return
+
+	var max_range: float = float(secondary_weapon.get("max_range", 340.0))
+	var offset: Vector2 = target_pos - global_position
+	if offset.length() > max_range:
+		offset = offset.normalized() * max_range
+
+	var has_phosphor: bool = get_upgrade_rank("phosphor_reagent") > 0
+	var has_pike: bool = get_upgrade_rank("inscribed_pike") > 0
+	var base_radius: float = float(secondary_weapon.get("charged_radius" if is_charged else "radius", 85.0))
+	var base_duration: float = float(secondary_weapon.get("duration", 6.0))
+
+	var deploy := SanctumDeployable.new()
+	deploy.global_position = global_position + offset
+	deploy.deploy_type = String(secondary_weapon.get("deploy_type", "flask"))
+	deploy.radius = base_radius * (1.25 if has_phosphor else 1.0)
+	deploy.duration = base_duration + (2.0 if has_phosphor else 0.0)
+	deploy.light_scale = 1.35 if has_phosphor else 1.0
+	deploy.is_charged = is_charged
+	deploy.tick_damage = attack_damage * float(secondary_weapon.get("damage_mult", 0.6)) * (1.35 if is_charged else 1.0) * (1.25 if has_pike else 1.0) * vengeful_mult
+	deploy.owner_player = self
+	fx_parent.add_child(deploy)
+
+
+func _on_kyle_aura_hit() -> void:
+	if character_id != "kyle":
+		return
+	var bonus_guard: float = 3.0 if get_upgrade_rank("kindled_bandage") > 0 else 0.0
+	_refund_guard(4.0 + bonus_guard)
+	_kyle_light_timer = 2.0
+
+	if get_upgrade_rank("kindled_bandage") > 0:
+		_kyle_aura_hit_count += 1
+		if _kyle_aura_hit_count % 5 == 0 and current_hp < max_hp:
+			current_hp = minf(max_hp, current_hp + 1.0)
+			hp_changed.emit(current_hp, max_hp)
+
+
+func _trigger_frey_awakening_volley() -> void:
+	_vision_boost_timer = 5.0
+	var proj_parent: Node = _get_projectiles_parent()
+	if proj_parent == null:
+		return
+
+	var chosen: Node2D = _pick_convergence_orb_target()
+	var aim_dir: Vector2 = (chosen.global_position - global_position).normalized() if is_instance_valid(chosen) else (get_global_mouse_position() - global_position).normalized()
+	if aim_dir.length_squared() < 0.01:
+		aim_dir = Vector2.from_angle(_aim_angle)
+
+	for deg in [-14.0, 0.0, 14.0]:
+		var shot_dir: Vector2 = aim_dir.rotated(deg_to_rad(deg))
+		var proj := PLAYER_ARROW_SCENE.instantiate() as PlayerArrow
+		if proj == null:
+			continue
+		proj.global_position = global_position + shot_dir * 26.0
+		proj.direction = shot_dir
+		proj.element_type = active_element
+		proj.is_charged = false
+		proj.is_vengeful_crit = true
+		proj.speed = 680.0
+		proj.damage = attack_damage * 1.15
+		proj.pierce_left = 2
+		proj.knockback_force = 120.0 * _knockback_mult
+		proj.owner_player = self
+		proj_parent.call_deferred("add_child", proj)
 
 
 func _spawn_echo_wave(dmg: float, wave_scale: float, kb_force: float, col: Color, wave_speed: float = 460.0) -> void:
@@ -1383,6 +1648,12 @@ func _on_slash_area_body_entered(body: Node2D) -> void:
 
 	add_ult_energy(2.0)
 
+	# Weapon & character on-hit passives
+	if String(primary_weapon.get("id", "")) == "sword_cinderfang" and body.has_method("apply_burn"):
+		body.apply_burn(10.0, 3.0)
+	if character_id == "kyle":
+		_on_kyle_aura_hit()
+
 	var trigger_storm: bool = _current_swing_triggers_storm and not _storm_triggered_this_swing
 	if trigger_storm:
 		_storm_triggered_this_swing = true
@@ -1429,6 +1700,10 @@ func _spawn_slice_spark(world_pos: Vector2) -> void:
 func apply_on_hit_buffs(target: Node2D, trigger_storm: bool = false, weapon_element: String = "") -> void:
 	if not is_instance_valid(target):
 		return
+
+	# Kyle Passive also triggers on RMB Aura Projection hits
+	if character_id == "kyle" and not weapon_element.is_empty() and _active_weapon_mode == "ranged":
+		_on_kyle_aura_hit()
 
 	var flame_rank: int = get_upgrade_rank("seraphim_flame")
 	var frost_rank: int = get_upgrade_rank("frost_sigil")
@@ -1709,12 +1984,15 @@ func _on_perfect_parry_effects() -> void:
 		var radius: float = AEGIS_RADIUS_TABLE[mini(aegis_rank - 1, AEGIS_RADIUS_TABLE.size() - 1)]
 		_spawn_aegis_pulse(radius, true, 1.0, Color(0.95, 0.78, 0.35, 0.9))
 
-	# Adult MC Passive: Seraphim Riposte
-	if GameState.selected_character == "adult_mc":
+	# Frey Passive: Perfect Parry fires a short shockwave and grants +20% attack speed for 3s
+	if character_id == "frey":
 		_riposte_timer = RIPOSTE_DURATION
 		recalculate_stats()
 		if aegis_rank <= 0:
 			_spawn_aegis_pulse(150.0, false, 0.75, Color(0.68, 0.25, 1.0, 0.85))
+		# Frey 3/3 Awakening: free 3-arrow Phantom Volley + widen vision ring for 5s
+		if signature_awakened:
+			_trigger_frey_awakening_volley()
 
 
 func _spawn_aegis_pulse(radius: float, delete_bullets: bool, stun_dur: float, col: Color) -> void:
@@ -1872,9 +2150,11 @@ func take_damage(amount: float, source: Node2D = null, can_parry: bool = true) -
 
 
 func _apply_blocked_hit(incoming_damage: float) -> void:
-	var reduction: float = 0.85 if GameState.selected_character == "mentor" else 0.70
+	var has_vow: bool = get_upgrade_rank("unbroken_vow") > 0
+	var reduction: float = 0.85 if (character_id == "kyle" or has_vow) else 0.70
 	var chip_damage: float = incoming_damage * (1.0 - reduction)
-	_drain_guard(incoming_damage * 1.5)
+	var guard_drain_mult: float = 0.75 if has_vow else 1.0
+	_drain_guard(incoming_damage * 1.5 * guard_drain_mult)
 
 	if chip_damage > 0.0:
 		current_hp = maxf(0.0, current_hp - chip_damage)

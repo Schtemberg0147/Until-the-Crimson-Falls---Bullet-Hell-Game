@@ -157,6 +157,11 @@ show_percentage = false
 
 [node name="HaloBlades" parent="." instance=ExtResource("2_halo_blades")]
 
+[node name="VisionLight" type="PointLight2D" parent="."]
+color = Color(0.95, 0.9, 1, 1)
+energy = 0.85
+texture_scale = 2.2
+
 [node name="ParryTimer" type="Timer" parent="."]
 wait_time = 0.26
 one_shot = true
