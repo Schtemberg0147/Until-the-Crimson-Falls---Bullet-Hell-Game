@@ -16,6 +16,8 @@ var _modal: CanvasLayer
 var _previous_focus: Control
 var _settings_button: Button
 var _leave_button: Button
+var _pause_scene: Control
+var _result_scene: Control
 var _confirming := false
 var _opened := false
 var _ended := false
@@ -85,15 +87,18 @@ func _open_pause() -> void:
 
 func _show_pause_actions(restore_leave_focus: bool = false) -> void:
 	_confirming = false
-	var content := _new_panel(Rect2(0.32, 0.25, 0.36, 0.50))
-	content.add_child(UI.label("Paused", 42, true))
-	var resume := UI.button("RESUME", _resume)
-	_settings_button = UI.button("SETTINGS / CONTROLS", _open_settings)
-	_leave_button = UI.button("MAIN MENU", _confirm_leave)
-	for action: Button in [resume, _settings_button, _leave_button]:
-		content.add_child(action)
-	var initial := _leave_button if restore_leave_focus else resume
-	initial.grab_focus()
+	if is_instance_valid(_pause_scene): _pause_scene.queue_free()
+	_pause_scene = load("res://screens/pause_menu.tscn").instantiate() as Control
+	_pause_scene.dismissed.connect(_pause_dismissed)
+	add_child(_pause_scene)
+
+
+func _pause_dismissed() -> void:
+	_pause_scene = null
+	_opened = false
+	if is_instance_valid(_modal): _modal.show()
+	get_tree().paused = _was_paused
+	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree(): _previous_focus.grab_focus()
 
 
 func _open_settings() -> void:
@@ -121,6 +126,9 @@ func _confirm_leave() -> void:
 
 
 func _resume() -> void:
+	if is_instance_valid(_pause_scene):
+		_pause_scene.call("_resume")
+		return
 	if _confirming:
 		_show_pause_actions(true)
 		return
@@ -151,23 +159,9 @@ func _schedule_result(victory: bool, first_unlock: bool) -> void:
 	await delay.timeout
 	if not is_inside_tree():
 		return
-	var content := _new_panel(Rect2(0.26, 0.22, 0.48, 0.56))
-	content.add_child(UI.label("Victory" if victory else "Game Over", 44, true))
-	if first_unlock:
-		content.add_child(UI.label("Endless Unlocked!", 23, true))
-	var seconds := int(_spawner.get("elapsed_time"))
-	var stats := UI.row(content)
-	var values := ["%02d:%02d" % [floori(seconds / 60.0), seconds % 60], str(GameState.kills), str(_player.get("level"))]
-	for i in values.size():
-		var fact := UI.label("%s\n%s" % [["TIME SURVIVED", "KILLS", "LEVEL REACHED"][i], values[i]], 19)
-		UI.expand(fact)
-		stats.add_child(fact)
-	var actions := UI.row(content)
-	var retry := UI.button("RETRY", _retry)
-	for button: Button in [retry, UI.button("MAIN MENU", _go_to_menu)]:
-		UI.expand(button)
-		actions.add_child(button)
-	retry.grab_focus()
+	var scene_path := "res://screens/victory.tscn" if victory else "res://screens/game_over.tscn"
+	_result_scene = load(scene_path).instantiate() as Control
+	add_child(_result_scene)
 	_result_ready = true
 
 
@@ -239,6 +233,8 @@ func _damage_number(target: Node2D, damage: float, incoming: bool) -> void:
 	number.modulate = Color("#f39088") if incoming else UI.INK
 	add_child(number)
 	number.position = target.get_global_transform_with_canvas().origin - Vector2(number.get_minimum_size().x * 0.5, 36)
+	if String(PREFS.read("comfort", "flash_intensity", "Normal")) == "Reduced":
+		number.modulate.a = 0.55
 	var fade := create_tween().set_parallel(true)
 	fade.tween_property(number, "position:y", number.position.y - 22.0, 0.48)
 	fade.tween_property(number, "modulate:a", 0.0, 0.35).set_delay(0.13)
@@ -246,8 +242,10 @@ func _damage_number(target: Node2D, damage: float, incoming: bool) -> void:
 
 
 func _shake_camera(strength: float) -> void:
-	if not bool(PREFS.read("comfort", "shake", true)):
+	var shake_level := String(PREFS.read("comfort", "shake_level", "Med" if bool(PREFS.read("comfort", "shake", true)) else "Off"))
+	if shake_level == "Off":
 		return
+	strength *= 1.7 if shake_level == "High" else 0.65 if shake_level == "Med" else 0.0
 	var camera := get_viewport().get_camera_2d()
 	if camera == null:
 		return

@@ -276,16 +276,11 @@ func _settings() -> void:
 
 
 func _achievements() -> void:
-	var content := _dialog(Rect2(0.19, 0.12, 0.62, 0.76))
-	content.add_child(UI.label("Achievements", 32, true))
-	var entries := ItemList.new()
-	entries.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(entries)
-	for entry: Dictionary in ChronicleManager.get_all_chronicles():
-		var mark := "◆" if entry.unlocked else "◇"
-		entries.add_item("%s  %s    ·    %s" % [mark, entry.title, entry.condition_text])
-	var back := _action(content, "BACK", _close_dialog)
-	back.grab_focus()
+	_open_overlay()
+	var chronicles := load("res://screens/chronicles_overlay.tscn").instantiate() as Control
+	overlay = chronicles
+	chronicles.closed.connect(_restore_column)
+	add_child(chronicles)
 
 
 func _confirm_exit() -> void:

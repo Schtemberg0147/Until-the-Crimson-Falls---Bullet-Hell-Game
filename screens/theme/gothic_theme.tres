@@ -1,0 +1,65 @@
+[gd_resource type="Theme" load_steps=9 format=3]
+
+[ext_resource type="FontFile" path="res://screens/assets/fonts/display_serif.ttf" id="1_display"]
+[ext_resource type="FontFile" path="res://screens/assets/fonts/ui_sans.ttf" id="2_ui"]
+[ext_resource type="Texture2D" path="res://screens/assets/ui/obsidian_panel.svg" id="3_panel"]
+[ext_resource type="Texture2D" path="res://screens/assets/ui/iron_button.svg" id="4_button"]
+
+[sub_resource type="StyleBoxTexture" id="panel"]
+texture = ExtResource("3_panel")
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 12.0
+texture_margin_bottom = 12.0
+content_margin_left = 18.0
+content_margin_top = 18.0
+content_margin_right = 18.0
+content_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxTexture" id="button"]
+texture = ExtResource("4_button")
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 12.0
+texture_margin_bottom = 12.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.91, 0.78, 0.45, 1)
+
+[sub_resource type="StyleBoxFlat" id="disabled"]
+bg_color = Color(0.0745, 0.0824, 0.1098, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.35, 0.32, 0.27, 1)
+
+[resource]
+default_font = ExtResource("2_ui")
+default_font_size = 18
+PanelContainer/styles/panel = SubResource("panel")
+Button/fonts/font = ExtResource("2_ui")
+Button/font_sizes/font_size = 18
+Button/colors/font_color = Color(0.91, 0.89, 0.84, 1)
+Button/colors/font_hover_color = Color(0.91, 0.89, 0.84, 1)
+Button/colors/font_focus_color = Color(0.91, 0.78, 0.45, 1)
+Button/colors/font_pressed_color = Color(0.91, 0.78, 0.45, 1)
+Button/colors/font_disabled_color = Color(0.5, 0.48, 0.46, 1)
+Button/styles/normal = SubResource("button")
+Button/styles/hover = SubResource("button")
+Button/styles/pressed = SubResource("button")
+Button/styles/focus = SubResource("focus")
+Button/styles/disabled = SubResource("disabled")
+Label/fonts/font = ExtResource("2_ui")
+Label/font_sizes/font_size = 18
+RichTextLabel/fonts/normal_font = ExtResource("2_ui")
+RichTextLabel/font_sizes/normal_font_size = 18

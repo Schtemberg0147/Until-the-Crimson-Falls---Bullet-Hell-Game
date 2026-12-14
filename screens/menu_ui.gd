@@ -1,6 +1,6 @@
 extends RefCounted
 
-const THEME = preload("res://screens/theme/sanctum_theme.tres")
+const THEME = preload("res://screens/theme/gothic_theme.tres")
 const DISPLAY = preload("res://screens/assets/fonts/display_serif.ttf")
 const GOLD := Color("#c8ab72")
 const INK := Color("#eee9df")
