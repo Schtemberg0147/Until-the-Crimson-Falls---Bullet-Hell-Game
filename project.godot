@@ -18,6 +18,8 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameState="*res://autoload/game_state.gd"
+EventBus="*res://autoload/event_bus.gd"
+ChronicleManager="*res://autoload/chronicle_manager.gd"
 
 [display]
 
