@@ -1,8 +1,5 @@
 extends EnemyBase
 
-signal boss_hp_changed(current: float, max_hp: float, boss_name: String)
-signal boss_defeated(boss: EnemyBase)
-
 const PROJECTILE_SCENE: PackedScene = preload("res://core/projectiles/projectile.tscn")
 
 enum PatternState {
@@ -12,7 +9,6 @@ enum PatternState {
 	AIMED_BURSTS,
 }
 
-@export var boss_name: String = "The Red-Eyed Villain"
 @export var attack_interval: float = 2.4
 
 @onready var aura_visual: Polygon2D = $AuraVisual
@@ -27,12 +23,10 @@ var _pulse_time: float = 0.0
 
 
 func _ready() -> void:
+	is_boss = true
+	if boss_name.is_empty():
+		boss_name = "The Red-Eyed Architect"
 	super._ready()
-	call_deferred("_emit_boss_hp")
-
-
-func _emit_boss_hp() -> void:
-	boss_hp_changed.emit(current_hp, max_hp, boss_name)
 
 
 func _update_ai(delta: float) -> void:
@@ -175,7 +169,6 @@ func _get_projectiles_parent() -> Node:
 
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 120.0) -> void:
 	super.take_damage(amount, knockback_dir, knockback_force)
-	boss_hp_changed.emit(current_hp, max_hp, boss_name)
 
 
 func on_parried(source_pos: Vector2, stun_duration: float = 1.0) -> void:
@@ -190,6 +183,4 @@ func _on_stunned() -> void:
 func _die() -> void:
 	if _is_dead:
 		return
-	boss_hp_changed.emit(0.0, max_hp, boss_name)
-	boss_defeated.emit(self)
 	super._die()

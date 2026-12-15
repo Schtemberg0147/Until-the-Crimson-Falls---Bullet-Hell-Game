@@ -135,11 +135,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F4:
 				wave_spawner.skip_seconds(60.0)
 			KEY_F7:
-				wave_spawner.jump_to_time(445.0) # 7:25 (5s before Lieutenant Boss)
+				wave_spawner.jump_to_time(535.0) # 8:55 (5s before The Hollow Lieutenant)
 			KEY_F8:
 				player.fill_ult_energy() # Instant 100% Ultimate Energy
 			KEY_F9:
-				wave_spawner.jump_to_time(715.0) # 11:55 (5s before Red-Eyed Villain)
+				wave_spawner.jump_to_time(715.0) # 11:55 (5s before The Red-Eyed Architect)
 
 
 func _print_active_upgrades() -> void:
@@ -276,11 +276,14 @@ func _on_element_changed(active_el: String, prev_el: String) -> void:
 func _on_boss_spawned(boss: EnemyBase) -> void:
 	_active_boss = boss
 	boss_bar_container.visible = true
-	if boss.has_signal("boss_hp_changed"):
+	if boss.has_signal("boss_hp_changed") and not boss.boss_hp_changed.is_connected(_on_boss_hp_changed):
 		boss.boss_hp_changed.connect(_on_boss_hp_changed)
-	if boss.has_signal("boss_defeated"):
+	if boss.has_signal("boss_defeated") and not boss.boss_defeated.is_connected(_on_boss_defeated):
 		boss.boss_defeated.connect(_on_boss_defeated)
-	_on_boss_hp_changed(boss.current_hp, boss.max_hp, String(boss.get("boss_name")))
+	var b_name: String = String(boss.get("boss_name"))
+	if b_name.is_empty():
+		b_name = String(boss.get_meta("boss_name", boss.name))
+	_on_boss_hp_changed(boss.current_hp, boss.max_hp, b_name)
 
 
 func _on_boss_hp_changed(current: float, max_val: float, b_name: String) -> void:
@@ -358,7 +361,7 @@ func _refresh_hud() -> void:
 		+ "Guard: %.0f / %.0f%s%s\n"
 		+ "Level: %d  |  XP: %d / %d\n"
 		+ "LMB: Melee (Hold) | RMB: Ranged (Hold) | Space: Parry | 1-4/Q: Element | Shift/F/E: Skills\n"
-		+ "Dev: F2 LevelUp | F3 Upgrades | F4 +60s | F7 7:25 | F8 Ult 100% | F9 11:55"
+		+ "Dev: F2 LevelUp | F3 Upgrades | F4 +60s | F7 8:55 | F8 Ult 100%% | F9 11:55"
 	) % [
 		mins,
 		secs,

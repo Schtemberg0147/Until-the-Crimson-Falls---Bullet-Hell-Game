@@ -1,8 +1,5 @@
 extends EnemyBase
 
-signal boss_hp_changed(current: float, max_hp: float, boss_name: String)
-signal boss_defeated(boss: EnemyBase)
-
 const PROJECTILE_SCENE: PackedScene = preload("res://core/projectiles/projectile.tscn")
 const BOSS_CHEST_SCENE: PackedScene = preload("res://core/projectiles/boss_chest.tscn")
 
@@ -15,7 +12,6 @@ enum AttackState {
 	LASER_SWEEP,
 }
 
-@export var boss_name: String = "Crimson Lieutenant"
 @export var attack_interval: float = 2.8
 @export var dash_speed: float = 540.0
 @export var dash_duration: float = 0.5
@@ -42,16 +38,14 @@ var _laser_hit_cooldown: float = 0.0
 
 
 func _ready() -> void:
+	is_boss = true
+	if boss_name.is_empty():
+		boss_name = "The Hollow Lieutenant"
 	super._ready()
 	dash_telegraph.visible = false
 	laser_warning_line.visible = false
 	laser_beam_line.visible = false
 	laser_collision.disabled = true
-	call_deferred("_emit_boss_hp")
-
-
-func _emit_boss_hp() -> void:
-	boss_hp_changed.emit(current_hp, max_hp, boss_name)
 
 
 func _update_ai(delta: float) -> void:
@@ -216,7 +210,6 @@ func _get_projectiles_parent() -> Node:
 
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 120.0) -> void:
 	super.take_damage(amount, knockback_dir, knockback_force)
-	boss_hp_changed.emit(current_hp, max_hp, boss_name)
 
 
 func on_parried(source_pos: Vector2, stun_duration: float = 1.0) -> void:
@@ -247,9 +240,8 @@ func _die() -> void:
 	if _is_dead:
 		return
 	_cancel_all_attacks()
-	_spawn_boss_chest()
-	boss_hp_changed.emit(0.0, max_hp, boss_name)
-	boss_defeated.emit(self)
+	if not has_meta("suppress_legacy_chest"):
+		_spawn_boss_chest()
 	super._die()
 
 

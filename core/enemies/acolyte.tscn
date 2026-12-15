@@ -9,6 +9,7 @@ radius = 15.0
 radius = 18.0
 
 [node name="CrimsonAcolyte" type="CharacterBody2D"]
+scale = Vector2(0.95, 0.95)
 collision_layer = 4
 collision_mask = 7
 script = ExtResource("1_acolyte")
@@ -37,6 +38,7 @@ color = Color(1, 0.18, 0.3, 1)
 polygon = PackedVector2Array(-2, -1.5, 2, -1.5, 2, 1.5, -2, 1.5)
 
 [node name="BodyCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, 8)
 shape = SubResource("CircleShape2D_acolyte_body")
 
 [node name="ContactArea" type="Area2D" parent="."]
@@ -45,4 +47,5 @@ collision_mask = 2
 monitorable = false
 
 [node name="ContactCollision" type="CollisionShape2D" parent="ContactArea"]
+position = Vector2(0, 6)
 shape = SubResource("CircleShape2D_acolyte_contact")

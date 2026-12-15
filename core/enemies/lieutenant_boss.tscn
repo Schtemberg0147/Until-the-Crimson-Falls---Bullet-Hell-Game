@@ -3,19 +3,22 @@
 [ext_resource type="Script" path="res://core/enemies/lieutenant_boss.gd" id="1_lieutenant"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_lt_body"]
-radius = 28.0
+radius = 24.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_lt_contact"]
-radius = 34.0
+radius = 30.0
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_laser"]
 size = Vector2(560, 22)
 
 [node name="LieutenantBoss" type="CharacterBody2D"]
+scale = Vector2(1.32, 1.32)
 collision_layer = 4
 collision_mask = 7
 script = ExtResource("1_lieutenant")
-visual_id = "lieutenant"
+visual_id = "hollow_lieutenant"
+is_boss = true
+boss_name = "The Hollow Lieutenant"
 max_hp = 1200.0
 move_speed = 115.0
 contact_damage = 18.0
@@ -75,6 +78,7 @@ shape = SubResource("RectangleShape2D_laser")
 disabled = true
 
 [node name="BodyCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, 10)
 shape = SubResource("CircleShape2D_lt_body")
 
 [node name="ContactArea" type="Area2D" parent="."]
@@ -83,4 +87,5 @@ collision_mask = 2
 monitorable = false
 
 [node name="ContactCollision" type="CollisionShape2D" parent="ContactArea"]
+position = Vector2(0, 8)
 shape = SubResource("CircleShape2D_lt_contact")

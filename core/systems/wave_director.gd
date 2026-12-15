@@ -293,9 +293,19 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 	if enemy == null:
 		return
 
+	# Assign explicit canonical visual_id before add_child()
+	if scene == thrall_scene:
+		enemy.visual_id = "thrall"
+	elif scene == acolyte_scene:
+		enemy.visual_id = "acolyte"
+	elif scene == weaver_scene:
+		enemy.visual_id = "weaver"
+	elif scene == rift_hound_scene:
+		enemy.visual_id = "rift_hound"
+
 	var hp_mult: float = _get_endless_hp_multiplier()
 	if is_elite_thrall:
-		enemy.scale = Vector2(1.6, 1.6)
+		enemy.scale = Vector2(1.35, 1.35)
 		enemy.max_hp *= 6.0
 		enemy.xp_drop = 45
 		enemy.knockback_resistance = 0.5
@@ -338,7 +348,10 @@ func _spawn_mini_boss(
 			display_name = "Corrupted Briar Stalker" if is_corrupted else "Briar Stalker"
 			subtitle = "Mini-Boss I — Hound of the Shattered Briar"
 			if boss != null:
-				boss.scale = Vector2(1.55, 1.55)
+				boss.visual_id = "briar_stalker"
+				boss.is_boss = true
+				boss.boss_name = display_name
+				boss.scale = Vector2(1.26, 1.26) if is_corrupted else Vector2(1.18, 1.18)
 				boss.max_hp = 520.0 * hp_mult
 				boss.move_speed = 165.0
 				boss.contact_damage = 16.0
@@ -365,7 +378,10 @@ func _spawn_mini_boss(
 			display_name = "Corrupted Censer Warden" if is_corrupted else "Censer Warden"
 			subtitle = "Mini-Boss II — Keeper of the Dimming Thurible"
 			if boss != null:
-				boss.scale = Vector2(1.50, 1.50)
+				boss.visual_id = "censer_warden"
+				boss.is_boss = true
+				boss.boss_name = display_name
+				boss.scale = Vector2(1.38, 1.38) if is_corrupted else Vector2(1.30, 1.30)
 				boss.max_hp = 880.0 * hp_mult
 				boss.move_speed = 74.0
 				boss.contact_damage = 16.0
@@ -386,14 +402,16 @@ func _spawn_mini_boss(
 			display_name = "Corrupted Hollow Lieutenant" if is_corrupted else "The Hollow Lieutenant"
 			subtitle = "Mini-Boss III — Herald of the Crimson Court"
 			if boss != null:
+				boss.visual_id = "hollow_lieutenant"
+				boss.is_boss = true
+				boss.boss_name = display_name
+				boss.set_meta("suppress_legacy_chest", true)
 				boss.max_hp = 1450.0 * hp_mult
 				boss.xp_drop = 0
-				if "boss_name" in boss:
-					boss.boss_name = display_name
 				if "attack_interval" in boss:
 					boss.attack_interval = maxf(1.35, 2.40 * cd_scale)
+				boss.scale = Vector2(1.42, 1.42) if is_corrupted else Vector2(1.32, 1.32)
 				if is_corrupted:
-					boss.scale = Vector2(1.12, 1.12)
 					_tint_boss_body(boss, COLOR_CORRUPTED_TINT)
 
 		_:
@@ -445,12 +463,14 @@ func _spawn_final_architect() -> void:
 
 	var display_name: String = "The Red-Eyed Architect"
 	var subtitle: String = "Final Boss — Weaver of the Crimson Eclipse"
+	boss.visual_id = "red_eyed_architect"
+	boss.is_boss = true
+	boss.boss_name = display_name
+	boss.scale = Vector2(1.20, 1.20)
 	boss.max_hp = 2600.0
 	boss.move_speed = 105.0
 	boss.contact_damage = 20.0
 	boss.xp_drop = 0
-	if "boss_name" in boss:
-		boss.boss_name = display_name
 	if "attack_interval" in boss:
 		boss.attack_interval = 2.10
 
