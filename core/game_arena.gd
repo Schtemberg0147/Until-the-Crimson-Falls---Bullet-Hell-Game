@@ -42,10 +42,13 @@ var _ult_active_cached: float = 0.0
 var _custom_hud: Node = null
 var _custom_level_up_modal: Node = null
 var _pending_custom_level_ups: int = 0
+var _morph_banner_timer: float = 0.0
+var _morph_target_slot: int = 0
 
 
 func _ready() -> void:
 	GameState.reset_run_stats()
+	PickupManager.clear_all()
 	boss_bar_container.visible = false
 	run_result_overlay.visible = false
 	endless_badge.visible = false
@@ -59,12 +62,17 @@ func _ready() -> void:
 	player.leveled_up.connect(_on_player_leveled_up)
 	player.skills_updated.connect(_on_skills_updated)
 	player.element_changed.connect(_on_element_changed)
+	if player.has_signal("kit_slot_changed"):
+		player.kit_slot_changed.connect(_on_kit_slot_changed)
+	if player.has_signal("kit_morph_started"):
+		player.kit_morph_started.connect(_on_kit_morph_started)
 	player.died.connect(_on_player_died)
 
 	wave_spawner.boss_spawned.connect(_on_boss_spawned)
 	wave_spawner.victory_achieved.connect(_on_victory_achieved)
 	retry_button.pressed.connect(_on_retry_pressed)
 
+	_refresh_kit_bar()
 	_refresh_hud()
 
 
@@ -115,6 +123,10 @@ func _load_ui_sockets() -> void:
 
 
 func _process(delta: float) -> void:
+	if _morph_banner_timer > 0.0:
+		_morph_banner_timer = maxf(0.0, _morph_banner_timer - delta)
+		if _morph_banner_timer <= 0.0:
+			_refresh_kit_bar()
 	_refresh_hud()
 	if _ult_energy_cached >= 100.0 and _ult_active_cached <= 0.0:
 		_ult_ready_pulse += delta * 7.0
@@ -181,14 +193,16 @@ func _open_level_up_modal() -> void:
 		if _custom_level_up_modal.visible:
 			_pending_custom_level_ups += 1
 			return
-		var raw_choices: Array = UpgradeDatabase.get_random_choices(player.upgrade_ranks, 3)
+		var raw_choices: Array = player.get_level_up_choices(4) if player.has_method("get_level_up_choices") else UpgradeDatabase.get_random_choices(player.upgrade_ranks, 4)
 		if raw_choices.is_empty():
 			_pending_custom_level_ups = 0
 			return
 		var enriched: Array = []
 		for item in raw_choices:
-			var copy: Dictionary = item.duplicate()
+			var copy: Dictionary = item.duplicate(true)
 			copy["current_rank"] = player.get_upgrade_rank(String(item["id"]))
+			if int(copy.get("max_rank", 1)) < 0:
+				copy["max_rank"] = 999
 			enriched.append(copy)
 		_custom_level_up_modal.show_choices(enriched, _on_custom_upgrade_selected)
 	else:
@@ -241,35 +255,53 @@ func _on_skills_updated(dash_cd: float, _dash_max: float, parry_cd: float, q_cd:
 		ult_label.modulate = Color(0.78, 0.78, 0.86, 0.95)
 
 
-func _on_element_changed(active_el: String, prev_el: String) -> void:
-	const HEX_MAP: Dictionary = {
-		"fire": "#ff6b2b",
-		"ice": "#5ce1ff",
-		"wind": "#6effb8",
-		"lightning": "#ffe853",
-	}
-	var order: Array[Array] = [
-		["1", "fire", "FIRE"],
-		["2", "ice", "ICE"],
-		["3", "wind", "WIND"],
-		["4", "lightning", "LIGHTNING"],
-	]
-	var parts: Array[String] = []
-	for entry in order:
-		var key_str: String = entry[0]
-		var id_str: String = entry[1]
-		var name_str: String = entry[2]
-		if id_str == active_el:
-			var hex: String = HEX_MAP.get(id_str, "#ffffff")
-			parts.append("[b][color=%s][%s] %s[/color][/b]" % [hex, key_str, name_str])
-		else:
-			parts.append("[color=#7e8494][%s] %s[/color]" % [key_str, name_str])
+func _on_element_changed(_active_el: String, _prev_el: String) -> void:
+	_refresh_kit_bar()
 
-	var prev_hex: String = HEX_MAP.get(prev_el, "#cccccc")
-	element_label.text = "[center]%s   |   [color=#b8becf][Q] Prev:[/color] [color=%s]%s[/color][/center]" % [
+
+func _on_kit_slot_changed(_slot_index: int, _kit_data: Dictionary) -> void:
+	_morph_banner_timer = 0.0
+	_refresh_kit_bar()
+
+
+func _on_kit_morph_started(slot_index: int, duration: float) -> void:
+	_morph_target_slot = slot_index
+	_morph_banner_timer = duration
+	_refresh_kit_bar()
+
+
+func _refresh_kit_bar() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(element_label):
+		return
+	var slots: Array[Dictionary] = player.get_kit_slots() if player.has_method("get_kit_slots") else []
+	if slots.is_empty():
+		return
+	var active_idx: int = int(player.get("active_kit_slot"))
+	var prev_idx: int = int(player.get("previous_kit_slot"))
+	var parts: Array[String] = []
+	var prev_label: String = ""
+	var prev_hex: String = "#cccccc"
+	for entry in slots:
+		var idx: int = int(entry.get("index", 1))
+		var lbl: String = String(entry.get("label", "SLOT")).to_upper()
+		var col: Color = entry.get("accent_color", Color.WHITE)
+		var hex: String = "#" + col.to_html(false)
+		if idx == prev_idx:
+			prev_label = lbl
+			prev_hex = hex
+		if idx == active_idx:
+			parts.append("[b][color=%s][%d] %s[/color][/b]" % [hex, idx, lbl])
+		else:
+			parts.append("[color=#7e8494][%d] %s[/color]" % [idx, lbl])
+
+	var morph_suffix: String = ""
+	if _morph_banner_timer > 0.0:
+		morph_suffix = "   |   [b][color=#4db8ff]MORPHING -> [%d]...[/color][/b]" % _morph_target_slot
+	element_label.text = "[center]%s   |   [color=#b8becf][Q] Prev:[/color] [color=%s]%s[/color]%s[/center]" % [
 		"  ".join(parts),
 		prev_hex,
-		prev_el.to_upper(),
+		prev_label,
+		morph_suffix,
 	]
 
 
@@ -359,7 +391,7 @@ func _refresh_hud() -> void:
 		+ "Character: %s  |  Kills: %d\n"
 		+ "HP: %.0f / %.0f\n"
 		+ "Guard: %.0f / %.0f%s%s\n"
-		+ "Level: %d  |  XP: %d / %d\n"
+		+ "LV %d  |  XP: %d / %d  |  Magnet: %.0fpx\n"
 		+ "LMB: Melee (Hold) | RMB: Ranged (Hold) | Space: Parry | 1-4/Q: Element | Shift/F/E: Skills\n"
 		+ "Dev: F2 LevelUp | F3 Upgrades | F4 +60s | F7 8:55 | F8 Ult 100%% | F9 11:55"
 	) % [
@@ -378,4 +410,5 @@ func _refresh_hud() -> void:
 		_level,
 		_xp,
 		_xp_next,
+		player.pickup_radius,
 	]
