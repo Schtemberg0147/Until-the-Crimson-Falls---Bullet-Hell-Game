@@ -1,0 +1,57 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://world/props/sanctum_crystal.gd" id="1_sanctum_crystal"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_base"]
+radius = 18.0
+height = 50.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_detector"]
+radius = 30.0
+
+[node name="SanctumCrystal" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_sanctum_crystal")
+
+[node name="ShadowSprite" type="Sprite2D" parent="."]
+z_index = -1
+texture_filter = 2
+position = Vector2(0, 10)
+scale = Vector2(0.75, 0.56)
+
+[node name="BaseCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, 5)
+rotation = 1.5708
+shape = SubResource("CapsuleShape2D_base")
+
+[node name="VisualMount" type="Node2D" parent="."]
+texture_filter = 1
+
+[node name="GlowHalo" type="Sprite2D" parent="."]
+texture_filter = 2
+position = Vector2(0, -24)
+
+[node name="SafePocketLight" type="PointLight2D" parent="."]
+position = Vector2(0, -20)
+color = Color(0.243137, 0.901961, 0.772549, 1)
+energy = 1.25
+texture_scale = 2.4
+
+[node name="BossDamageDetector" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 24
+monitorable = false
+
+[node name="DetectorShape" type="CollisionShape2D" parent="BossDamageDetector"]
+position = Vector2(0, -14)
+shape = SubResource("CircleShape2D_detector")
+
+[node name="ShatterParticles" type="GPUParticles2D" parent="."]
+texture_filter = 2
+position = Vector2(0, -22)
+emitting = false
+amount = 28
+lifetime = 0.6
+one_shot = true
+explosiveness = 0.95

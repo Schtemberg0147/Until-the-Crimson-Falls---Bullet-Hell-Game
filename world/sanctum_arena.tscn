@@ -1,0 +1,110 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Shader" path="res://terrain/shaders/obsidian_flagstone.gdshader" id="1_floor_shader"]
+[ext_resource type="Script" path="res://world/lighting/eclipse_lighting.gd" id="2_eclipse_lighting"]
+[ext_resource type="PackedScene" path="res://world/props/sanctum_crystal.tscn" id="3_sanctum_crystal"]
+[ext_resource type="PackedScene" path="res://world/props/seraphim_pod.tscn" id="4_seraphim_pod"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_obsidian"]
+shader = ExtResource("1_floor_shader")
+shader_parameter/arena_size = 2400.0
+shader_parameter/tile_size = Vector2(96, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
+size = Vector2(2592, 96)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
+size = Vector2(96, 2400)
+
+[node name="SanctumArena" type="Node2D"]
+y_sort_enabled = true
+
+[node name="VoidSkirt" type="ColorRect" parent="."]
+z_index = -11
+offset_left = -2100.0
+offset_top = -2100.0
+offset_right = 2100.0
+offset_bottom = 2100.0
+color = Color(0.019608, 0.019608, 0.031373, 1)
+
+[node name="ObsidianFloor" type="ColorRect" parent="."]
+z_index = -10
+texture_filter = 1
+material = SubResource("ShaderMaterial_obsidian")
+offset_left = -1200.0
+offset_top = -1200.0
+offset_right = 1200.0
+offset_bottom = 1200.0
+
+[node name="OuterWalls" type="Node2D" parent="."]
+
+[node name="TopWall" type="StaticBody2D" parent="OuterWalls"]
+position = Vector2(0, -1248)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="OuterWalls/TopWall"]
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="BottomWall" type="StaticBody2D" parent="OuterWalls"]
+position = Vector2(0, 1248)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="OuterWalls/BottomWall"]
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="LeftWall" type="StaticBody2D" parent="OuterWalls"]
+position = Vector2(-1248, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="OuterWalls/LeftWall"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="RightWall" type="StaticBody2D" parent="OuterWalls"]
+position = Vector2(1248, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="OuterWalls/RightWall"]
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="EclipseLighting" type="Node2D" parent="."]
+script = ExtResource("2_eclipse_lighting")
+
+[node name="FogOfWarModulate" type="CanvasModulate" parent="EclipseLighting"]
+color = Color(0.07451, 0.113725, 0.14902, 1)
+
+[node name="PropsYSort" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="SanctumCrystal_NW" parent="PropsYSort" instance=ExtResource("3_sanctum_crystal")]
+position = Vector2(-420, -340)
+
+[node name="SanctumCrystal_NE" parent="PropsYSort" instance=ExtResource("3_sanctum_crystal")]
+position = Vector2(420, -340)
+
+[node name="SanctumCrystal_W" parent="PropsYSort" instance=ExtResource("3_sanctum_crystal")]
+position = Vector2(-560, 100)
+
+[node name="SanctumCrystal_E" parent="PropsYSort" instance=ExtResource("3_sanctum_crystal")]
+position = Vector2(560, 100)
+
+[node name="SanctumCrystal_SW" parent="PropsYSort" instance=ExtResource("3_sanctum_crystal")]
+position = Vector2(-360, 480)
+
+[node name="SanctumCrystal_SE" parent="PropsYSort" instance=ExtResource("3_sanctum_crystal")]
+position = Vector2(360, 480)
+
+[node name="SeraphimPod_NW" parent="PropsYSort" instance=ExtResource("4_seraphim_pod")]
+position = Vector2(-860, -800)
+
+[node name="SeraphimPod_NE" parent="PropsYSort" instance=ExtResource("4_seraphim_pod")]
+position = Vector2(860, -800)
+
+[node name="SeraphimPod_SW" parent="PropsYSort" instance=ExtResource("4_seraphim_pod")]
+position = Vector2(-860, 820)
+
+[node name="SeraphimPod_SE" parent="PropsYSort" instance=ExtResource("4_seraphim_pod")]
+position = Vector2(860, 820)
