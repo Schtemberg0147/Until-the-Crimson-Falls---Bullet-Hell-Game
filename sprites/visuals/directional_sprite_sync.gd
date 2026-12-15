@@ -34,6 +34,13 @@ const MOVE_STRIPS: Dictionary = {
 	"bow3": "attacks/bow/strips/bow3_charged_heavy_shot",
 }
 
+## Element sets: a character's same frames redone per element, in <root>elements/<element>/ mirroring <root>.
+## Swapped in with the active element. Each root is listed with a sheet every one of its element folders has.
+const ELEMENT_SETS: Dictionary = {
+	DERIVED_ROOT: "strips/sword_run_s.png", # Frey's swords and bows (adult_mc/source/element_swords.py)
+}
+const ELEMENTS: PackedStringArray = ["fire", "ice", "wind", "lightning"]
+
 ## Characters whose attacks are cut differently from Frey's override this in their visual scene.
 @export var strike_frame: Dictionary = STRIKE_FRAME
 
@@ -55,6 +62,8 @@ var _special: String = ""
 var _special_time: float = 0.0
 var _special_length: float = 0.0
 var _was_morphing: bool = false
+var _element_frames: Dictionary = {} # element -> SpriteFrames; "" is the plain set
+var _element: String = ""
 var _last_pos: Vector2 = Vector2.ZERO
 var _pos: Vector2 = Vector2.ZERO
 
@@ -70,6 +79,7 @@ static func direction_suffix(dir: Vector2) -> String:
 func _ready() -> void:
 	_sprite.speed_scale = 0.0
 	_add_derived_animations()
+	_add_element_sets()
 
 
 ## Only Frey has derived strips; the other characters and mobs share this script.
@@ -104,6 +114,69 @@ func _add_sheet(frames: SpriteFrames, anim: String, path: String, fps: float) ->
 			frames.add_frame(anim, atlas)
 
 
+## One SpriteFrames per element: every animation kept, its frames read from the element's copy of
+## the same sheet where there is one, from the plain sheet otherwise.
+func _add_element_sets() -> void:
+	var frames: SpriteFrames = _sprite.sprite_frames
+	if frames == null or not frames.has_animation("dash_s"): # Frey's only once her derived strips are in
+		return
+	var dash: AtlasTexture = frames.get_frame_texture(&"dash_s", 0) as AtlasTexture
+	var base: String = ""
+	for candidate in ELEMENT_SETS:
+		if dash != null and dash.atlas != null and dash.atlas.resource_path.begins_with(candidate):
+			base = candidate
+	if base.is_empty():
+		return
+	for element in ELEMENTS:
+		var root: String = base + "elements/%s/" % element
+		if not ResourceLoader.exists(root + String(ELEMENT_SETS[base])):
+			continue
+		var copy: SpriteFrames = SpriteFrames.new()
+		copy.remove_animation(&"default")
+		var sheets: Dictionary = {}
+		for anim in frames.get_animation_names():
+			copy.add_animation(anim)
+			copy.set_animation_speed(anim, frames.get_animation_speed(anim))
+			copy.set_animation_loop(anim, frames.get_animation_loop(anim))
+			for i in frames.get_frame_count(anim):
+				copy.add_frame(anim, _element_texture(frames.get_frame_texture(anim, i), base, root, sheets),
+					frames.get_frame_duration(anim, i))
+		_element_frames[element] = copy
+	if not _element_frames.is_empty():
+		_element_frames[""] = frames
+
+
+func _element_texture(texture: Texture2D, base: String, root: String, sheets: Dictionary) -> Texture2D:
+	var atlas: AtlasTexture = texture as AtlasTexture
+	if atlas == null or atlas.atlas == null or not atlas.atlas.resource_path.begins_with(base):
+		return texture
+	var path: String = root + atlas.atlas.resource_path.trim_prefix(base)
+	if not sheets.has(path):
+		sheets[path] = load(path) if ResourceLoader.exists(path) else null
+	if sheets[path] == null:
+		return texture
+	var swapped: AtlasTexture = AtlasTexture.new()
+	swapped.atlas = sheets[path]
+	swapped.region = atlas.region
+	return swapped
+
+
+## Frey's sword is the one of her active element.
+func _sync_element() -> void:
+	var element: String = str(_body.get("active_element"))
+	if _element_frames.is_empty() or element == _element:
+		return
+	_element = element
+	var frames: SpriteFrames = _element_frames.get(element, _element_frames[""])
+	if _sprite.sprite_frames == frames:
+		return
+	var anim: StringName = _sprite.animation
+	var frame: int = _sprite.frame
+	_sprite.sprite_frames = frames
+	_sprite.animation = anim
+	_sprite.frame = frame
+
+
 ## Bodies move in physics ticks but the camera moves every rendered frame, which makes the sprite shake.
 ## Draw it between the last two ticks instead.
 func _process(_delta: float) -> void:
@@ -131,6 +204,7 @@ func _physics_process(delta: float) -> void:
 	if armed:
 		_body.weapon_visual.visible = false # the weapon is drawn in the sprites
 		_body.bow_visual.visible = false
+		_sync_element()
 		_track_attacks(delta)
 		if _body.charge_bar.visible:
 			charge = _body.charge_bar.value
