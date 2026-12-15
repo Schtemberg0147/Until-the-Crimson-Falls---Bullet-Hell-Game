@@ -19,7 +19,7 @@ script = ExtResource("1_lieutenant")
 visual_id = "hollow_lieutenant"
 is_boss = true
 boss_name = "The Hollow Lieutenant"
-max_hp = 1200.0
+max_hp = 42000.0
 move_speed = 115.0
 contact_damage = 18.0
 xp_drop = 0
@@ -27,6 +27,7 @@ knockback_resistance = 0.85
 knockback_multiplier = 0.3
 knockback_stagger_duration = 0.0
 max_knockback_speed = 140.0
+laser_sweep_deg = 140.0
 
 [node name="DashTelegraph" type="Line2D" parent="."]
 visible = false

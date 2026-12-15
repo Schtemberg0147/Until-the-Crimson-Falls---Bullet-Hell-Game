@@ -32,10 +32,12 @@ const COLOR_FROZEN_TINT: Color = Color(0.58, 0.93, 1.0, 1.0)
 const BURN_TICK_INTERVAL: float = 0.5
 
 static var _visual_bounds_cache: Dictionary = {}
+static var _ai_slot_counter: int = 0
 
 @export var visual_id: String = ""
 @export var is_boss: bool = false
 @export var boss_name: String = ""
+@export var boss_phase_thresholds: Array[float] = []
 @export var max_hp: float = 35.0
 @export var move_speed: float = 95.0
 @export var contact_damage: float = 10.0
@@ -57,6 +59,8 @@ var target_player: Node2D = null
 
 var _move_velocity: Vector2 = Vector2.ZERO
 var _knockback_velocity: Vector2 = Vector2.ZERO
+var _soft_separation: Vector2 = Vector2.ZERO
+var _ai_slot: int = 0
 var _kb_stagger_timer: float = 0.0
 var _stun_timer: float = 0.0
 var _contact_cooldown: float = 0.0
@@ -70,6 +74,7 @@ var _last_hit_dir: Vector2 = Vector2.UP
 var _custom_visual: Node2D = null
 var _custom_sprite: AnimatedSprite2D = null
 var _has_directional_sync: bool = false
+var _visual_offscreen_paused: bool = false
 var _hidden_placeholders: Array[CanvasItem] = []
 
 # Status effects
@@ -86,11 +91,23 @@ var _visual_local_rect: Rect2 = Rect2(-16.0, -24.0, 32.0, 40.0)
 func _ready() -> void:
 	add_to_group("enemies")
 	current_hp = max_hp
+	_ai_slot = _ai_slot_counter % 3
+	_ai_slot_counter += 1
 	if is_boss:
 		knockback_resistance = maxf(knockback_resistance, 0.70)
 		knockback_multiplier = minf(knockback_multiplier, 0.30)
 		knockback_stagger_duration = 0.0
 		max_knockback_speed = minf(max_knockback_speed, 140.0)
+		set_meta("boss_phase", 1)
+		set_meta("boss_phase_thresholds", boss_phase_thresholds)
+	else:
+		# Disable heavy mob-to-mob rigid collision on Layer 3 & Area2D broadphase monitors so 200+ active mobs stay at 60 FPS
+		collision_mask = collision_mask & ~4
+		motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+		max_slides = 2
+		if is_instance_valid(contact_area):
+			contact_area.monitoring = false
+			contact_area.monitorable = false
 	if is_instance_valid(body_visual):
 		_default_body_color = body_visual.color
 	_load_visual_socket()
@@ -354,16 +371,18 @@ func _acquire_player() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_update_hit_flash_timer(delta)
+	if _flash_timer > 0.0:
+		_update_hit_flash_timer(delta)
 	if _is_dead:
 		return
 
 	if not is_instance_valid(target_player):
 		_acquire_player()
 
-	_update_status_effects(delta)
-	if _is_dead:
-		return
+	if _burn_timer > 0.0 or _frost_timer > 0.0:
+		_update_status_effects(delta)
+		if _is_dead:
+			return
 
 	# Snappy exponential knockback damping (~0.12-0.16s crisp halt instead of floaty sliding)
 	if _knockback_velocity.length_squared() > 36.0:
@@ -389,7 +408,8 @@ func _physics_process(delta: float) -> void:
 		_stun_timer = maxf(0.0, _stun_timer - delta)
 		velocity = _knockback_velocity
 		move_and_slide()
-		_update_custom_sprite_animation()
+		if not _has_directional_sync:
+			_update_custom_sprite_animation()
 		if _stun_timer <= 0.0:
 			_sync_body_color()
 		return
@@ -399,14 +419,53 @@ func _physics_process(delta: float) -> void:
 		_kb_stagger_timer = maxf(0.0, _kb_stagger_timer - delta)
 		velocity = _knockback_velocity
 		move_and_slide()
-		_update_custom_sprite_animation()
+		if not _has_directional_sync:
+			_update_custom_sprite_animation()
 		return
 
-	_update_ai(delta)
-	velocity = (_move_velocity * get_speed_multiplier()) + _knockback_velocity
-	move_and_slide()
-	_update_custom_sprite_animation()
-	_process_contact_damage()
+	var full_rate: bool = _needs_full_rate_ai()
+	if full_rate:
+		_update_ai(delta)
+	elif ((Engine.get_physics_frames() + _ai_slot) % 3) == 0:
+		_update_ai(delta * 3.0)
+
+	if _soft_separation.length_squared() > 1.0:
+		_soft_separation *= maxf(0.0, 1.0 - delta * 8.0)
+	else:
+		_soft_separation = Vector2.ZERO
+
+	var spd_mult: float = 1.0 if _frost_timer <= 0.0 else clampf(1.0 - _frost_slow_percent, 0.15, 1.0)
+	velocity = (_move_velocity * spd_mult) + (Vector2.ZERO if is_boss else _soft_separation) + _knockback_velocity
+	if is_boss:
+		move_and_slide()
+	else:
+		var dist_sq_player: float = global_position.distance_squared_to(target_player.global_position) if is_instance_valid(target_player) else 0.0
+		# Pause unseen sprite animation ticks beyond Fog-of-War radius (>480px) to keep 210+ mobs locked at 60 FPS
+		if is_instance_valid(_custom_visual):
+			var should_pause_vis: bool = dist_sq_player > 230400.0
+			if should_pause_vis != _visual_offscreen_paused:
+				_visual_offscreen_paused = should_pause_vis
+				_custom_visual.set_physics_process(not should_pause_vis)
+				_custom_visual.set_process(not should_pause_vis)
+
+		var use_full_step: bool = full_rate or _knockback_velocity.length_squared() > 1.0 or dist_sq_player <= 6400.0
+		if use_full_step:
+			var col: KinematicCollision2D = move_and_collide(velocity * delta)
+			if col != null:
+				move_and_collide(col.get_remainder().slide(col.get_normal()))
+		elif ((Engine.get_physics_frames() + _ai_slot) & 1) == 0:
+			var col_o: KinematicCollision2D = move_and_collide(velocity * (delta * 2.0))
+			if col_o != null:
+				move_and_collide(col_o.get_remainder().slide(col_o.get_normal()))
+
+	if not _has_directional_sync and not _visual_offscreen_paused:
+		_update_custom_sprite_animation()
+	if _contact_cooldown <= 0.0:
+		_process_contact_damage()
+
+
+func _needs_full_rate_ai() -> bool:
+	return is_boss
 
 
 func _update_hit_flash_timer(delta: float) -> void:
@@ -529,7 +588,9 @@ func _break_ice_trap(from_death: bool) -> void:
 
 	if not from_death and not _is_dead:
 		if is_instance_valid(_custom_visual):
+			_visual_offscreen_paused = false
 			_custom_visual.set_process(true)
+			_custom_visual.set_physics_process(true)
 		if is_instance_valid(_custom_sprite):
 			_custom_sprite.play()
 		apply_frost(0.35, 1.5)
@@ -578,7 +639,7 @@ func _get_status_modulate_color() -> Color:
 		return COLOR_FROZEN_TINT
 	if _stun_timer > 0.0:
 		return COLOR_STUNNED
-	var col: Color = Color.WHITE
+	var col: Color = get_meta("base_tint", Color.WHITE)
 	if _burn_timer > 0.0:
 		col = col.lerp(COLOR_BURN_TINT, 0.45)
 	if _frost_timer > 0.0:
@@ -606,7 +667,18 @@ func _update_ai(_delta: float) -> void:
 
 
 func _process_contact_damage() -> void:
-	if _contact_cooldown > 0.0 or not is_instance_valid(contact_area):
+	if _contact_cooldown > 0.0:
+		return
+	if not is_boss:
+		if not is_instance_valid(target_player):
+			return
+		var hit_r: float = 36.0 if visual_id == "weaver" else 28.0
+		if global_position.distance_squared_to(target_player.global_position) <= hit_r * hit_r and target_player.has_method("take_damage"):
+			target_player.take_damage(contact_damage, self)
+			_contact_cooldown = contact_cooldown_duration
+		return
+
+	if not is_instance_valid(contact_area):
 		return
 
 	for body in contact_area.get_overlapping_bodies():
@@ -665,6 +737,7 @@ func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback
 	CombatVfx.spawn_damage_number(get_tree(), global_position, amount, is_crit, is_dot)
 
 	if is_boss:
+		set_meta("boss_phase_thresholds", boss_phase_thresholds)
 		boss_hp_changed.emit(current_hp, max_hp, _get_effective_boss_name())
 
 	if current_hp <= 0.0:
