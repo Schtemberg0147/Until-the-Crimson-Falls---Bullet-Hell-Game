@@ -34,7 +34,6 @@ const DISABLED_ARTWORK: Texture2D = preload("res://screens/assets/main_menu/butt
 @onready var _artwork_next: TextureRect = %ArtworkNext
 @onready var _text_label: Label = %TextLabel
 
-var _hovered: bool = false
 var _focused: bool = false
 var _button_down: bool = false
 var _transition: Tween
@@ -63,12 +62,11 @@ func _update_label_tint() -> void:
 
 
 func _on_mouse_entered() -> void:
-	_hovered = true
-	_refresh_artwork()
+	if not disabled:
+		grab_focus()
 
 
 func _on_mouse_exited() -> void:
-	_hovered = false
 	_refresh_artwork()
 
 
@@ -97,8 +95,6 @@ func _get_state_artwork() -> Texture2D:
 		return DISABLED_ARTWORK
 	if _button_down:
 		return PRESSED_ARTWORK
-	if _hovered:
-		return HOVER_ARTWORK
 	if selected:
 		return SELECTED_ARTWORK
 	if _focused:
