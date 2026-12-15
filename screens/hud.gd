@@ -18,6 +18,16 @@ const CRIMSON: Color = Color("#b82936")
 const GUARD_GOLD: Color = Color("#c89d4c")
 const XP_VIOLET: Color = Color("#7a5ca8")
 const ELEMENTS := ["fire", "ice", "wind", "lightning"]
+const KIT_NAMES := {
+	"frey": ["Fire", "Ice", "Wind", "Lightning"],
+	"kyle": ["Rend", "Bulwark", "Breaker", "Overdrive"],
+	"shirou": ["Acid", "Flare", "Shrapnel", "Ward Seal"],
+}
+const KIT_COLORS := {
+	"frey": [Color("#d46b45"), Color("#82cbd1"), Color("#73ad91"), Color("#d9b65d")],
+	"kyle": [Color("#83a9bf"), Color("#6e9cc0"), Color("#a8bcc6"), Color("#8bbbd2")],
+	"shirou": [Color("#73b699"), Color("#d4b968"), Color("#a98d5c"), Color("#e0dac0")],
+}
 const SKILL_KEYS := ["SHIFT", "SPACE", "F", "E"]
 const SKILL_NAMES := ["Dash", "Parry / Block", "Tactical", "Ultimate"]
 # Boundaries of WaveSpawner's spawn mix, in seconds.
@@ -54,6 +64,9 @@ var _level := 1
 var _sword_active := true
 var _active_element := ""
 var _previous_element := ""
+var _kit_character := "frey"
+var _kit_flash := 0.0
+var _kit_tween: Tween
 var _vengeful_swings := 0
 var _overdrive := false
 var _overdrive_max := 1.0
@@ -91,6 +104,7 @@ func _bind_sources() -> void:
 		return
 	_bound = true
 	_endless = GameState.is_endless
+	_kit_character = GameState.get_canonical_character_id()
 	_player.connect("hp_changed", _on_hp_changed)
 	_player.connect("guard_changed", _on_guard_changed)
 	_player.connect("xp_changed", _on_xp_changed)
@@ -250,6 +264,15 @@ func _on_xp_changed(current: int, target: int, level: int) -> void:
 
 
 func _on_element_changed(active: String, previous: String) -> void:
+	if _kit_character == "kyle" and active != _active_element:
+		_kit_flash = 1.0
+		if _kit_tween and _kit_tween.is_valid():
+			_kit_tween.kill()
+		_kit_tween = create_tween()
+		_kit_tween.tween_method(func(value: float) -> void:
+			_kit_flash = value
+			_weapons.queue_redraw()
+		, 1.0, 0.0, 0.22)
 	_active_element = active
 	_previous_element = previous
 	_weapons.queue_redraw()
@@ -370,9 +393,9 @@ func _draw_survival() -> void:
 		c.draw_circle(Vector2(37, 24), 12, GOLD)
 		c.draw_colored_polygon(_bevel(Rect2(16, 39, 42, 28), 9), BRASS)
 	_outline(c, portrait, BRASS, 2.0)
-	_plate(c, Rect2(17, 64, 40, 36), 14, PANEL, BRASS)
-	_text(c, "LV", Vector2(17, 65), 9, 40, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(c, str(_level), Vector2(17, 75), 14, 40, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_plate(c, Rect2(9, 64, 58, 36), 14, PANEL, BRASS)
+	_text(c, "LV", Vector2(9, 65), 9, 58, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(c, str(_level), Vector2(9, 75), 12 if _level >= 100 else 14, 58, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 	var x := 86.0
 	_resource(c, "heart", "HP", "%.0f / %.0f" % [_hp, _max_hp], x, 0.0, 13.0,
@@ -463,16 +486,20 @@ func _draw_weapons() -> void:
 	_text(c, "[Q] PREV", Vector2(269, 0), 10, 96, MUTED)
 	_text(c, previous, Vector2(269, 11), 12, 96, INK)
 
-	for i in range(ELEMENTS.size()):
+	var names: Array = KIT_NAMES.get(_kit_character, KIT_NAMES["frey"])
+	var colors: Array = KIT_COLORS.get(_kit_character, KIT_COLORS["frey"])
+	for i in range(4):
 		var element: String = ELEMENTS[i]
-		var active := element == _active_element
+		var active := element == _active_element or names[i].to_lower().replace(" ", "_") == _active_element
 		var x := i * 93.0
 		var center := Vector2(x + 42, 55)
 		var rect := Rect2(center - Vector2(34, 25), Vector2(68, 50))
-		_plate(c, rect, 21, IRON if active else PANEL, READY_GOLD if active else BRASS.darkened(0.32))
-		_icon(c, element, center - Vector2(0, 3), GOLD if active else MUTED, 0.76)
+		_plate(c, rect, 21, IRON if active else PANEL, colors[i] if active else BRASS.darkened(0.32))
+		_icon(c, element, center - Vector2(0, 3), colors[i] if active else MUTED, 0.76)
+		if active and _kit_character == "kyle" and _kit_flash > 0.0:
+			c.draw_arc(center, 24.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 24, colors[i], 2.0, true)
 		_text(c, str(i + 1), center + Vector2(-20, 7), 11, 40, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, element.capitalize(), Vector2(x, 82), 13, 84, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, names[i], Vector2(x, 82), 12, 84, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		if active:
 			_text(c, "ACTIVE", Vector2(x, 100), 10, 84, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
