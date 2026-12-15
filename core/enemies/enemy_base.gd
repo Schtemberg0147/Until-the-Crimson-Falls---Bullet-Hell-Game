@@ -20,6 +20,11 @@ const VISUAL_SCENE_MAP: Dictionary = {
 	"villain": "res://sprites/visuals/villain_visual.tscn",
 }
 
+const HIT_FLASH_SHADER: Shader = preload("res://core/vfx/hit_flash.gdshader")
+const HIT_FLASH_HOLD_DURATION: float = 0.05
+const KNOCKBACK_EXP_DAMPING: float = 18.0
+const DEATH_POP_DURATION: float = 0.06
+
 const COLOR_STUNNED: Color = Color(1.0, 0.88, 0.45, 1.0)
 const COLOR_BURN_TINT: Color = Color(1.0, 0.48, 0.14, 1.0)
 const COLOR_FROST_TINT: Color = Color(0.32, 0.88, 1.0, 1.0)
@@ -34,6 +39,9 @@ const BURN_TICK_INTERVAL: float = 0.5
 @export var xp_drop: int = 10
 @export var knockback_decay: float = 650.0
 @export var knockback_resistance: float = 0.0
+@export var knockback_multiplier: float = 1.0 # 1.00 Swarm, 0.80 Ranged/Mid, 0.30 Boss cap
+@export var knockback_stagger_duration: float = 0.08 # 0.08 Swarm, 0.07 Ranged/Mid, 0.0 Boss
+@export var max_knockback_speed: float = 460.0 # 460 Mobs, 140 Boss cap
 @export var parry_knockback_force: float = 340.0
 @export var contact_cooldown_duration: float = 0.6
 @export var xp_gem_scene: PackedScene = preload("res://core/projectiles/xp_gem.tscn")
@@ -46,11 +54,16 @@ var target_player: Node2D = null
 
 var _move_velocity: Vector2 = Vector2.ZERO
 var _knockback_velocity: Vector2 = Vector2.ZERO
+var _kb_stagger_timer: float = 0.0
 var _stun_timer: float = 0.0
 var _contact_cooldown: float = 0.0
 var _is_dead: bool = false
 var _default_body_color: Color = Color.WHITE
 var _hit_flash_tween: Tween
+var _squash_tween: Tween
+var _flash_material: ShaderMaterial = null
+var _flash_timer: float = 0.0
+var _last_hit_dir: Vector2 = Vector2.UP
 var _custom_visual: Node2D = null
 var _custom_sprite: AnimatedSprite2D = null
 var _has_directional_sync: bool = false
@@ -67,6 +80,11 @@ var _frost_slow_percent: float = 0.0
 func _ready() -> void:
 	add_to_group("enemies")
 	current_hp = max_hp
+	if is_boss:
+		knockback_resistance = maxf(knockback_resistance, 0.70)
+		knockback_multiplier = minf(knockback_multiplier, 0.30)
+		knockback_stagger_duration = 0.0
+		max_knockback_speed = minf(max_knockback_speed, 140.0)
 	if is_instance_valid(body_visual):
 		_default_body_color = body_visual.color
 	_load_visual_socket()
@@ -105,6 +123,11 @@ func _clear_custom_visual() -> void:
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		_hit_flash_tween.kill()
 		_hit_flash_tween = null
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+		_squash_tween = null
+	_flash_timer = 0.0
+	_flash_material = null
 	if is_instance_valid(_custom_visual):
 		if _custom_visual.get_parent() == self:
 			remove_child(_custom_visual)
@@ -141,6 +164,10 @@ func _load_visual_socket() -> void:
 	var anim := inst.get_node_or_null("Sprite") as AnimatedSprite2D
 	if anim != null and anim.sprite_frames != null and anim.sprite_frames.get_animation_names().size() > 0:
 		anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_flash_material = ShaderMaterial.new()
+		_flash_material.shader = HIT_FLASH_SHADER
+		_flash_material.set_shader_parameter("flash_amount", 0.0)
+		anim.material = _flash_material
 		add_child(inst)
 		_custom_visual = inst
 		_custom_sprite = anim
@@ -231,6 +258,7 @@ func _acquire_player() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_hit_flash_timer(delta)
 	if _is_dead:
 		return
 
@@ -241,7 +269,11 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 
-	_knockback_velocity = _knockback_velocity.move_toward(Vector2.ZERO, knockback_decay * delta)
+	# Snappy exponential knockback damping (~0.12-0.16s crisp halt instead of floaty sliding)
+	if _knockback_velocity.length_squared() > 36.0:
+		_knockback_velocity *= exp(-KNOCKBACK_EXP_DAMPING * delta)
+	else:
+		_knockback_velocity = Vector2.ZERO
 
 	if _contact_cooldown > 0.0:
 		_contact_cooldown = maxf(0.0, _contact_cooldown - delta)
@@ -255,11 +287,41 @@ func _physics_process(delta: float) -> void:
 			_sync_body_color()
 		return
 
+	# Knockback micro-stagger: briefly pauses chase AI velocity during peak impulse
+	if _kb_stagger_timer > 0.0:
+		_kb_stagger_timer = maxf(0.0, _kb_stagger_timer - delta)
+		velocity = _knockback_velocity
+		move_and_slide()
+		_update_custom_sprite_animation()
+		return
+
 	_update_ai(delta)
 	velocity = (_move_velocity * get_speed_multiplier()) + _knockback_velocity
 	move_and_slide()
 	_update_custom_sprite_animation()
 	_process_contact_damage()
+
+
+func _update_hit_flash_timer(delta: float) -> void:
+	if _flash_timer <= 0.0:
+		return
+	var real_dt: float = minf(delta / maxf(Engine.time_scale, 0.04), 0.04)
+	_flash_timer -= real_dt
+	if _flash_timer <= 0.0:
+		_flash_timer = 0.0
+		_set_flash_amount(0.0)
+		if not _is_dead:
+			_sync_body_color()
+
+
+func _set_flash_amount(val: float) -> void:
+	if _flash_material != null:
+		_flash_material.set_shader_parameter("flash_amount", clampf(val, 0.0, 1.0))
+	elif is_instance_valid(body_visual):
+		if val > 0.01:
+			body_visual.color = _get_status_body_color().lerp(Color.WHITE, clampf(val, 0.0, 1.0))
+		else:
+			body_visual.color = _get_status_body_color()
 
 
 func _update_status_effects(delta: float) -> void:
@@ -270,7 +332,7 @@ func _update_status_effects(delta: float) -> void:
 		_burn_tick_accum += delta
 		while _burn_tick_accum >= BURN_TICK_INTERVAL and not _is_dead:
 			_burn_tick_accum -= BURN_TICK_INTERVAL
-			take_damage(_burn_damage_per_tick, Vector2.ZERO, 0.0)
+			take_damage(_burn_damage_per_tick, Vector2.ZERO, 0.0, false, true)
 		if _burn_timer <= 0.0:
 			_burn_damage_per_tick = 0.0
 			_burn_tick_accum = 0.0
@@ -388,17 +450,45 @@ func _process_contact_damage() -> void:
 				return
 
 
-func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 120.0) -> void:
+func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 120.0, is_crit: bool = false, is_dot: bool = false) -> void:
 	if _is_dead or amount <= 0.0:
 		return
 
 	current_hp = maxf(0.0, current_hp - amount)
+	var hit_dir: Vector2 = knockback_dir.normalized() if knockback_dir.length_squared() > 0.0001 else Vector2.UP
+	if knockback_dir.length_squared() > 0.0001:
+		_last_hit_dir = hit_dir
+	elif is_instance_valid(target_player):
+		_last_hit_dir = (global_position - target_player.global_position).normalized()
+		hit_dir = _last_hit_dir
+
 	if knockback_dir.length_squared() > 0.0 and knockback_force > 0.0:
-		var effective_kb: float = knockback_force * clampf(1.0 - knockback_resistance, 0.0, 1.0)
+		var effective_mult: float = minf(knockback_multiplier, 0.30) if is_boss else maxf(knockback_multiplier, 0.0)
+		var speed_cap: float = minf(max_knockback_speed, 140.0) if is_boss else max_knockback_speed
+		var effective_kb: float = knockback_force * effective_mult
 		if effective_kb > 0.0:
-			_knockback_velocity = knockback_dir.normalized() * effective_kb
+			# Soft-capped impulse blending so rapid multi-shots feel punchy without launching mobs off-screen
+			_knockback_velocity = (_knockback_velocity * 0.35 + hit_dir * effective_kb).limit_length(speed_cap)
+		if not is_boss and knockback_stagger_duration > 0.0:
+			_kb_stagger_timer = maxf(_kb_stagger_timer, knockback_stagger_duration)
+			if effective_kb >= 140.0 or knockback_force >= 220.0 or is_crit:
+				_on_knockback_interrupt()
 
 	_flash_white()
+	if not is_dot:
+		_apply_impact_squash(hit_dir)
+		var spark_col: Color = Color("#ffd95a") if is_crit else Color(1.0, 0.9, 0.72, 1.0)
+		CombatVfx.spawn_hit_sparks(get_tree(), global_position, hit_dir, spark_col, is_crit)
+		var audio: Node = get_node_or_null("/root/AudioManager")
+		if audio != null and audio.has_method("play"):
+			if is_crit:
+				audio.play("sfx_crit_impact")
+			elif is_boss or knockback_resistance >= 0.4:
+				audio.play("sfx_hit_armor")
+			else:
+				audio.play("sfx_hit_flesh")
+
+	CombatVfx.spawn_damage_number(get_tree(), global_position, amount, is_crit, is_dot)
 
 	if is_boss:
 		boss_hp_changed.emit(current_hp, max_hp, _get_effective_boss_name())
@@ -414,13 +504,19 @@ func on_parried(source_pos: Vector2, stun_duration: float = 1.0) -> void:
 	var away_dir: Vector2 = global_position - source_pos
 	if away_dir.length_squared() < 0.001:
 		away_dir = Vector2.RIGHT
-	_knockback_velocity = away_dir.normalized() * parry_knockback_force
+	away_dir = away_dir.normalized()
+	_last_hit_dir = away_dir
+	var kb_mult: float = clampf(1.0 - knockback_resistance * 0.6, 0.25, 1.0)
+	_knockback_velocity = away_dir * parry_knockback_force * 1.35 * kb_mult
 	_move_velocity = Vector2.ZERO
 	_stun_timer = maxf(_stun_timer, stun_duration)
 
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		_hit_flash_tween.kill()
 		_hit_flash_tween = null
+	_flash_white()
+	_apply_impact_squash(away_dir)
+	CombatVfx.spawn_hit_sparks(get_tree(), global_position, away_dir, Color("#ffd95a"), true)
 	_sync_body_color()
 
 	_on_stunned()
@@ -430,23 +526,31 @@ func _on_stunned() -> void:
 	pass
 
 
-func _flash_white() -> void:
-	if _hit_flash_tween and _hit_flash_tween.is_valid():
-		_hit_flash_tween.kill()
-		_hit_flash_tween = null
+func _on_knockback_interrupt() -> void:
+	pass
 
-	if is_instance_valid(_custom_visual):
-		var restore_mod: Color = _get_status_modulate_color()
-		_custom_visual.modulate = Color(2.2, 2.2, 2.2, 1.0)
-		_hit_flash_tween = create_tween()
-		_hit_flash_tween.tween_property(_custom_visual, "modulate", restore_mod, 0.1)
-		_hit_flash_tween.finished.connect(_on_hit_flash_finished)
-	elif is_instance_valid(body_visual):
-		var restore_color: Color = _get_status_body_color()
-		body_visual.color = Color(1.0, 1.0, 1.0, 1.0)
-		_hit_flash_tween = create_tween()
-		_hit_flash_tween.tween_property(body_visual, "color", restore_color, 0.1)
-		_hit_flash_tween.finished.connect(_on_hit_flash_finished)
+
+func _flash_white() -> void:
+	var intensity: float = 1.0
+	var feel: Node = get_node_or_null("/root/CombatFeel")
+	if feel != null and feel.has_method("get_flash_intensity"):
+		intensity = float(feel.get_flash_intensity())
+
+	_flash_timer = HIT_FLASH_HOLD_DURATION
+	_set_flash_amount(intensity)
+
+
+func _apply_impact_squash(hit_dir: Vector2) -> void:
+	var target: Node2D = _custom_visual if is_instance_valid(_custom_visual) else body_visual
+	if not is_instance_valid(target):
+		return
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+	# Stretch perpendicular to hit direction, compress along hit axis, spring back cleanly
+	var horiz_hit: bool = absf(hit_dir.x) >= absf(hit_dir.y)
+	target.scale = Vector2(0.84, 1.18) if horiz_hit else Vector2(1.18, 0.84)
+	_squash_tween = create_tween()
+	_squash_tween.tween_property(target, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_hit_flash_finished() -> void:
@@ -462,6 +566,20 @@ func _die() -> void:
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		_hit_flash_tween.kill()
 		_hit_flash_tween = null
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+		_squash_tween = null
+
+	# Disable collisions immediately so dying enemies never hurt or block the player
+	var body_col := get_node_or_null("BodyCollision") as CollisionShape2D
+	if body_col != null:
+		body_col.set_deferred("disabled", true)
+	if is_instance_valid(contact_area):
+		contact_area.set_deferred("monitoring", false)
+		var contact_col := contact_area.get_node_or_null("ContactCollision") as CollisionShape2D
+		if contact_col != null:
+			contact_col.set_deferred("disabled", true)
+
 	if is_instance_valid(_custom_sprite):
 		_custom_sprite.stop()
 	if is_boss:
@@ -472,7 +590,34 @@ func _die() -> void:
 	if is_instance_valid(target_player) and target_player.has_method("on_enemy_killed"):
 		target_player.on_enemy_killed(self)
 	_spawn_xp_gem()
-	queue_free()
+
+	# Satisfying death burst + audio + brief 0.06s white pop-expand
+	var audio: Node = get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("play"):
+		audio.play("sfx_enemy_death_pop", 0.78 if is_boss else -1.0, 2.0 if is_boss else 0.0)
+
+	var feel: Node = get_node_or_null("/root/CombatFeel")
+	if feel != null:
+		if is_boss:
+			feel.hitstop_parry()
+			feel.shake_directional(_last_hit_dir, 11.0, 0.18)
+		else:
+			feel.hitstop_light()
+			feel.shake_directional(_last_hit_dir, 3.6, 0.09)
+
+	var burst_tint: Color = Color(1.0, 0.72, 0.36, 1.0) if is_boss else Color(0.86, 0.24, 0.44, 1.0)
+	CombatVfx.spawn_death_burst(get_tree(), global_position, _last_hit_dir, burst_tint, is_boss)
+
+	var flash_val: float = float(feel.get_flash_intensity()) if (feel != null and feel.has_method("get_flash_intensity")) else 1.0
+	_set_flash_amount(flash_val)
+	var pop_target: Node2D = _custom_visual if is_instance_valid(_custom_visual) else body_visual
+	if is_instance_valid(pop_target):
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(pop_target, "scale", Vector2(1.26, 1.26), DEATH_POP_DURATION).set_ease(Tween.EASE_OUT)
+		tw.tween_property(pop_target, "modulate:a", 0.0, DEATH_POP_DURATION)
+		tw.chain().tween_callback(queue_free)
+	else:
+		queue_free()
 
 
 func _spawn_xp_gem() -> void:

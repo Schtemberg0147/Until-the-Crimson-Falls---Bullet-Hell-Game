@@ -14,10 +14,13 @@ collision_layer = 4
 collision_mask = 7
 script = ExtResource("1_rift_hound")
 visual_id = "rift_hound"
-max_hp = 55.0
+max_hp = 36.0
 move_speed = 140.0
 contact_damage = 14.0
 xp_drop = 25
+knockback_multiplier = 1.0
+knockback_stagger_duration = 0.08
+max_knockback_speed = 460.0
 
 [node name="TelegraphLine" type="Line2D" parent="."]
 visible = false

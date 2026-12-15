@@ -20,7 +20,10 @@ max_hp = 2400.0
 move_speed = 95.0
 contact_damage = 22.0
 xp_drop = 0
-knockback_resistance = 0.8
+knockback_resistance = 0.9
+knockback_multiplier = 0.3
+knockback_stagger_duration = 0.0
+max_knockback_speed = 140.0
 
 [node name="AuraVisual" type="Polygon2D" parent="."]
 z_index = -1

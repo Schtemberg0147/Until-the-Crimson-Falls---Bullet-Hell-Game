@@ -167,10 +167,6 @@ func _get_projectiles_parent() -> Node:
 	return get_parent()
 
 
-func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 120.0) -> void:
-	super.take_damage(amount, knockback_dir, knockback_force)
-
-
 func on_parried(source_pos: Vector2, stun_duration: float = 1.0) -> void:
 	super.on_parried(source_pos, minf(stun_duration, 0.6))
 

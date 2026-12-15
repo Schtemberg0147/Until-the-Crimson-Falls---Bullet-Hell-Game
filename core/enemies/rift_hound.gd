@@ -109,7 +109,7 @@ func on_parried(source_pos: Vector2, stun_duration: float = 1.0) -> void:
 	if was_lunging:
 		super.on_parried(source_pos, parry_lunge_stun)
 		print("[RiftHound] Lunge parried! %.0f stagger dmg + %.1fs stun!" % [parry_stagger_damage, parry_lunge_stun])
-		take_damage(parry_stagger_damage, Vector2.ZERO, 0.0)
+		take_damage(parry_stagger_damage, (global_position - source_pos).normalized(), 0.0, true)
 	else:
 		super.on_parried(source_pos, stun_duration)
 

@@ -5,9 +5,12 @@ signal boss_spawned(boss: EnemyBase)
 signal victory_achieved(first_endless_unlock: bool)
 
 const TIME_MINI_BOSS_1: float = 180.0 # 03:00 — Briar Stalker
+const TIME_HOUNDS_UNLOCK: float = 300.0 # 05:00 — Rift Hounds enter (25% -> 60%)
 const TIME_MINI_BOSS_2: float = 360.0 # 06:00 — Censer Warden
+const TIME_THRALLS_RETIRE: float = 480.0 # 08:00 — Thralls stop spawning completely; Rift Hounds only
 const TIME_MINI_BOSS_3: float = 540.0 # 09:00 — The Hollow Lieutenant
-const TIME_FINAL_BOSS: float = 720.0 # 12:00 — The Red-Eyed Architect
+const TIME_ACOLYTES_UNLOCK: float = 660.0 # 11:00 — Rift Hounds + Acolytes
+const TIME_FINAL_BOSS: float = 720.0 # 12:00 — The Red-Eyed Architect + Weavers unlock
 const TIME_STANDARD_CLEAR: float = 900.0 # 15:00 — Standard Mode clear / Endless start
 const ENDLESS_BOSS_INTERVAL: float = 180.0 # Every 3 minutes (15:00, 18:00, 21:00...)
 
@@ -33,7 +36,7 @@ const ENDLESS_DUAL_PAIRS: Array = [
 
 @export var arena_half_size: Vector2 = Vector2(1160.0, 1160.0)
 @export var spawn_margin: float = 80.0
-@export var max_active_enemies: int = 90
+@export var max_active_enemies: int = 145
 @export var enemies_container_path: NodePath = NodePath("../EnemiesContainer")
 @export var player_path: NodePath = NodePath("../Player")
 
@@ -86,7 +89,7 @@ func _process(delta: float) -> void:
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		_spawn_wave_entry()
-		_spawn_timer = _get_current_spawn_interval()
+		_spawn_timer = get_current_spawn_interval()
 
 
 func skip_seconds(amount: float) -> void:
@@ -202,90 +205,138 @@ func _get_endless_cooldown_scale(cycle_override: int = -1) -> float:
 	return maxf(0.55, pow(0.90, float(cycle)))
 
 
-func _get_current_spawn_interval() -> float:
-	var t: float = elapsed_time
-	if t < TIME_MINI_BOSS_1: # 00:00 - 03:00
-		return lerpf(1.20, 0.92, t / TIME_MINI_BOSS_1)
-	if t < TIME_MINI_BOSS_2: # 03:00 - 06:00
-		return 0.92
-	if t < TIME_MINI_BOSS_3: # 06:00 - 09:00
-		return 0.88
-	if t < TIME_FINAL_BOSS: # 09:00 - 12:00
-		return 0.95
-	if t < TIME_STANDARD_CLEAR or not GameState.is_endless: # 12:00 - 15:00
-		return 1.20
+func get_time_hp_multiplier(time_sec: float = -1.0) -> float:
+	var t: float = elapsed_time if time_sec < 0.0 else time_sec
+	var mins: float = maxf(0.0, t / 60.0)
+	if mins <= 6.0:
+		# Gentle +8% HP per minute from 00:00 to 06:00
+		return 1.0 + 0.08 * mins
+	if mins <= 15.0:
+		# Escalate to +14% HP per minute from 06:00 to 15:00 (continuous at 6:00 = 1.48x)
+		return 1.48 + 0.14 * (mins - 6.0)
+	# Escalate to +18% HP per minute in Endless 15:00+ (continuous at 15:00 = 2.74x)
+	return 2.74 + 0.18 * (mins - 15.0)
 
-	# Endless 15:00+: tighten spawn cadence by 15% per 3-minute cycle
-	var cycle: int = _get_endless_cycle_count()
-	return maxf(0.32, 0.82 * pow(0.85, float(cycle)))
+
+func get_current_active_cap(time_sec: float = -1.0) -> int:
+	var t: float = elapsed_time if time_sec < 0.0 else time_sec
+	if t < 180.0: # 00:00 - 03:00
+		return 65
+	if t < 300.0: # 03:00 - 05:00
+		return 80
+	if t < 480.0: # 05:00 - 08:00
+		return 95
+	if t < 660.0: # 08:00 - 11:00
+		return 110
+	if t < 900.0: # 11:00 - 15:00
+		return 130
+	return 145
+
+
+func get_current_spawn_interval(time_sec: float = -1.0) -> float:
+	var t: float = elapsed_time if time_sec < 0.0 else time_sec
+	if t < 180.0: # 00:00 - 03:00: 1.35s -> 0.95s
+		return lerpf(1.35, 0.95, t / 180.0)
+	if t < 300.0: # 03:00 - 05:00: 0.95s -> 0.75s
+		return lerpf(0.95, 0.75, (t - 180.0) / 120.0)
+	if t < 480.0: # 05:00 - 08:00: 0.75s -> 0.58s
+		return lerpf(0.75, 0.58, (t - 300.0) / 180.0)
+	if t < 660.0: # 08:00 - 11:00: 0.58s -> 0.45s
+		return lerpf(0.58, 0.45, (t - 480.0) / 180.0)
+	if t < 900.0: # 11:00 - 15:00: 0.45s -> 0.30s
+		return lerpf(0.45, 0.30, (t - 660.0) / 240.0)
+	# 15:00+ Endless: smooth floor at 0.24s
+	var endless_mins: float = (t - 900.0) / 60.0
+	return maxf(0.24, lerpf(0.30, 0.24, clampf(endless_mins / 6.0, 0.0, 1.0)))
+
+
+func get_current_batch_size(time_sec: float = -1.0) -> int:
+	var t: float = elapsed_time if time_sec < 0.0 else time_sec
+	if t < 180.0: # 00:00 - 03:00: 2 -> 4
+		return int(round(lerpf(2.0, 4.0, t / 180.0)))
+	if t < 300.0: # 03:00 - 05:00: 4 -> 6
+		return int(round(lerpf(4.0, 6.0, (t - 180.0) / 120.0)))
+	if t < 480.0: # 05:00 - 08:00: 5 -> 8
+		return int(round(lerpf(5.0, 8.0, (t - 300.0) / 180.0)))
+	if t < 660.0: # 08:00 - 11:00: 6 -> 10
+		return int(round(lerpf(6.0, 10.0, (t - 480.0) / 180.0)))
+	if t < 900.0: # 11:00 - 15:00: 8 -> 14
+		return int(round(lerpf(8.0, 14.0, (t - 660.0) / 240.0)))
+	# 15:00+ Endless: +2 batch size every 3:00
+	var endless_steps: int = int(floor((t - 900.0) / 180.0))
+	return 14 + endless_steps * 2
+
+
+func _get_current_spawn_interval() -> float:
+	return get_current_spawn_interval()
+
+
+func pick_regular_mob_id(time_sec: float = -1.0, roll: float = -1.0) -> String:
+	var t: float = elapsed_time if time_sec < 0.0 else time_sec
+	var r: float = randf() if roll < 0.0 else roll
+
+	if t < TIME_HOUNDS_UNLOCK:
+		# 00:00 - 04:59: Thralls ONLY
+		return "thrall"
+	if t < TIME_THRALLS_RETIRE:
+		# 05:00 - 07:59: Thralls + Rift Hounds (Rift Hounds ramp 25% -> 60%)
+		var hound_chance: float = lerpf(0.25, 0.60, (t - TIME_HOUNDS_UNLOCK) / (TIME_THRALLS_RETIRE - TIME_HOUNDS_UNLOCK))
+		return "rift_hound" if r < hound_chance else "thrall"
+	if t < TIME_ACOLYTES_UNLOCK:
+		# 08:00 - 10:59: Rift Hounds ONLY (Thralls completely retired at 08:00)
+		return "rift_hound"
+	if t < TIME_FINAL_BOSS:
+		# 11:00 - 11:59: Rift Hounds + Acolytes
+		return "acolyte" if r < 0.42 else "rift_hound"
+	# 12:00 - 14:59 & 15:00+ Endless: Full late-game roster (Rift Hounds + Acolytes + Weavers)
+	if r < 0.42:
+		return "rift_hound"
+	if r < 0.76:
+		return "acolyte"
+	return "weaver"
+
+
+func _scene_for_mob_id(mob_id: String) -> PackedScene:
+	match mob_id:
+		"thrall":
+			return thrall_scene
+		"rift_hound":
+			return rift_hound_scene
+		"acolyte":
+			return acolyte_scene
+		"weaver":
+			return weaver_scene
+		_:
+			return thrall_scene
 
 
 func _spawn_wave_entry() -> void:
 	if not is_instance_valid(_enemies_container):
 		return
-	if _enemies_container.get_child_count() >= max_active_enemies:
+
+	var cap: int = mini(get_current_active_cap(), max_active_enemies)
+	var current_count: int = _enemies_container.get_child_count()
+	if current_count >= cap:
 		return
 
+	var batch: int = mini(get_current_batch_size(), cap - current_count)
 	var t: float = elapsed_time
-	var roll: float = randf()
+	var is_endless_phase: bool = t >= TIME_STANDARD_CLEAR
 
-	if t < 90.0:
-		# 00:00 - 01:30: Obsidian Thrall intro ramp
-		_spawn_mob(thrall_scene)
-	elif t < TIME_MINI_BOSS_1:
-		# 01:30 - 03:00: Thralls + early Crimson Acolytes before Briar Stalker
-		if roll < 0.25:
-			_spawn_mob(acolyte_scene)
-		else:
-			_spawn_mob(thrall_scene)
-	elif t < TIME_MINI_BOSS_2:
-		# 03:00 - 06:00: Thralls, Acolyte squads, and early Rift Hounds
-		if roll < 0.14:
-			var squad_pos: Vector2 = _pick_spawn_position()
-			_spawn_mob(acolyte_scene, squad_pos + Vector2(-24.0, 0.0))
-			_spawn_mob(acolyte_scene, squad_pos + Vector2(24.0, 0.0))
-		elif roll < 0.30:
-			_spawn_mob(rift_hound_scene)
-		elif roll < 0.52:
-			_spawn_mob(acolyte_scene)
-		else:
-			_spawn_mob(thrall_scene)
-	elif t < TIME_MINI_BOSS_3:
-		# 06:00 - 09:00: Chitin Weavers + Acolytes + Elite Thralls under Censer Warden dusk
-		if roll < 0.22:
-			_spawn_mob(weaver_scene)
-		elif roll < 0.44:
-			_spawn_mob(acolyte_scene)
-		elif roll < 0.60:
-			_spawn_mob(rift_hound_scene)
-		else:
-			var is_elite: bool = randf() < 0.16
-			_spawn_mob(thrall_scene, Vector2.INF, is_elite)
-	elif t < TIME_FINAL_BOSS:
-		# 09:00 - 12:00: Mixed high-pressure squads supporting The Hollow Lieutenant
-		if roll < 0.28:
-			_spawn_mob(rift_hound_scene)
-		elif roll < 0.52:
-			_spawn_mob(acolyte_scene)
-		elif roll < 0.72:
-			_spawn_mob(weaver_scene)
-		else:
-			var is_elite: bool = randf() < 0.20
-			_spawn_mob(thrall_scene, Vector2.INF, is_elite)
-	else:
-		# 12:00 - 15:00+ (Red-Eyed Architect & Endless Mode)
-		if roll < 0.28:
-			_spawn_mob(rift_hound_scene)
-		elif roll < 0.52:
-			_spawn_mob(acolyte_scene)
-		elif roll < 0.74:
-			_spawn_mob(weaver_scene)
-		else:
-			var is_elite: bool = randf() < 0.24
-			_spawn_mob(thrall_scene, Vector2.INF, is_elite)
+	for _i in range(batch):
+		var mob_id: String = pick_regular_mob_id(t)
+		var scene: PackedScene = _scene_for_mob_id(mob_id)
+		var is_elite: bool = false
+		if is_endless_phase:
+			is_elite = randf() < 0.16
+		elif t >= 180.0 and mob_id == "thrall":
+			is_elite = randf() < 0.08
+		elif t >= 480.0 and mob_id == "rift_hound":
+			is_elite = randf() < 0.10
+		_spawn_mob(scene, Vector2.INF, is_elite, is_endless_phase and is_elite)
 
 
-func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elite_thrall: bool = false) -> void:
+func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elite_variant: bool = false, is_corrupted_elite: bool = false) -> void:
 	if scene == null or not is_instance_valid(_enemies_container):
 		return
 
@@ -303,15 +354,18 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 	elif scene == rift_hound_scene:
 		enemy.visual_id = "rift_hound"
 
-	var hp_mult: float = _get_endless_hp_multiplier()
-	if is_elite_thrall:
-		enemy.scale = Vector2(1.35, 1.35)
-		enemy.max_hp *= 6.0
-		enemy.xp_drop = 45
-		enemy.knockback_resistance = 0.5
+	var hp_mult: float = get_time_hp_multiplier()
+	if is_elite_variant:
+		enemy.scale *= Vector2(1.28, 1.28)
+		enemy.max_hp *= 3.5 if is_corrupted_elite else 3.0
+		enemy.xp_drop = 45 if is_corrupted_elite else 35
+		enemy.knockback_resistance = maxf(enemy.knockback_resistance, 0.45)
+		enemy.knockback_multiplier = minf(enemy.knockback_multiplier, 0.75)
+		enemy.set_meta("is_elite", true)
 		var body_poly := enemy.get_node_or_null("BodyVisual") as Polygon2D
 		if body_poly != null:
-			body_poly.color = COLOR_ELITE_THRALL
+			body_poly.color = COLOR_CORRUPTED_TINT if is_corrupted_elite else COLOR_ELITE_THRALL
+		enemy.enemy_died.connect(_on_elite_died)
 
 	# Apply Endless bullet density scaling to radial casters
 	var density_bonus: int = _get_endless_bullet_density_bonus()
@@ -420,6 +474,9 @@ func _spawn_mini_boss(
 	if boss == null:
 		return null
 
+	boss.knockback_multiplier = 0.30
+	boss.knockback_stagger_duration = 0.0
+	boss.max_knockback_speed = 140.0
 	boss.set_meta("boss_id", boss_id)
 	boss.set_meta("boss_name", display_name)
 	boss.set_meta("is_corrupted", is_corrupted)
@@ -474,6 +531,9 @@ func _spawn_final_architect() -> void:
 	if "attack_interval" in boss:
 		boss.attack_interval = 2.10
 
+	boss.knockback_multiplier = 0.30
+	boss.knockback_stagger_duration = 0.0
+	boss.max_knockback_speed = 140.0
 	boss.set_meta("boss_id", "red_eyed_architect")
 	boss.set_meta("boss_name", display_name)
 
@@ -587,14 +647,16 @@ func _tick_hollow_lieutenant(boss: EnemyBase, entry: Dictionary, delta: float) -
 		cleave_timer = maxf(3.0, 5.2 * float(entry.get("cd_scale", 1.0)))
 	entry["special_timer"] = cleave_timer
 
-	# Thrall reinforcements
+	# Reinforcements (respect Thrall retirement at 08:00 -> Rift Hounds at 09:00+)
 	var reinforce_timer: float = float(entry.get("reinforce_timer", 7.0)) - delta
 	if reinforce_timer <= 0.0:
-		if is_instance_valid(_enemies_container) and _enemies_container.get_child_count() < max_active_enemies:
+		var cap: int = mini(get_current_active_cap(), max_active_enemies)
+		if is_instance_valid(_enemies_container) and _enemies_container.get_child_count() < cap:
+			var escort_scene: PackedScene = rift_hound_scene if elapsed_time >= TIME_THRALLS_RETIRE else thrall_scene
 			for i in range(3):
 				var angle: float = TAU * float(i) / 3.0 + randf_range(-0.25, 0.25)
 				var pos: Vector2 = boss.global_position + Vector2.from_angle(angle) * 110.0
-				_spawn_mob(thrall_scene, pos)
+				_spawn_mob(escort_scene, pos)
 		reinforce_timer = maxf(5.0, 7.5 * float(entry.get("cd_scale", 1.0)))
 	entry["reinforce_timer"] = reinforce_timer
 
@@ -793,9 +855,21 @@ func _on_tracked_boss_died(boss: EnemyBase, iid: int) -> void:
 	if is_mini_boss:
 		EventBus.mini_boss_defeated.emit(boss_id, drop_pos)
 		_drop_relic_chest(drop_pos, boss_id)
-		print("[WaveDirector] MINI-BOSS DEFEATED: %s -> Dropped Sanctum Relic Chest" % boss_id)
+		PickupManager.spawn_magnet_orb(get_tree(), (drop_pos + Vector2(38.0, 0.0)).clamp(-arena_half_size, arena_half_size))
+		print("[WaveDirector] MINI-BOSS DEFEATED: %s -> Dropped Sanctum Relic Chest + Veil Magnet Orb" % boss_id)
 	elif boss_id == "red_eyed_architect":
 		_on_final_architect_defeated(boss)
+
+
+func _on_elite_died(enemy: EnemyBase) -> void:
+	if not is_instance_valid(enemy):
+		return
+	var pos: Vector2 = enemy.global_position.clamp(-arena_half_size, arena_half_size)
+	var roll: float = randf()
+	if roll < 0.22:
+		PickupManager.spawn_magnet_orb(get_tree(), pos)
+	elif roll < 0.57:
+		PickupManager.spawn_sustain_shard(get_tree(), pos, "auto")
 
 
 func _drop_relic_chest(pos: Vector2, source_boss_id: String) -> void:
