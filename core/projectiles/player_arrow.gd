@@ -142,6 +142,8 @@ func _on_body_entered(body: Node2D) -> void:
 			if owner_player.has_method("add_ult_energy"):
 				owner_player.add_ult_energy(2.0)
 
+		ElementVfx.spawn_hit(get_parent(), body.global_position, element_type, direction.angle())
+
 		# Frey Fire / Ice / Lightning arrows explode/discharge on first enemy contact — only Wind pierces
 		if element_type in ["fire", "ice", "lightning"]:
 			_consume()

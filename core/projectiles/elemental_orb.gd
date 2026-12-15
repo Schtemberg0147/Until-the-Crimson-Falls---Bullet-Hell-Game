@@ -4,10 +4,7 @@ extends Area2D
 const LAYER_WORLD: int = 1 << 0
 const LAYER_ENEMIES: int = 1 << 2
 
-const COLOR_FIRE: Color = Color("#ff6b2b")
 const COLOR_LIGHTNING: Color = Color("#ffe853")
-const COLOR_ICE: Color = Color("#5ce1ff")
-const COLOR_WIND: Color = Color("#6effb8")
 
 const FIRE_SPLASH_RADIUS: float = 65.0
 const LIGHTNING_CHAIN_RADIUS: float = 260.0
@@ -26,9 +23,7 @@ const LIGHTNING_CHAIN_RADIUS: float = 260.0
 var target_enemy: Node2D = null
 var owner_player: Node2D = null
 
-@onready var orb_visual: Polygon2D = $OrbVisual
-@onready var core_visual: Polygon2D = $CoreVisual
-@onready var wind_visual: Polygon2D = $WindVisual
+@onready var element_visual: ElementVfx = $ElementVisual
 
 var _time_alive: float = 0.0
 var _pierce_left: int = 0
@@ -40,9 +35,7 @@ func _ready() -> void:
 	rotation = direction.angle()
 	var mat := CanvasItemMaterial.new()
 	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	orb_visual.material = mat
-	core_visual.material = mat
-	wind_visual.material = mat
+	($ElementVisual/Sprite as CanvasItem).material = mat # the orb glows through the fog, unlit
 	_configure_element()
 	if not is_instance_valid(target_enemy):
 		target_enemy = _find_nearest_enemy()
@@ -50,35 +43,21 @@ func _ready() -> void:
 
 
 func _configure_element() -> void:
-	orb_visual.visible = true
-	core_visual.visible = true
-	wind_visual.visible = false
+	element_visual.setup(element_type)
 
 	match element_type:
 		"fire":
 			speed = 540.0
 			_pierce_left = 0
-			orb_visual.color = COLOR_FIRE
-			core_visual.color = Color(1.0, 0.92, 0.55, 1.0)
 		"lightning":
 			speed = 680.0
 			_pierce_left = 0
-			orb_visual.color = COLOR_LIGHTNING
-			core_visual.color = Color(1.0, 1.0, 1.0, 1.0)
 		"ice":
 			speed = 560.0
 			_pierce_left = 0
-			orb_visual.color = COLOR_ICE
-			core_visual.color = Color(0.92, 0.98, 1.0, 1.0)
 		"wind":
 			speed = 720.0
 			_pierce_left = 4
-			orb_visual.visible = false
-			core_visual.visible = false
-			wind_visual.visible = true
-			wind_visual.color = COLOR_WIND
-		_:
-			orb_visual.color = COLOR_FIRE
 
 
 func _physics_process(delta: float) -> void:
@@ -133,6 +112,7 @@ func _on_body_entered(body: Node2D) -> void:
 
 func _apply_element_hit(target: Node2D) -> void:
 	target.set_meta("last_hit_by", "player")
+	ElementVfx.spawn_hit(get_parent(), target.global_position, element_type, direction.angle())
 	match element_type:
 		"fire":
 			var fire_dmg: float = damage * 1.2
@@ -185,24 +165,6 @@ func _trigger_fire_splash(primary_target: Node2D, splash_dmg: float) -> void:
 						child.take_damage(splash_dmg)
 					if child.has_method("apply_burn"):
 						child.apply_burn(20.0, 3.0)
-
-	# Quick expanding orange splash burst visual
-	var fx_parent: Node = get_parent()
-	if fx_parent != null:
-		var burst := Polygon2D.new()
-		burst.global_position = burst_pos
-		burst.color = Color(1.0, 0.42, 0.17, 0.55)
-		var pts := PackedVector2Array()
-		for i in range(16):
-			var a: float = TAU * float(i) / 16.0
-			pts.append(Vector2.from_angle(a) * FIRE_SPLASH_RADIUS)
-		burst.polygon = pts
-		burst.scale = Vector2(0.25, 0.25)
-		fx_parent.add_child(burst)
-		var tw := burst.create_tween().set_parallel(true)
-		tw.tween_property(burst, "scale", Vector2.ONE, 0.16)
-		tw.tween_property(burst, "modulate:a", 0.0, 0.16)
-		tw.chain().tween_callback(burst.queue_free)
 
 
 func _trigger_lightning_chain(primary_target: Node2D) -> void:
