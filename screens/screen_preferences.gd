@@ -2,8 +2,15 @@ extends RefCounted
 
 const FILE := "user://screen_preferences.cfg"
 const BUSES := ["Master", "Music", "SFX"]
+const DEFAULT_VOLUMES := {
+	"Master": 0.85,
+	"Music": 0.70,
+	"SFX": 0.90,
+}
+
 static var data := ConfigFile.new()
 static var loaded := false
+
 
 static func apply() -> void:
 	if not loaded:
@@ -15,7 +22,7 @@ static func apply() -> void:
 			var index := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(index, bus_name)
 			AudioServer.set_bus_send(index, "Master")
-		apply_volume(bus_name, float(read("audio", bus_name, 1.0)))
+		apply_volume(bus_name, float(read("audio", bus_name, DEFAULT_VOLUMES.get(bus_name, 1.0))))
 	if DisplayServer.get_name() != "headless":
 		apply_fullscreen(bool(read("display", "fullscreen", false)))
 		apply_vsync(bool(read("display", "vsync", true)))
@@ -32,8 +39,18 @@ static func save(section: String, key: String, value: Variant) -> void:
 		push_warning("Could not save screen preferences: %s" % error_string(error))
 
 
+static func notify_combat_feel(tree: SceneTree) -> void:
+	if tree == null or tree.root == null:
+		return
+	var feel := tree.root.get_node_or_null("CombatFeel")
+	if feel != null and feel.has_method("reload_comfort_settings"):
+		feel.reload_comfort_settings()
+
+
 static func apply_volume(bus_name: String, value: float) -> void:
 	var bus := AudioServer.get_bus_index(bus_name)
+	if bus == -1:
+		return
 	AudioServer.set_bus_mute(bus, value <= 0.0)
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(value, 0.001)))
 

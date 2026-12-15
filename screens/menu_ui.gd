@@ -7,6 +7,7 @@ const INK := Color("#eee9df")
 const MUTED := Color("#b5ada0")
 static var select_endless := false
 static var return_to_endless := false
+static var open_loadout_on_menu := false
 
 static func label(value: String, size: int = 18, title: bool = false) -> Label:
 	var node := Label.new()

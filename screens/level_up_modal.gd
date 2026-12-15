@@ -12,7 +12,7 @@ var _overlay: Control
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var shade := ColorRect.new(); shade.name = "Dim"; shade.color = Color(0.01, 0.01, 0.015, 0.74); shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); shade.mouse_filter = Control.MOUSE_FILTER_STOP; add_child(shade)
-	var layout := VBoxContainer.new(); layout.anchor_left = 0.06; layout.anchor_top = 0.17; layout.anchor_right = 0.94; layout.anchor_bottom = 0.83; layout.add_theme_constant_override("separation", 10); add_child(layout)
+	var layout := VBoxContainer.new(); layout.anchor_left = 0.06; layout.anchor_top = 0.10; layout.anchor_right = 0.94; layout.anchor_bottom = 0.90; layout.add_theme_constant_override("separation", 12); add_child(layout)
 	var title := UI.label("CHOOSE A BLESSING", 34, true); title.theme = THEME; layout.add_child(title)
 	var player := get_tree().get_first_node_in_group("player")
 	var player_level := int(player.get("level")) if player and player.get("level") != null else 1
@@ -93,11 +93,15 @@ func _add_tree(body: VBoxContainer, nodes: Array) -> void:
 		node.custom_minimum_size = Vector2(28, 28)
 		node.size = Vector2(28, 28)
 		node.mouse_filter = Control.MOUSE_FILTER_STOP
+		var slot_str := String(data.get("node_slot", data.get("tier", "")))
+		var title_str := String(data.get("title", data.get("name", "")))
+		var state_str := String(data.get("state", "locked")).to_upper()
+		var note := "\nCan be collected alongside sibling branch" if slot_str.begins_with("T2") else ""
+		var tip_text := "%s · %s\n%s\n%s%s" % [slot_str, title_str, state_str, String(data.get("short_desc", "")), note]
+		node.tooltip_text = tip_text
 		node.pressed.connect(func() -> void: get_viewport().set_input_as_handled())
 		node.mouse_entered.connect(func() -> void:
-			var state := String(data.get("state", "locked")).to_upper()
-			var note := "\nCan be collected alongside sibling branch" if String(data.get("tier", "")).begins_with("T2") else ""
-			node.tooltip_text = "%s · %s\n%s\n%s%s" % [data.get("tier", ""), data.get("name", ""), state, data.get("short_desc", ""), note]
+			node.tooltip_text = tip_text
 		)
 		plot.add_child(node)
 		plot.resized.connect(func() -> void: node.position = _tree_points(plot.size.x)[index] - node.size * 0.5)

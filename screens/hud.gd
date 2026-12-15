@@ -4,24 +4,28 @@ extends CanvasLayer
 
 const DISPLAY: Font = preload("res://screens/assets/fonts/display_serif.ttf")
 const SANS: Font = preload("res://screens/assets/fonts/ui_sans.ttf")
+const GOTHIC = preload("res://screens/gothic_ui.gd")
 const RUN_OVERLAYS = preload("res://screens/run_overlays.gd")
 const FREY_PORTRAIT: Texture2D = preload("res://screens/assets/menu/characters/frey_portrait.png")
 const KYLE_PORTRAIT: Texture2D = preload("res://screens/assets/menu/characters/kyle_portrait.png")
-const PANEL: Color = Color("#13151c")
-const IRON: Color = Color("#1c1f29")
-const BRASS: Color = Color("#a98d5c")
-const GOLD: Color = Color("#c8ab72")
-const READY_GOLD: Color = Color("#e8c872")
-const INK: Color = Color("#eee9df")
-const MUTED: Color = Color("#aaa7a2")
-const CRIMSON: Color = Color("#b82936")
-const GUARD_GOLD: Color = Color("#c89d4c")
-const XP_VIOLET: Color = Color("#7a5ca8")
+const WEAPON_DIR := "res://screens/assets/menu/characters/weapons/"
+
+const PANEL: Color = Color("#0E121A")
+const IRON: Color = Color("#161B26")
+const BRASS: Color = Color("#A98D5C")
+const GOLD: Color = Color("#D8BE84")
+const READY_GOLD: Color = Color("#E8C872")
+const INK: Color = Color("#EFEAE0")
+const MUTED: Color = Color("#A8A194")
+const CRIMSON: Color = Color("#C4333C")
+const GUARD_GOLD: Color = Color("#C89D4C")
+const XP_VIOLET: Color = Color("#8669B8")
+
 const ELEMENTS := ["fire", "ice", "wind", "lightning"]
 const KIT_NAMES := {
-	"frey": ["Fire", "Ice", "Wind", "Lightning"],
-	"kyle": ["Rend", "Bulwark", "Breaker", "Overdrive"],
-	"shirou": ["Acid", "Flare", "Shrapnel", "Ward Seal"],
+	"frey": ["Fire", "Ice", "Wind", "Volt"],
+	"kyle": ["Rend", "Guard", "Break", "Surge"],
+	"shirou": ["Acid", "Flare", "Shard", "Ward"],
 }
 const KIT_COLORS := {
 	"frey": [Color("#d46b45"), Color("#82cbd1"), Color("#73ad91"), Color("#d9b65d")],
@@ -29,8 +33,7 @@ const KIT_COLORS := {
 	"shirou": [Color("#73b699"), Color("#d4b968"), Color("#a98d5c"), Color("#e0dac0")],
 }
 const SKILL_KEYS := ["SHIFT", "SPACE", "F", "E"]
-const SKILL_NAMES := ["Dash", "Parry / Block", "Tactical", "Ultimate"]
-# Boundaries of WaveSpawner's spawn mix, in seconds.
+const SKILL_NAMES := ["Dash", "Parry", "Skill", "Ult"]
 const WAVE_STARTS := [0, 90, 150, 300, 450, 570, 720]
 const PARRY_COOLDOWN := 0.9
 const LOW_HP_RATIO := 0.25
@@ -48,6 +51,8 @@ var _bosses: Array[Node] = []
 var _boss_name := ""
 var _boss_ratio := 0.0
 var _portrait: Texture2D
+var _primary_tex: Texture2D
+var _secondary_tex: Texture2D
 var _bound := false
 var _ended := false
 var _hp := 0.0
@@ -105,6 +110,8 @@ func _bind_sources() -> void:
 	_bound = true
 	_endless = GameState.is_endless
 	_kit_character = GameState.get_canonical_character_id()
+	_load_weapon_icons()
+
 	_player.connect("hp_changed", _on_hp_changed)
 	_player.connect("guard_changed", _on_guard_changed)
 	_player.connect("xp_changed", _on_xp_changed)
@@ -144,6 +151,22 @@ func _bind_sources() -> void:
 		var overlays := RUN_OVERLAYS.new()
 		add_child(overlays)
 		overlays.setup(get_parent(), _player, _spawner)
+
+
+func _load_weapon_icons() -> void:
+	_primary_tex = _resolve_weapon_tex(GameState.selected_primary, "sword_dawnblade.png")
+	_secondary_tex = _resolve_weapon_tex(GameState.selected_secondary, "bow_galerecurve.png")
+
+
+func _resolve_weapon_tex(weapon_id: String, fallback_file: String) -> Texture2D:
+	var path := WEAPON_DIR + weapon_id + ".png"
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	if weapon_id.begins_with("sword_"):
+		return load(WEAPON_DIR + "sword_dawnblade.png") as Texture2D
+	if weapon_id.begins_with("bow_"):
+		return load(WEAPON_DIR + "bow_galerecurve.png") as Texture2D
+	return load(WEAPON_DIR + fallback_file) as Texture2D
 
 
 func _watch_enemy(enemy: Node) -> void:
@@ -285,7 +308,6 @@ func _on_parry_succeeded() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _vengeful_swings > 0 and not _ended and (event.is_action_released("attack") or event.is_action_released("attack_ranged")):
-		# The player consumes Vengeful Edge charges in its physics attack handler.
 		await get_tree().physics_frame
 		_sync_vengeful.call_deferred()
 
@@ -379,32 +401,14 @@ func _on_boss_hp_changed(current: float, maximum: float, boss_name: String, boss
 		_meta.queue_redraw()
 
 
+# =============================================================================
+# 1. BOTTOM-LEFT: GOTHIC HP / GUARD / XP HOUSING (Mockup 6)
+# =============================================================================
 func _draw_survival() -> void:
 	var c := _survival
-	_fit(c, Vector2(344, 116), Vector2.ZERO)
-	var portrait := _bevel(Rect2(0, 0, 74, 74), 17)
-	c.draw_colored_polygon(portrait, IRON)
-	if _portrait:
-		var uv := PackedVector2Array()
-		for point in portrait:
-			uv.append(point / 74.0)
-		c.draw_polygon(portrait, PackedColorArray([Color.WHITE]), uv, _portrait)
-	else:
-		c.draw_circle(Vector2(37, 24), 12, GOLD)
-		c.draw_colored_polygon(_bevel(Rect2(16, 39, 42, 28), 9), BRASS)
-	_outline(c, portrait, BRASS, 2.0)
-	_plate(c, Rect2(9, 64, 58, 36), 14, PANEL, BRASS)
-	_text(c, "LV", Vector2(9, 65), 9, 58, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(c, str(_level), Vector2(9, 75), 12 if _level >= 100 else 14, 58, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_fit(c, Vector2(368, 118), Vector2(0.0, 1.0))
 
-	var x := 86.0
-	_resource(c, "heart", "HP", "%.0f / %.0f" % [_hp, _max_hp], x, 0.0, 13.0,
-		_ratio(_hp, _max_hp), CRIMSON.lerp(Color("#ff9a91"), _hp_flash * 0.8), _ghost_ratio)
-	_resource(c, "shield", "GUARD", "%.0f / %.0f" % [_guard, _max_guard],
-		x, 32.0, 8.0, _ratio(_guard, _max_guard), CRIMSON if _guard_broken else GUARD_GOLD)
-	_resource(c, "xp", "XP", "%d / %d" % [_xp, _xp_target], x, 60.0, 4.0,
-		_ratio(_xp, _xp_target), XP_VIOLET)
-
+	# Warning / Buff tags cleanly above the housing
 	var warnings: Array[String] = []
 	var buffs: Array[String] = []
 	if _hp > 0.0 and _ratio(_hp, _max_hp) < LOW_HP_RATIO:
@@ -415,32 +419,97 @@ func _draw_survival() -> void:
 		buffs.append("OVERDRIVE")
 	if _vengeful_swings > 0:
 		buffs.append("VENGEFUL ×%d" % _vengeful_swings)
-	if not warnings.is_empty() or not buffs.is_empty():
-		c.draw_line(Vector2(x, 90), Vector2(342, 90), BRASS.darkened(0.4), 1.0)
-		_text(c, " / ".join(warnings), Vector2(x, 94), 11, 256, Color("#f39389"))
-		_text(c, " / ".join(buffs), Vector2(x, 104), 11, 256, GOLD)
+	if not warnings.is_empty():
+		_text(c, " / ".join(warnings), Vector2(68, 4), 11, 290, Color("#F39389"))
+	elif not buffs.is_empty():
+		_text(c, " / ".join(buffs), Vector2(68, 4), 11, 290, GOLD)
+
+	# Outer chamfered obsidian-gold housing frame
+	var housing := _bevel(Rect2(6, 24, 356, 84), 12)
+	c.draw_colored_polygon(housing, Color(PANEL.r, PANEL.g, PANEL.b, 0.92))
+	_outline(c, housing, BRASS, 1.4)
+
+	# Left Level Crest / Portrait Bevel
+	var crest_rect := Rect2(12, 30, 56, 60)
+	var crest_poly := _bevel(crest_rect, 11)
+	c.draw_colored_polygon(crest_poly, IRON)
+	if _portrait:
+		var uv := PackedVector2Array()
+		for pt in crest_poly:
+			uv.append((pt - crest_rect.position) / crest_rect.size)
+		c.draw_polygon(crest_poly, PackedColorArray([Color.WHITE]), uv, _portrait)
+	_outline(c, crest_poly, GOLD, 1.5)
+	_plate(c, Rect2(16, 76, 48, 22), 6, PANEL, BRASS)
+	_text(c, "LV %d" % _level, Vector2(16, 80), 11, 48, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+
+	# HP Bar (Pointed Gothic Bevel)
+	var bx := 78.0
+	var bw := 274.0
+	_text(c, "HP", Vector2(bx, 31), 11, 56, INK)
+	_text(c, "%.0f / %.0f" % [_hp, _max_hp], Vector2(bx + 120, 31), 11, bw - 120, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_pointed_bar(c, Rect2(bx, 46, bw, 13), _ratio(_hp, _max_hp), CRIMSON.lerp(Color("#FF9A91"), _hp_flash * 0.8), _ghost_ratio)
+
+	# Guard Bar
+	_text(c, "GUARD", Vector2(bx, 63), 11, 70, Color("#F39389") if _guard_broken else MUTED)
+	_text(c, "%.0f / %.0f" % [_guard, _max_guard], Vector2(bx + 120, 63), 11, bw - 120, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	_pointed_bar(c, Rect2(bx, 78, bw, 9), _ratio(_guard, _max_guard), CRIMSON if _guard_broken else GUARD_GOLD, 0.0)
+
+	# Integrated XP Progress Strip along bottom lip
+	var xp_rect := Rect2(bx, 94, bw, 4)
+	c.draw_rect(xp_rect, Color("#0A0D13"))
+	var xp_f := _ratio(_xp, _xp_target)
+	if xp_f > 0.0:
+		c.draw_rect(Rect2(xp_rect.position, Vector2(bw * xp_f, 4)), XP_VIOLET)
+	c.draw_rect(xp_rect, BRASS.darkened(0.45), false, 1.0)
 
 
-func _resource(c: Control, icon: String, title: String, value: String, x: float, y: float,
-		thickness: float, fraction: float, fill: Color, ghost: float = 0.0) -> void:
-	_icon(c, icon, Vector2(x + 7.0, y + 8.0), fill.lightened(0.30), 0.58)
-	_text(c, title, Vector2(x + 21.0, y), 12, 74, INK)
-	_text(c, value, Vector2(x + 99.0, y), 12, 157, INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	var track := Rect2(x, y + 17, 256, thickness)
-	c.draw_rect(track, IRON)
+func _pointed_bar(c: Control, rect: Rect2, fraction: float, fill: Color, ghost: float) -> void:
+	var cut := minf(5.0, rect.size.y * 0.42)
+	var track := _bevel(rect, cut)
+	c.draw_colored_polygon(track, IRON)
 	if ghost > fraction:
-		c.draw_rect(Rect2(track.position, Vector2(track.size.x * ghost, thickness)), Color("#854e48"))
+		var gw := rect.size.x * ghost
+		c.draw_colored_polygon(_bevel(Rect2(rect.position, Vector2(gw, rect.size.y)), minf(cut, gw * 0.45)), Color("#7A3E3A"))
 	if fraction > 0.0:
-		c.draw_rect(Rect2(track.position, Vector2(track.size.x * fraction, thickness)), fill)
-	c.draw_rect(track, BRASS.darkened(0.38), false, 1.0)
+		var fw := rect.size.x * fraction
+		c.draw_colored_polygon(_bevel(Rect2(rect.position, Vector2(fw, rect.size.y)), minf(cut, fw * 0.45)), fill)
+	_outline(c, track, BRASS.darkened(0.32), 1.1)
 
 
+# =============================================================================
+# 2. TOP-CENTER: WINGED GOTHIC TIMER BADGE + WAVE / BOSS BAR (Mockup 6)
+# =============================================================================
 func _draw_meta() -> void:
 	var c := _meta
-	_fit(c, Vector2(336, 116), Vector2(0.5, 0.0))
+	_fit(c, Vector2(440, 132), Vector2(0.5, 0.0))
+	var cx := 220.0
+
+	# Swept antique-gold wing flourishes flanking the timer plaque
+	for dir in [-1.0, 1.0]:
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(cx + dir * 68.0, 14.0),
+			Vector2(cx + dir * 136.0, 3.0),
+			Vector2(cx + dir * 116.0, 18.0),
+			Vector2(cx + dir * 124.0, 25.0),
+			Vector2(cx + dir * 70.0, 30.0),
+		]), Color(PANEL.r, PANEL.g, PANEL.b, 0.90))
+		c.draw_polyline(PackedVector2Array([
+			Vector2(cx + dir * 68.0, 14.0),
+			Vector2(cx + dir * 136.0, 3.0),
+			Vector2(cx + dir * 116.0, 18.0),
+			Vector2(cx + dir * 124.0, 25.0),
+			Vector2(cx + dir * 70.0, 30.0),
+		]), BRASS, 1.3, true)
+
+	# Central chamfered timer plaque
+	var plaque := GothicUI.draw_hex_button_poly(Rect2(cx - 72.0, 4.0, 144.0, 40.0), 14.0)
+	c.draw_colored_polygon(plaque, Color(PANEL.r, PANEL.g, PANEL.b, 0.95))
+	_outline(c, plaque, GOLD, 1.6)
+	GothicUI.draw_diamond(c, Vector2(cx, 44.0), 4.0, GOLD, PANEL)
+
 	var minutes := floori(float(_elapsed) / 60.0)
-	_text(c, "%02d:%02d" % [minutes, _elapsed % 60], Vector2.ZERO, 34, 336, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
-	_text(c, "ENDLESS" if _endless else "SURVIVE 15:00", Vector2(0, 38), 12, 336, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(c, "%02d:%02d" % [minutes, _elapsed % 60], Vector2(cx - 72.0, 9.0), 27, 144.0, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
+
 	var wave := 1
 	for start: int in WAVE_STARTS:
 		if _elapsed < start:
@@ -448,44 +517,45 @@ func _draw_meta() -> void:
 		wave = WAVE_STARTS.find(start) + 1
 	if _endless and _elapsed >= 900:
 		wave = WAVE_STARTS.size() + 1 + floori(float(_elapsed - 900) / 60.0)
-	c.draw_line(Vector2(74, 61), Vector2(120, 61), BRASS.darkened(0.35), 1.0)
-	c.draw_line(Vector2(216, 61), Vector2(262, 61), BRASS.darkened(0.35), 1.0)
-	_text(c, "WAVE %02d" % wave, Vector2(0, 53), 12, 336, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+
+	var mode_tag := "ENDLESS  ·  WAVE %02d" % wave if _endless else "WAVE %02d  ·  GOAL 15:00" % wave
+	_text(c, mode_tag, Vector2(0, 51), 11, 440, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+
 	if _boss_name.is_empty():
 		return
-	_text(c, _boss_name, Vector2(0, 70), 22, 336, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
-	var segment_width := 106.0
+	_text(c, _boss_name, Vector2(0, 72), 20, 440, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
+	var seg_w := 124.0
+	var start_x := cx - (seg_w * 3.0 + 8.0) * 0.5
 	for i in range(3):
-		var segment := Rect2(6.0 + i * 109.0, 102, segment_width, 6)
+		var segment := Rect2(start_x + i * (seg_w + 4.0), 102, seg_w, 7)
 		c.draw_rect(segment, IRON)
-		var fill := clampf(_boss_ratio * 3.0 - i, 0.0, 1.0) * segment_width
+		var fill := clampf(_boss_ratio * 3.0 - i, 0.0, 1.0) * seg_w
 		if fill > 0.0:
 			c.draw_rect(Rect2(segment.position, Vector2(fill, segment.size.y)), CRIMSON)
-		c.draw_rect(segment, BRASS.darkened(0.32), false, 1.0)
-		if i > 0:
-			c.draw_line(segment.position - Vector2(1.5, 3), segment.position + Vector2(-1.5, 8), GOLD, 1.0)
+		c.draw_rect(segment, BRASS.darkened(0.28), false, 1.1)
 
 
+# =============================================================================
+# 3. TOP-RIGHT: CLEAN FOES COUNTER (No fake Soul Shards placeholder)
+# =============================================================================
 func _draw_counters() -> void:
 	var c := _counters
-	_fit(c, Vector2(178, 116), Vector2(1.0, 0.0))
-	_text(c, "KILLS     %d" % _kills, Vector2.ZERO, 14, 178, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(c, "SOUL SHARDS     —", Vector2(0, 22), 12, 178, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	_fit(c, Vector2(180, 44), Vector2(1.0, 0.0))
+	var plaque := _bevel(Rect2(16, 4, 160, 32), 8)
+	c.draw_colored_polygon(plaque, Color(PANEL.r, PANEL.g, PANEL.b, 0.88))
+	_outline(c, plaque, BRASS.darkened(0.25), 1.2)
+	_text(c, "FOES SLAIN", Vector2(26, 12), 11, 84, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	_text(c, GothicUI.format_number(_kills), Vector2(96, 10), 14, 70, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
+# =============================================================================
+# 4. BOTTOM-RIGHT: KIT CHIPS + EQUIPPED WEAPON SLOTS (Mockup 6)
+# =============================================================================
 func _draw_weapons() -> void:
 	var c := _weapons
-	_fit(c, Vector2(365, 116), Vector2(0.0, 1.0))
-	for i in range(2):
-		var active := _sword_active == (i == 0)
-		var stance := Rect2(i * 133.0, 0, 128, 24)
-		_plate(c, stance, 5, IRON if active else PANEL, BRASS if active else BRASS.darkened(0.52))
-		_text(c, ["SWORD  [LMB]", "BOW  [RMB]"][i], stance.position + Vector2(0, 4),
-			12, stance.size.x, GOLD if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	var previous := _previous_element.capitalize() if not _previous_element.is_empty() else "—"
-	_text(c, "[Q] PREV", Vector2(269, 0), 10, 96, MUTED)
-	_text(c, previous, Vector2(269, 11), 12, 96, INK)
+	_fit(c, Vector2(468, 78), Vector2(1.0, 1.0))
 
+	# Left half: 4 compact Kit Slots [1]..[4] + [Q] Prev indicator
 	var names: Array = KIT_NAMES.get(_kit_character, KIT_NAMES["frey"])
 	var colors: Array = KIT_COLORS.get(_kit_character, KIT_COLORS["frey"])
 	for i in range(4):
@@ -493,51 +563,65 @@ func _draw_weapons() -> void:
 		var slot_name: String = str(names[i])
 		var slot_color: Color = colors[i]
 		var active: bool = element == _active_element or slot_name.to_lower().replace(" ", "_") == _active_element
-		var x := i * 93.0
-		var center := Vector2(x + 42, 55)
-		var rect := Rect2(center - Vector2(34, 25), Vector2(68, 50))
-		_plate(c, rect, 21, IRON if active else PANEL, slot_color if active else BRASS.darkened(0.32))
-		_icon(c, element, center - Vector2(0, 3), slot_color if active else MUTED, 0.76)
+		var x := i * 68.0
+		var chip := Rect2(x, 12, 62, 54)
+		_plate(c, chip, 10, IRON if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.90), slot_color if active else BRASS.darkened(0.4))
+		_icon(c, element, Vector2(x + 31, 31), slot_color if active else MUTED, 0.65)
 		if active and _kit_character == "kyle" and _kit_flash > 0.0:
-			c.draw_arc(center, 24.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 24, slot_color, 2.0, true)
-		_text(c, str(i + 1), center + Vector2(-20, 7), 11, 40, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, slot_name, Vector2(x, 82), 12, 84, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		if active:
-			_text(c, "ACTIVE", Vector2(x, 100), 10, 84, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			c.draw_arc(Vector2(x + 31, 31), 20.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 20, slot_color, 2.0, true)
+		_text(c, str(i + 1), Vector2(x + 4, 15), 10, 20, GOLD if active else MUTED)
+		_text(c, slot_name, Vector2(x, 49), 10, 62, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+
+	if not _previous_element.is_empty():
+		_text(c, "[Q] %s" % _previous_element.capitalize(), Vector2(276, 30), 10, 62, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+
+	# Right corner: 2 Chamfered Weapon Icon Slots (Primary LMB & Secondary RMB)
+	for i in range(2):
+		var active := _sword_active == (i == 0)
+		var wx := 346.0 + i * 62.0
+		var box := Rect2(wx, 10, 56, 56)
+		var poly := _bevel(box, 8)
+		c.draw_colored_polygon(poly, IRON if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.92))
+		var tex := _primary_tex if i == 0 else _secondary_tex
+		if tex != null:
+			var icon_rect := Rect2(box.position + Vector2(8, 6), Vector2(40, 40))
+			c.draw_texture_rect(tex, icon_rect, false, Color.WHITE if active else Color(0.65, 0.63, 0.60, 0.85))
+		_outline(c, poly, GOLD if active else BRASS.darkened(0.45), 1.8 if active else 1.1)
+		_text(c, "LMB" if i == 0 else "RMB", Vector2(wx, 51), 9, 56, GOLD if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 
 
+# =============================================================================
+# 5. BOTTOM-RIGHT (UPPER ROW): SKILL COOLDOWNS
+# =============================================================================
 func _draw_skills() -> void:
 	var c := _skills
-	_fit(c, Vector2(388, 116), Vector2.ONE)
+	_fit(c, Vector2(360, 68), Vector2(1.0, 1.0))
 	for i in range(4):
-		var x := i * 99.0
+		var x := i * 90.0
 		var locked := i == 1 and (_guard_broken or _guard <= 0.0)
 		var ready := _skill_ready[i] and not locked
 		var flash: float = _skill_flashes[i]
 		var accent := READY_GOLD if i == 1 or i == 3 else INK
-		var tile := Rect2(x + 10, 9, 70, 60)
-		var points := _bevel(tile, 25)
-		c.draw_colored_polygon(points, IRON)
+		var tile := Rect2(x + 8, 2, 74, 48)
+		var points := _bevel(tile, 11)
+		c.draw_colored_polygon(points, Color(IRON.r, IRON.g, IRON.b, 0.94))
 		var sweep := 1.0 if locked else _skill_sweeps[i]
 		if sweep > 0.0:
 			var mask := _top_slice(points, tile.position.y + tile.size.y * sweep)
 			if mask.size() >= 3:
-				c.draw_colored_polygon(mask, Color("#090b10"))
+				c.draw_colored_polygon(mask, Color("#090B10"))
 		if flash > 0.0 and not locked:
 			c.draw_colored_polygon(points, Color(accent, flash * 0.34))
-		var edge := BRASS if ready else BRASS.darkened(0.38)
-		_outline(c, points, edge.lerp(accent, flash if not locked else 0.0))
+		var edge := BRASS if ready else BRASS.darkened(0.42)
+		_outline(c, points, edge.lerp(accent, flash if not locked else 0.0), 1.4 if ready else 1.0)
 		var value_color := INK if ready else MUTED
 		if ready and i == 1:
 			value_color = GOLD.lerp(accent, flash)
-		_text(c, _skill_values[i] if not locked else "BLOCKED", Vector2(x, 29), 12, 90,
-			value_color, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, "[%s]" % SKILL_KEYS[i], Vector2(x, 71), 11, 90, GOLD if ready else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, SKILL_NAMES[i], Vector2(x, 91), 13, 90, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, _skill_values[i] if not locked else "LOCKED", Vector2(x + 8, 12), 11, 74, value_color, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, "[%s]" % SKILL_KEYS[i], Vector2(x + 8, 30), 10, 74, GOLD if ready else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, SKILL_NAMES[i], Vector2(x + 8, 52), 11, 74, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-# Widget geometry is in local design units, uniformly fitted into the scene's
-# anchored regions. The transform keeps diamonds square on expanded viewports.
 func _fit(c: Control, design: Vector2, align: Vector2) -> void:
 	var factor := minf(c.size.x / design.x, c.size.y / design.y)
 	c.draw_set_transform((c.size - design * factor) * align, 0.0, Vector2.ONE * factor)
@@ -585,15 +669,6 @@ func _text(c: Control, text: String, at: Vector2, font_size: int, width: float,
 func _icon(c: Control, kind: String, center: Vector2, color: Color, scale: float) -> void:
 	var paths: Array = []
 	match kind:
-		"heart":
-			paths = [[Vector2(-9, -3), Vector2(-6, -7), Vector2(0, -4), Vector2(6, -7),
-				Vector2(9, -3), Vector2(0, 8), Vector2(-9, -3)]]
-		"shield":
-			paths = [[Vector2(-8, -5), Vector2(0, -8), Vector2(8, -5), Vector2(6, 3),
-				Vector2(0, 9), Vector2(-6, 3), Vector2(-8, -5)]]
-		"xp":
-			paths = [[Vector2(0, -9), Vector2(6, 0), Vector2(0, 9), Vector2(-6, 0), Vector2(0, -9)],
-				[Vector2(-6, 0), Vector2(6, 0)]]
 		"fire":
 			paths = [[Vector2(-8, 4), Vector2(-7, -2), Vector2(-2, 0), Vector2(2, -10),
 				Vector2(8, -1), Vector2(8, 5), Vector2(4, 9), Vector2(-4, 9), Vector2(-8, 4)]]

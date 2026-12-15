@@ -10,7 +10,7 @@ const PORTRAITS := [
 const CHARACTERS := ["adult_mc", "mentor"]
 const CARDS := [
 	["Adult Protagonist", "Agile Hybrid", "Sword / Bow", "Elemental Convergence"],
-	["One-Armed Mentor", "Heavy Bruiser", "Greatsword", "Guillotine Tempest"]
+	["One-Armed Mentor", "Azure Aura", "Aura Arm", "Sovereign Overdrive"]
 ]
 
 var _character := 0

@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=9 format=3]
+[gd_resource type="Theme" load_steps=13 format=3]
 
 [ext_resource type="FontFile" path="res://screens/assets/fonts/display_serif.ttf" id="1_display"]
 [ext_resource type="FontFile" path="res://screens/assets/fonts/ui_sans.ttf" id="2_ui"]
@@ -43,23 +43,58 @@ border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.35, 0.32, 0.27, 1)
 
+[sub_resource type="StyleBoxFlat" id="vscroll_track"]
+bg_color = Color(0.07, 0.09, 0.125, 0.9)
+content_margin_left = 3.0
+content_margin_right = 3.0
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="vscroll_grabber"]
+bg_color = Color(0.494, 0.42, 0.278, 0.95)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="vscroll_grabber_hover"]
+bg_color = Color(0.784, 0.671, 0.447, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="vscroll_grabber_pressed"]
+bg_color = Color(0.91, 0.808, 0.588, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
 [resource]
 default_font = ExtResource("2_ui")
-default_font_size = 18
+default_font_size = 16
 PanelContainer/styles/panel = SubResource("panel")
 Button/fonts/font = ExtResource("2_ui")
-Button/font_sizes/font_size = 18
-Button/colors/font_color = Color(0.91, 0.89, 0.84, 1)
-Button/colors/font_hover_color = Color(0.91, 0.89, 0.84, 1)
-Button/colors/font_focus_color = Color(0.91, 0.78, 0.45, 1)
-Button/colors/font_pressed_color = Color(0.91, 0.78, 0.45, 1)
-Button/colors/font_disabled_color = Color(0.5, 0.48, 0.46, 1)
+Button/font_sizes/font_size = 16
+Button/colors/font_color = Color(0.937, 0.918, 0.878, 1)
+Button/colors/font_hover_color = Color(0.98, 0.96, 0.91, 1)
+Button/colors/font_focus_color = Color(0.91, 0.808, 0.588, 1)
+Button/colors/font_pressed_color = Color(0.91, 0.808, 0.588, 1)
+Button/colors/font_disabled_color = Color(0.494, 0.478, 0.447, 1)
 Button/styles/normal = SubResource("button")
 Button/styles/hover = SubResource("button")
 Button/styles/pressed = SubResource("button")
 Button/styles/focus = SubResource("focus")
 Button/styles/disabled = SubResource("disabled")
 Label/fonts/font = ExtResource("2_ui")
-Label/font_sizes/font_size = 18
+Label/font_sizes/font_size = 16
+Label/colors/font_color = Color(0.937, 0.918, 0.878, 1)
 RichTextLabel/fonts/normal_font = ExtResource("2_ui")
-RichTextLabel/font_sizes/normal_font_size = 18
+RichTextLabel/font_sizes/normal_font_size = 16
+VScrollBar/styles/scroll = SubResource("vscroll_track")
+VScrollBar/styles/grabber = SubResource("vscroll_grabber")
+VScrollBar/styles/grabber_highlight = SubResource("vscroll_grabber_hover")
+VScrollBar/styles/grabber_pressed = SubResource("vscroll_grabber_pressed")

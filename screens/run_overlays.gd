@@ -58,6 +58,10 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if _leaving or is_instance_valid(_settings):
 		return
+	if is_instance_valid(_pause_scene) and _pause_scene.has_method("has_sub_overlay") and _pause_scene.has_sub_overlay():
+		return
+	if is_instance_valid(_result_scene) and _result_scene.has_method("has_sub_overlay") and _result_scene.has_sub_overlay():
+		return
 	if not event.is_action_pressed("ui_cancel") or event.is_echo():
 		return
 	get_viewport().set_input_as_handled()
@@ -159,6 +163,8 @@ func _schedule_result(victory: bool, first_unlock: bool) -> void:
 	await delay.timeout
 	if not is_inside_tree():
 		return
+	if is_instance_valid(_spawner) and _spawner.get("elapsed_time") != null:
+		GameState.run_time_sec = float(_spawner.get("elapsed_time"))
 	var scene_path := "res://screens/victory.tscn" if victory else "res://screens/game_over.tscn"
 	_result_scene = load(scene_path).instantiate() as Control
 	add_child(_result_scene)
