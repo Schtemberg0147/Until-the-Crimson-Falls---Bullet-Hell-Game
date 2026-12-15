@@ -47,6 +47,8 @@ func _ready() -> void:
 	collision_mask = 0
 	if is_in_group("enemies"):
 		remove_from_group("enemies")
+	if not is_in_group("healing_crystals"):
+		add_to_group("healing_crystals")
 
 	current_hp = max_hp
 	is_shattered = false

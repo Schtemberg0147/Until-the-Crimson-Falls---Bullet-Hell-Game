@@ -80,9 +80,9 @@ const Q_COOLDOWN_MAX: float = 7.5
 const ULT_ENERGY_MAX: float = 100.0
 const ADULT_MC_ULT_DURATION: float = 8.0
 const ADULT_MC_ULT_FIRE_INTERVAL: float = 0.28
-const MENTOR_ULT_DURATION: float = 5.0
-const MENTOR_ULT_SPIN_DEG_PER_SEC: float = 720.0
-const MENTOR_ULT_HIT_INTERVAL: float = 0.2
+const KYLE_ULT_DURATION: float = 6.0
+const KYLE_ULT_RUPTURE_INTERVAL: float = 0.70
+const SHIROU_ULT_DURATION: float = 7.5
 const ULT_CDR_MULTIPLIER: float = 2.5
 const ULT_AOE_INTERVAL: float = 0.85
 const ULT_ORB_SEEK_RADIUS: float = 650.0
@@ -233,9 +233,11 @@ var _tackle_hit_bodies: Array[Node2D] = []
 # Ultimate runtime state
 var _ult_fire_timer: float = 0.0
 var _ult_element_index: int = 0
-var _tempest_hit_timer: float = 0.0
 var ult_aoe_timer: float = 0.0
 var _ult_aoe_element_index: int = 0
+var _kyle_overdrive_aura: SovereignOverdriveAura = null
+var _shirou_transmutation_circle: TransmutationCircle = null
+var _frey_convergence_aura: ElementalConvergenceAura = null
 
 # Companion runtime state
 var _active_wisps: Array[SeraphimWisp] = []
@@ -475,6 +477,12 @@ func _exit_tree() -> void:
 		_spectral_echo.queue_free()
 	if is_instance_valid(_sanctum_array):
 		_sanctum_array.queue_free()
+	if is_instance_valid(_kyle_overdrive_aura):
+		_kyle_overdrive_aura.queue_free()
+	if is_instance_valid(_shirou_transmutation_circle):
+		_shirou_transmutation_circle.queue_free()
+	if is_instance_valid(_frey_convergence_aura):
+		_frey_convergence_aura.queue_free()
 
 
 func _load_stats_from_game_state() -> void:
@@ -730,11 +738,13 @@ func recalculate_stats() -> void:
 		elif active_kit_id == "bulwark":
 			kit_kb_mult = 1.55
 
+	var kyle_ult_mult: float = 1.25 if _is_kyle_overdrive_active() else 1.0
+	var frey_ult_mult: float = 1.20 if _is_frey_convergence_active() else 1.0
 	max_hp = _base_max_hp + 20.0 * float(vit_rank) + b_hp_bonus
 	attack_damage = _base_attack_damage * (1.0 + 0.15 * float(might_rank)) * b_dmg_mult
 	draw_speed_multiplier = (1.0 + 0.12 * float(vel_rank)) * b_draw_mult * kit_draw_mult
-	attack_speed = _base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * (1.0 + 0.12 * float(vel_rank)) * b_as_mult * kit_as_mult * riposte_mult * resonance_mult * frey_awake_as
-	move_speed = _base_move_speed * (1.0 + 0.06 * float(tempo_rank)) * (1.0 + 0.06 * float(reach_rank)) * b_ms_mult * frey_awake_ms
+	attack_speed = _base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * (1.0 + 0.12 * float(vel_rank)) * b_as_mult * kit_as_mult * riposte_mult * resonance_mult * frey_awake_as * kyle_ult_mult * frey_ult_mult
+	move_speed = _base_move_speed * (1.0 + 0.06 * float(tempo_rank)) * (1.0 + 0.06 * float(reach_rank)) * b_ms_mult * frey_awake_ms * kyle_ult_mult * frey_ult_mult
 
 	var base_dash_cd: float = float(character_data.get("dash_cd", 2.5))
 	dash_cd_max = base_dash_cd * (0.80 if get_upgrade_rank("eclipse_step") > 0 else 1.0) * b_dash_cd_mult
@@ -754,7 +764,7 @@ func recalculate_stats() -> void:
 	_block_speed_multiplier = minf(0.95, BASE_BLOCK_SPEED_MULTIPLIER + 0.12 * float(ward_rank))
 
 	var sword_node: Node2D = _get_active_sword_node()
-	if is_instance_valid(sword_node) and not _charging_melee and not _is_mentor_tempest_active():
+	if is_instance_valid(sword_node) and not _charging_melee:
 		sword_node.scale = Vector2.ONE * _slash_scale
 
 	_sync_companions()
@@ -810,8 +820,11 @@ func _emit_skills_updated() -> void:
 func add_ult_energy(amount: float) -> void:
 	if is_dead or ult_active_left > 0.0 or amount <= 0.0:
 		return
+	var gained: float = amount
+	if character_id == "kyle" and _blessing_fx != null and _blessing_fx.has_b("aura_overflow"):
+		gained *= 1.35
 	var prev: float = ult_energy
-	ult_energy = minf(ULT_ENERGY_MAX, ult_energy + amount)
+	ult_energy = minf(ULT_ENERGY_MAX, ult_energy + gained)
 	if ult_energy != prev:
 		_emit_skills_updated()
 
@@ -824,8 +837,12 @@ func fill_ult_energy() -> void:
 	print("[Player] Dev: Ultimate Energy filled to 100%%!")
 
 
-func _is_mentor_tempest_active() -> bool:
+func _is_kyle_overdrive_active() -> bool:
 	return ult_active_left > 0.0 and character_id == "kyle"
+
+
+func _is_frey_convergence_active() -> bool:
+	return ult_active_left > 0.0 and character_id == "frey"
 
 
 func _physics_process(delta: float) -> void:
@@ -1048,7 +1065,7 @@ func _apply_element_visuals() -> void:
 		nocked_arrow.color = col.lerp(Color.WHITE, 0.35)
 	if is_instance_valid(_custom_bow_sprite):
 		_custom_bow_sprite.modulate = Color.WHITE.lerp(col, 0.45)
-	if is_instance_valid(slash_visual) and not _is_mentor_tempest_active():
+	if is_instance_valid(slash_visual):
 		slash_visual.color = Color(col.r, col.g, col.b, 0.78)
 
 
@@ -1218,36 +1235,61 @@ func _activate_q_skill() -> void:
 	q_cd_left = q_cd_max
 	_emit_skills_updated()
 
-	if character_id == "kyle":
-		# Earthshatter Slam: 160px expanding ring deleting enemy projectiles, 2.5x damage, 1.5s stun
-		var pulse := AEGIS_PULSE_SCENE.instantiate() as AegisPulse
-		if pulse != null:
-			pulse.global_position = global_position
-			pulse.max_radius = 160.0
-			pulse.duration = 0.3
-			pulse.delete_projectiles = true
-			pulse.damage = attack_damage * 2.5
-			pulse.stun_duration = 1.5
-			pulse.knockback_force = 280.0
-			pulse.ring_color = Color(1.0, 0.52, 0.22, 0.95)
-			pulse.owner_player = self
+	match character_id:
+		"kyle":
+			# Aura Implosion: condensing azure vortex pulling mobs inward, clearing bullets, shredding armor
+			var implosion := AuraImplosion.new()
+			implosion.global_position = global_position
+			implosion.radius = 190.0 * aoe_size_multiplier
+			implosion.damage = attack_damage * 2.4
+			implosion.knockback_force = 180.0 * knockback_force_multiplier
+			implosion.owner_player = self
 			var fx_parent: Node = _get_projectiles_parent()
 			if fx_parent != null:
-				fx_parent.add_child(pulse)
-		print("[Player] Kyle F: Earthshatter Slam!")
-	else:
-		# Starfall Volley: targeted 110px AoE zone at mouse position ticking 6 times over 1.5s
-		var zone := STARFALL_ZONE_SCENE.instantiate() as StarfallZone
-		if zone != null:
-			zone.global_position = get_global_mouse_position()
-			zone.tick_damage = attack_damage * 0.75
-			zone.total_ticks = 6
-			zone.total_duration = 1.5
-			zone.owner_player = self
+				fx_parent.add_child(implosion)
+			_refund_guard(20.0)
+			_kyle_light_timer = maxf(_kyle_light_timer, 3.5)
+			print("[Player] Kyle F: Aura Implosion!")
+		"shirou":
+			# Catalyst Concoction: hurls a supercharged flask adapting to active 1-4 Formula
+			var max_throw: float = 420.0
+			var offset: Vector2 = get_global_mouse_position() - global_position
+			if offset.length() > max_throw:
+				offset = offset.normalized() * max_throw
+			var flask := CatalystConcoction.new()
+			flask.start_pos = global_position
+			flask.target_pos = global_position + offset
+			flask.formula = active_kit_id
+			flask.base_damage = attack_damage
+			flask.aoe_mult = aoe_size_multiplier
+			flask.owner_player = self
 			var fx_parent: Node = _get_projectiles_parent()
 			if fx_parent != null:
-				fx_parent.add_child(zone)
-		print("[Player] %s F: Starfall Volley!" % character_id.capitalize())
+				fx_parent.add_child(flask)
+			if get_upgrade_rank("aegis_resonance") > 0:
+				_refund_guard(12.0)
+				_aegis_resonance_timer = 4.0
+				recalculate_stats()
+			print("[Player] Shirou F: Catalyst Concoction (%s)!" % active_kit_id)
+		_:
+			# Frey: Element-Reactive Starfall Volley — 135px AoE zone at cursor (max 460px) ticking 6 times + elemental finale
+			var max_cast: float = 460.0
+			var offset: Vector2 = get_global_mouse_position() - global_position
+			if offset.length() > max_cast:
+				offset = offset.normalized() * max_cast
+			var zone := STARFALL_ZONE_SCENE.instantiate() as StarfallZone
+			if zone != null:
+				zone.global_position = global_position + offset
+				zone.element_type = active_kit_id
+				zone.radius = 135.0 * aoe_size_multiplier
+				zone.tick_damage = attack_damage * 0.85
+				zone.total_ticks = 6
+				zone.total_duration = 1.5
+				zone.owner_player = self
+				var fx_parent: Node = _get_projectiles_parent()
+				if fx_parent != null:
+					fx_parent.add_child(zone)
+			print("[Player] Frey F: Starfall Volley (%s)!" % active_kit_id)
 
 
 func _activate_ultimate() -> void:
@@ -1263,29 +1305,78 @@ func _activate_ultimate() -> void:
 	if audio_ult != null and audio_ult.has_method("play"):
 		audio_ult.play("sfx_aura_cast", 0.76, 2.0)
 
-	if character_id == "kyle":
-		# Guillotine Tempest (5.0s)
-		ult_active_left = MENTOR_ULT_DURATION
-		_tempest_hit_timer = 0.0
-		_cancel_charge()
-		_cancel_active_swing()
-		_set_weapon_mode("melee")
+	match character_id:
+		"kyle":
+			# Sovereign Overdrive (6.0s): Azure Aura Ascension with full LMB/RMB/1-4 control
+			ult_active_left = KYLE_ULT_DURATION
+			is_guard_broken = false
+			_guard_break_timer = 0.0
+			_refund_guard(40.0)
+			_kyle_light_timer = maxf(_kyle_light_timer, KYLE_ULT_DURATION)
+			elemental_orbit_pivot.visible = false
 
-		var tempest_scale: Vector2 = Vector2.ONE * _slash_scale * 2.2
-		_get_active_sword_node().scale = tempest_scale
-		slash_area.scale = tempest_scale
-		slash_visual.color = Color(1.0, 0.78, 0.28, 0.85)
-		slash_visual.visible = true
-		slash_area.collision_mask = 12 # Layer 3 enemies + Layer 4 enemy_projectiles
-		slash_collision.set_deferred("disabled", false)
-		print("[Player] ULTIMATE: Guillotine Tempest (5.0s)!")
-	else:
-		# Elemental Convergence (8.0s)
-		ult_active_left = ADULT_MC_ULT_DURATION
-		_ult_fire_timer = 0.05
-		_ult_element_index = 0
-		elemental_orbit_pivot.visible = true
-		print("[Player] ULTIMATE: Elemental Convergence (8.0s)!")
+			var clear_r: float = 160.0 * aoe_size_multiplier
+			var clear_r_sq: float = clear_r * clear_r
+			for p_cont in get_tree().get_nodes_in_group("projectiles_container"):
+				for child in p_cont.get_children():
+					if child is Projectile and not child.is_reflected and not child.is_consumed():
+						if child.global_position.distance_squared_to(global_position) <= clear_r_sq:
+							child.consume()
+			var fx_parent: Node = _get_projectiles_parent()
+			if fx_parent != null:
+				KitVfx.spawn_circular_blast(fx_parent, global_position, clear_r, Color("#38b6ff"))
+
+			if is_instance_valid(_kyle_overdrive_aura):
+				_kyle_overdrive_aura.queue_free()
+			_kyle_overdrive_aura = SovereignOverdriveAura.new()
+			add_child(_kyle_overdrive_aura)
+			recalculate_stats()
+			print("[Player] ULTIMATE: Sovereign Overdrive (6.0s)!")
+		"shirou":
+			# Grand Transmutation Circle (7.5s): illuminated alchemy domain dispelling Fog & bullets
+			ult_active_left = SHIROU_ULT_DURATION
+			_vision_boost_timer = maxf(_vision_boost_timer, SHIROU_ULT_DURATION)
+			elemental_orbit_pivot.visible = false
+			if is_instance_valid(_shirou_transmutation_circle):
+				_shirou_transmutation_circle.begin_fade_out()
+			var circle := TransmutationCircle.new()
+			circle.global_position = global_position
+			circle.radius = 320.0 * aoe_size_multiplier
+			circle.duration = SHIROU_ULT_DURATION
+			circle.owner_player = self
+			var fx_parent: Node = _get_projectiles_parent()
+			if fx_parent != null:
+				fx_parent.add_child(circle)
+			_shirou_transmutation_circle = circle
+			print("[Player] ULTIMATE: Grand Transmutation Circle (7.5s)!")
+		_:
+			# Frey: Elemental Convergence (8.0s) — Prismatic nova, +20% speed/atk speed, halo, homing orbs & strikes
+			ult_active_left = ADULT_MC_ULT_DURATION
+			_ult_fire_timer = 0.05
+			_ult_element_index = 0
+			_vision_boost_timer = maxf(_vision_boost_timer, ADULT_MC_ULT_DURATION)
+			is_guard_broken = false
+			_guard_break_timer = 0.0
+			_refund_guard(25.0)
+			elemental_orbit_pivot.visible = true
+
+			var clear_r: float = 160.0 * aoe_size_multiplier
+			var clear_r_sq: float = clear_r * clear_r
+			for p_cont in get_tree().get_nodes_in_group("projectiles_container"):
+				for child in p_cont.get_children():
+					if child is Projectile and not child.is_reflected and not child.is_consumed():
+						if child.global_position.distance_squared_to(global_position) <= clear_r_sq:
+							child.consume()
+			var fx_parent: Node = _get_projectiles_parent()
+			if fx_parent != null:
+				KitVfx.spawn_circular_blast(fx_parent, global_position, clear_r, Color("#ffd95a"))
+
+			if is_instance_valid(_frey_convergence_aura):
+				_frey_convergence_aura.queue_free()
+			_frey_convergence_aura = ElementalConvergenceAura.new()
+			add_child(_frey_convergence_aura)
+			recalculate_stats()
+			print("[Player] ULTIMATE: Elemental Convergence (8.0s)!")
 
 	_emit_skills_updated()
 
@@ -1296,7 +1387,8 @@ func _spawn_ult_aura_flash() -> void:
 		return
 	var ring := Polygon2D.new()
 	ring.global_position = global_position
-	ring.color = Color(1.0, 0.85, 0.35, 0.55)
+	var flash_col: Color = Color(0.28, 0.78, 1.0, 0.58) if character_id == "kyle" else (Color(0.95, 0.85, 0.35, 0.55) if character_id == "shirou" else Color(1.0, 0.85, 0.35, 0.55))
+	ring.color = flash_col
 	var pts := PackedVector2Array()
 	for i in range(20):
 		var a: float = TAU * float(i) / 20.0
@@ -1317,31 +1409,56 @@ func _update_active_ultimate(delta: float) -> void:
 
 	ult_active_left = maxf(0.0, ult_active_left - delta)
 
-	ult_aoe_timer -= delta
-	if ult_aoe_timer <= 0.0 and ult_active_left > 0.0:
-		_spawn_ult_aoe_strike()
-		ult_aoe_timer = ULT_AOE_INTERVAL
-
-	if character_id == "kyle":
-		weapon_pivot.rotation += deg_to_rad(MENTOR_ULT_SPIN_DEG_PER_SEC) * delta
-		_tempest_hit_timer -= delta
-		if _tempest_hit_timer <= 0.0:
-			_tempest_hit_timer = MENTOR_ULT_HIT_INTERVAL
-			_do_tempest_damage_tick()
-
-		if ult_active_left <= 0.0:
-			_end_mentor_tempest()
-	else:
-		elemental_orbit_pivot.rotation += delta * 4.5
-		_ult_fire_timer -= delta
-		if _ult_fire_timer <= 0.0 and ult_active_left > 0.0:
-			_ult_fire_timer = ADULT_MC_ULT_FIRE_INTERVAL
-			_fire_convergence_orb()
-
-		if ult_active_left <= 0.0:
-			elemental_orbit_pivot.visible = false
+	match character_id:
+		"kyle":
+			_refund_guard(24.0 * delta)
+			_kyle_light_timer = maxf(_kyle_light_timer, 0.5)
+			ult_aoe_timer -= delta
+			if ult_aoe_timer <= 0.0 and ult_active_left > 0.0:
+				_spawn_ult_aoe_strike()
+				ult_aoe_timer = KYLE_ULT_RUPTURE_INTERVAL
+			if ult_active_left <= 0.0:
+				_end_kyle_overdrive()
+		"shirou":
+			if ult_active_left <= 0.0:
+				_end_shirou_transmutation()
+		_:
+			ult_aoe_timer -= delta
+			if ult_aoe_timer <= 0.0 and ult_active_left > 0.0:
+				_spawn_ult_aoe_strike()
+				ult_aoe_timer = ULT_AOE_INTERVAL
+			elemental_orbit_pivot.rotation += delta * 4.5
+			_ult_fire_timer -= delta
+			if _ult_fire_timer <= 0.0 and ult_active_left > 0.0:
+				_ult_fire_timer = ADULT_MC_ULT_FIRE_INTERVAL
+				_fire_convergence_orb()
+			if ult_active_left <= 0.0:
+				_end_frey_convergence()
 
 	_emit_skills_updated()
+
+
+func _end_frey_convergence() -> void:
+	elemental_orbit_pivot.visible = false
+	if is_instance_valid(_frey_convergence_aura):
+		_frey_convergence_aura.fade_out_and_free()
+	_frey_convergence_aura = null
+	recalculate_stats()
+	_apply_element_visuals()
+
+
+func _end_kyle_overdrive() -> void:
+	if is_instance_valid(_kyle_overdrive_aura):
+		_kyle_overdrive_aura.fade_out_and_free()
+	_kyle_overdrive_aura = null
+	recalculate_stats()
+	_apply_element_visuals()
+
+
+func _end_shirou_transmutation() -> void:
+	if is_instance_valid(_shirou_transmutation_circle):
+		_shirou_transmutation_circle.begin_fade_out()
+	_shirou_transmutation_circle = null
 
 
 func _fire_convergence_orb() -> void:
@@ -1425,39 +1542,20 @@ func _spawn_ult_aoe_strike() -> void:
 	if strike == null:
 		return
 
+	strike.owner_player = self
 	if character_id == "kyle":
-		strike.element_type = "iron"
+		var monarch_mult: float = 1.40 if (_blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
+		strike.element_type = "azure_aura"
+		strike.damage = attack_damage * monarch_mult
+		strike.radius = 105.0 * aoe_size_multiplier
 	else:
 		strike.element_type = ELEMENT_CYCLE[_ult_aoe_element_index % ELEMENT_CYCLE.size()]
 		_ult_aoe_element_index += 1
+		strike.damage = attack_damage
+		strike.radius = 100.0 * aoe_size_multiplier
 
 	strike.global_position = target.global_position
-	strike.damage = attack_damage
-	strike.radius = 95.0
 	proj_parent.add_child(strike)
-
-
-func _do_tempest_damage_tick() -> void:
-	var dmg: float = attack_damage * 1.15
-	var kb: float = BASE_KNOCKBACK * _knockback_mult
-	for body in slash_area.get_overlapping_bodies():
-		if not is_instance_valid(body):
-			continue
-		if body is EnemyBase:
-			var push: Vector2 = (body.global_position - global_position).normalized()
-			body.take_damage(dmg, push, kb)
-		elif body.has_method("take_damage"):
-			body.take_damage(dmg)
-		apply_on_hit_buffs(body, false)
-
-
-func _end_mentor_tempest() -> void:
-	slash_area.collision_mask = 12 # Keep Layer 3 enemies + Layer 4 enemy_projectiles for melee slicing
-	slash_collision.set_deferred("disabled", true)
-	slash_visual.visible = false
-	slash_area.scale = Vector2.ONE * _slash_scale
-	recalculate_stats()
-	_apply_element_visuals()
 
 
 func _update_skyward_smite(delta: float) -> void:
@@ -1555,8 +1653,6 @@ func _handle_movement() -> void:
 
 
 func _update_weapon_aim(delta: float) -> void:
-	if _is_mentor_tempest_active():
-		return
 	var mouse_pos: Vector2 = get_global_mouse_position()
 	var target_angle: float = (mouse_pos - global_position).angle()
 	var weight: float = 1.0 - exp(-aim_smooth_speed * delta)
@@ -1583,7 +1679,7 @@ func _set_weapon_mode(mode: String) -> void:
 
 
 func _handle_combat_input(delta: float) -> void:
-	if _is_morphing or is_blocking or is_parrying or _is_mentor_tempest_active():
+	if _is_morphing or is_blocking or is_parrying:
 		return
 
 	var can_start_new_action: bool = (not _is_attacking) or (_swing_phase == SwingPhase.RECOVERY and _attack_cooldown <= 0.0)
@@ -1674,14 +1770,13 @@ func _cancel_charge() -> void:
 	if is_instance_valid(charge_bar):
 		charge_bar.visible = false
 		charge_bar.value = 0.0
-	if not _is_mentor_tempest_active():
-		var sword_node: Node2D = _get_active_sword_node()
-		if is_instance_valid(sword_node):
-			sword_node.scale = Vector2.ONE * _slash_scale
-		if is_instance_valid(weapon_visual):
-			weapon_visual.color = _default_weapon_color
-		if is_instance_valid(_custom_sword_visual):
-			_custom_sword_visual.modulate = Color.WHITE
+	var sword_node: Node2D = _get_active_sword_node()
+	if is_instance_valid(sword_node):
+		sword_node.scale = Vector2.ONE * _slash_scale
+	if is_instance_valid(weapon_visual):
+		weapon_visual.color = _default_weapon_color
+	if is_instance_valid(_custom_sword_visual):
+		_custom_sword_visual.modulate = Color.WHITE
 	var bow_node: Node2D = _get_active_bow_node()
 	if is_instance_valid(bow_node):
 		bow_node.position = _default_bow_pos
@@ -1719,11 +1814,10 @@ func _apply_body_squash(target_scale: Vector2, return_duration: float = 0.09) ->
 func _cancel_active_swing() -> void:
 	if _swing_tween and _swing_tween.is_valid():
 		_swing_tween.kill()
-	if not _is_mentor_tempest_active():
-		slash_collision.set_deferred("disabled", true)
-		slash_visual.visible = false
-		if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
-			_custom_sword_visual.visible = false
+	slash_collision.set_deferred("disabled", true)
+	slash_visual.visible = false
+	if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+		_custom_sword_visual.visible = false
 	if _swing_phase == SwingPhase.ACTIVE or _swing_phase == SwingPhase.RECOVERY:
 		_swing_dir *= -1
 	_swing_phase = SwingPhase.NONE
@@ -1876,11 +1970,24 @@ func _execute_swing_active_snap() -> void:
 		var wind_dmg: float = attack_damage * 0.65 * vengeful_mult
 		_spawn_echo_wave(wind_dmg, 0.95 * vengeful_scale_mult, 140.0 * _knockback_mult, Color(0.431373, 1.0, 0.721569, 0.78), 620.0)
 
-	# Kyle Azure Aura Form melee manifestations
+	# Frey Elemental Convergence LMB prismatic crescent wave
+	if _is_frey_convergence_active() and _blessing_fx != null:
+		var pool_f := PlayerProjectilePool.get_or_create(get_tree())
+		if pool_f != null:
+			var conv_el: String = ELEMENT_CYCLE[_ult_element_index % ELEMENT_CYCLE.size()]
+			var conv_col: Color = ELEMENT_COLORS.get(conv_el, Color("#ffd95a"))
+			var fp: Dictionary = _blessing_fx.build_pooled_shot_params("wave", _current_swing_damage * 0.70, 640.0, 220.0 * _knockback_mult, is_heavy, is_vengeful, conv_el, conv_col)
+			fp["detonate_on_contact"] = false
+			fp["clears_bullets"] = true
+			fp["pierce_left"] = int(fp["pierce_left"]) + 3
+			pool_f.spawn_volley(global_position, Vector2.from_angle(_aim_angle), _blessing_fx.get_total_volley_count(1), 10.0, fp, _blessing_fx.has_b("split_fan"))
+
+	# Kyle Azure Aura Form melee manifestations & Sovereign Overdrive wave
 	if character_id == "kyle":
 		var pool_k := PlayerProjectilePool.get_or_create(get_tree())
 		if pool_k != null:
 			var aim_vec: Vector2 = Vector2.from_angle(_aim_angle)
+			var monarch_mult: float = 1.40 if (_blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
 			if active_kit_id == "rend":
 				var rp: Dictionary = _blessing_fx.build_pooled_shot_params("wave", _current_swing_damage * 0.65, 560.0, 220.0 * _knockback_mult, false, is_vengeful, "", Color("#38b6ff"))
 				rp["clears_bullets"] = true
@@ -1889,6 +1996,11 @@ func _execute_swing_active_snap() -> void:
 			elif active_kit_id == "overdrive":
 				var op: Dictionary = _blessing_fx.build_pooled_shot_params("vortex", attack_damage * 0.72, 540.0, 175.0 * _knockback_mult, false, is_vengeful, "", Color("#5ce8ff"))
 				pool_k.spawn_radial_burst(global_position, 4, op, _aim_angle)
+			if _is_kyle_overdrive_active() and _blessing_fx != null:
+				var od_p: Dictionary = _blessing_fx.build_pooled_shot_params("wave", _current_swing_damage * 0.85 * monarch_mult, 620.0, 260.0 * _knockback_mult, is_heavy, is_vengeful, "", Color("#5ce8ff"))
+				od_p["clears_bullets"] = true
+				od_p["pierce_left"] = int(od_p["pierce_left"]) + 4
+				pool_k.spawn_volley(global_position, aim_vec, _blessing_fx.get_total_volley_count(1), 10.0, od_p, _blessing_fx.has_b("split_fan"))
 
 	# Echo Crescent (every 2nd swing)
 	var echo_rank: int = get_upgrade_rank("echo_crescent")
@@ -1928,7 +2040,7 @@ func _execute_swing_active_snap() -> void:
 
 
 func _sweep_melee_arc() -> void:
-	if _swing_phase != SwingPhase.ACTIVE or _is_mentor_tempest_active():
+	if _swing_phase != SwingPhase.ACTIVE:
 		return
 	var total_scale: float = maxf(_pending_swing_scale, 0.75)
 	var reach: float = 82.0 * total_scale
@@ -1961,11 +2073,10 @@ func _sweep_melee_arc() -> void:
 
 
 func _on_swing_finished() -> void:
-	if not _is_mentor_tempest_active():
-		slash_collision.set_deferred("disabled", true)
-		slash_visual.visible = false
-		if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
-			_custom_sword_visual.visible = false
+	slash_collision.set_deferred("disabled", true)
+	slash_visual.visible = false
+	if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+		_custom_sword_visual.visible = false
 	_swing_dir *= -1
 	# Phase 3: Brief Cancellable Recovery (shorter on Frey Wind & Sleight of Steel)
 	_swing_phase = SwingPhase.RECOVERY
@@ -2063,6 +2174,10 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 				extra_kit_params["detonate_on_contact"] = true
 				extra_kit_params["aoe_blast_type"] = "lightning"
 				extra_kit_params["aoe_blast_radius"] = (96.0 if is_charged else 64.0) * aoe_size_multiplier
+		if _is_frey_convergence_active():
+			base_count += 1
+			spread_deg = maxf(spread_deg, 10.0)
+			extra_kit_params["clears_bullets"] = true
 	elif character_id == "kyle":
 		match active_kit_id:
 			"rend":
@@ -2079,10 +2194,15 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			"overdrive":
 				shot_speed *= 1.15
 				base_count += 2
+		if _is_kyle_overdrive_active():
+			base_count += 2
+			spread_deg = maxf(spread_deg, 14.0)
+			extra_kit_params["clears_bullets"] = true
 
 	# Fire through 210-slot PlayerProjectilePool (supports Multi-Shot, Split Fan, Echo Barrage, Fusillade, Pierce, Ricochet, Prism)
 	var elem_col: Color = get_active_kit_data().get("accent_color", Color("#ffd95a"))
-	var bolt_dmg: float = attack_damage * w_dmg_mult * undertow_dmg_mult * charge_dmg_mult * vengeful_mult
+	var kyle_monarch_mult: float = 1.40 if (_is_kyle_overdrive_active() and _blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
+	var bolt_dmg: float = attack_damage * w_dmg_mult * undertow_dmg_mult * charge_dmg_mult * vengeful_mult * kyle_monarch_mult
 	var active_elem_tag: String = active_kit_id if character_id == "frey" else ""
 	if _blessing_fx != null:
 		extra_kit_params["bonus_pierce_override"] = shot_pierce
@@ -2256,8 +2376,6 @@ func _get_projectiles_parent() -> Node:
 
 
 func _on_slash_area_body_entered(body: Node2D) -> void:
-	if _is_mentor_tempest_active():
-		return
 	if body in _hit_bodies:
 		return
 	_hit_bodies.append(body)
@@ -2311,13 +2429,6 @@ func _on_slash_area_area_entered(area: Area2D) -> void:
 	if (area.collision_layer & 8) == 0: # Layer 4 enemy_projectiles
 		return
 	if not (area is Projectile) or area.is_reflected or area.is_consumed():
-		return
-
-	if _is_mentor_tempest_active():
-		var away: Vector2 = (area.global_position - global_position).normalized()
-		if away.length_squared() < 0.01:
-			away = -area.direction
-		area.reflect(away)
 		return
 
 	# Normal/Heavy melee slash slices enemy projectiles out of the air (no reflect, no Parry Ult energy)
@@ -2970,8 +3081,12 @@ func _die() -> void:
 	_cancel_active_swing()
 	_end_dash()
 	_end_block_and_parry(true)
-	if _is_mentor_tempest_active():
-		_end_mentor_tempest()
+	if is_instance_valid(_kyle_overdrive_aura):
+		_end_kyle_overdrive()
+	if is_instance_valid(_shirou_transmutation_circle):
+		_end_shirou_transmutation()
+	if is_instance_valid(_frey_convergence_aura):
+		_end_frey_convergence()
 	ult_active_left = 0.0
 	elemental_orbit_pivot.visible = false
 	slash_collision.set_deferred("disabled", true)

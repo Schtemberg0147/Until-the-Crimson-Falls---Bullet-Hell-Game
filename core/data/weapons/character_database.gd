@@ -24,6 +24,12 @@ const CHARACTERS: Dictionary = {
 		"body_color": Color(0.28, 0.56, 0.90, 1.0),
 		"passive_name": "Seraphim Riposte",
 		"passive_desc": "Perfect Parry fires a short shockwave and grants +20% attack speed for 3s.",
+		"f_skill_name": "Starfall Volley",
+		"f_skill_short": "Starfall",
+		"f_skill_desc": "Calls an element-reactive 135px starlight barrage at the cursor (Burn / Frost-Patches / Wind-Vortex / Lightning-Chain) with a finale burst.",
+		"e_skill_name": "Elemental Convergence",
+		"e_skill_short": "Convergence",
+		"e_skill_desc": "8s Elemental Ascension: prismatic bullet-clearing nova, +25 Guard, +20% speed/attack speed, homing elemental orbs, prismatic attack waves, and cycling strikes.",
 	},
 	"kyle": {
 		"id": "kyle",
@@ -45,6 +51,12 @@ const CHARACTERS: Dictionary = {
 		"body_color": Color(0.56, 0.22, 0.42, 1.0),
 		"passive_name": "Kindled Aura Arm",
 		"passive_desc": "Aura Arm hits restore +4 Guard and briefly brighten Kyle's Fog-of-War light radius.",
+		"f_skill_name": "Aura Implosion",
+		"f_skill_short": "Implosion",
+		"f_skill_desc": "Pulls nearby enemies into a condensing azure vortex, erasing bullets, shredding armor, restoring +20 Guard, and brightening Fog light.",
+		"e_skill_name": "Sovereign Overdrive",
+		"e_skill_short": "Overdrive",
+		"e_skill_desc": "6s Azure Aura Ascension: +25% speed/attack speed, Guard regen, bullet-clearing spectral claw waves on attacks, and periodic azure aura ruptures.",
 	},
 	"shirou": {
 		"id": "shirou",
@@ -66,6 +78,12 @@ const CHARACTERS: Dictionary = {
 		"body_color": Color(0.24, 0.68, 0.62, 1.0),
 		"passive_name": "Lanterns of the Sanctum",
 		"passive_desc": "Alchemical pools and Scrolls of Warding attach a warm PointLight2D to illuminate Fog of War.",
+		"f_skill_name": "Catalyst Concoction",
+		"f_skill_short": "Concoction",
+		"f_skill_desc": "Hurls an unstable catalyst flask that triggers a supercharged reaction matching Shirou's active 1-4 Alchemy Formula.",
+		"e_skill_name": "Grand Transmutation Circle",
+		"e_skill_short": "Transmute",
+		"e_skill_desc": "7.5s massive illuminated alchemy domain that dispels Fog of War, vaporizes enemy bullets, rains volatile flasks, and sears foes with golden-emerald tethers.",
 	},
 }
 

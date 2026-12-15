@@ -2,20 +2,28 @@ class_name EclipseLighting
 extends Node2D
 
 const FogTextures = preload("res://world/lighting/fog_textures.gd")
+const SHROUD_SHADER_PATH: String = "res://world/shaders/fog_of_war_shroud.gdshader"
 
-const COLOR_SLATE_TEAL_START: Color = Color("#131d26")
-const COLOR_SLATE_TEAL_END: Color = Color("#19222c")
-const COLOR_VIOLET_DUSK_MID: Color = Color("#2a1b2b")
-const COLOR_AMBER_DUSK_END: Color = Color("#301e22")
-const COLOR_CRIMSON_CHARCOAL_MID: Color = Color("#241116")
-const COLOR_CRIMSON_CHARCOAL_END: Color = Color("#1f0c11")
-const COLOR_ECLIPSE_CRIMSON: Color = Color("#33080e")
+# Calibrated lit-interior CanvasModulate colors (FogShroudRect delivers deep peripheral darkness)
+const COLOR_SLATE_TEAL_START: Color = Color("#3b4a5a")
+const COLOR_SLATE_TEAL_END: Color = Color("#424e5e")
+const COLOR_VIOLET_DUSK_MID: Color = Color("#4c354d")
+const COLOR_AMBER_DUSK_END: Color = Color("#54383d")
+const COLOR_CRIMSON_CHARCOAL_MID: Color = Color("#46232c")
+const COLOR_CRIMSON_CHARCOAL_END: Color = Color("#3d1b22")
+const COLOR_ECLIPSE_CRIMSON: Color = Color("#50141e")
 const COLOR_DAWN_GOLD: Color = Color("#d4b483")
+
+const FOG_COLOR_NIGHT: Color = Color(0.015, 0.018, 0.028, 0.90)
+const FOG_COLOR_DUSK: Color = Color(0.032, 0.015, 0.024, 0.91)
+const FOG_COLOR_ECLIPSE: Color = Color(0.052, 0.008, 0.014, 0.93)
 
 const ENEMY_PROJECTILE_LAYER_BIT: int = 8  # Layer 4 (1 << 3)
 const ENEMY_BODY_LAYER_BIT: int = 4        # Layer 3 (1 << 2)
+const MAX_SHADER_POCKETS: int = 16
+const BASE_SHROUD_RADIUS_PER_SCALE: float = 125.0
 
-@export var base_vision_scale: float = 2.75
+@export var base_vision_scale: float = 3.15
 @export var vision_color: Color = Color("#f5ede0")
 @export var debug_time_override: float = -1.0
 
@@ -23,11 +31,15 @@ var _modulate: CanvasModulate = null
 var _player_ref: Node2D = null
 var _vision_ring: PointLight2D = null
 var _wave_spawner: Node = null
+var _fog_shroud: ColorRect = null
+var _fog_mat: ShaderMaterial = null
 
 var _fallback_elapsed: float = 0.0
 var _pulse_clock: float = 0.0
 var _victory_dawn_active: bool = false
 var _dawn_tween: Tween = null
+var _fog_opacity: float = 1.0
+var _smooth_shroud_radius: float = 325.0
 
 var _persistent_vision_mult: float = 1.0
 var _temp_vision_mult: float = 1.0
@@ -38,6 +50,7 @@ var _seraphim_vision_bonus: float = 0.0
 func _ready() -> void:
 	add_to_group("eclipse_lighting")
 	_ensure_modulate()
+	_ensure_fog_shroud()
 	_connect_event_bus()
 
 	var tree := get_tree()
@@ -48,6 +61,7 @@ func _ready() -> void:
 		_scan_existing_tree(tree.root)
 
 	_update_ambient_color(_get_current_run_time(), 0.0)
+	_update_fog_shroud(0.0)
 
 
 func _exit_tree() -> void:
@@ -76,6 +90,8 @@ func _process(delta: float) -> void:
 	if not _victory_dawn_active:
 		_update_ambient_color(_get_current_run_time(), delta)
 
+	_update_fog_shroud(delta)
+
 
 func set_vision_radius_multiplier(mult: float, duration: float = 0.0) -> void:
 	var clamped_mult: float = maxf(0.25, mult)
@@ -92,44 +108,66 @@ func add_seraphim_vision_bonus(bonus: float = 0.14) -> void:
 
 func get_current_vision_scale() -> float:
 	var target: float = base_vision_scale * _persistent_vision_mult * _temp_vision_mult * (1.0 + _seraphim_vision_bonus)
+	if is_instance_valid(_player_ref):
+		var v_boost: Variant = _player_ref.get("_vision_boost_timer")
+		var k_boost: Variant = _player_ref.get("_kyle_light_timer")
+		if (v_boost is float or v_boost is int) and float(v_boost) > 0.0:
+			target *= 1.38
+		elif (k_boost is float or k_boost is int) and float(k_boost) > 0.0:
+			target *= 1.26
 	if _victory_dawn_active:
-		target *= 1.45
+		target *= 1.65
 	return target
+
+
+func get_active_pocket_count() -> int:
+	if _fog_mat == null:
+		return 0
+	return int(_fog_mat.get_shader_parameter("u_pocket_count"))
 
 
 func get_eclipse_color_for_time(time_sec: float) -> Color:
 	var t: float = maxf(0.0, time_sec)
 	if t < 360.0:
-		# 00:00 - 05:59: Deep slate-teal night
 		var w: float = clampf(t / 360.0, 0.0, 1.0)
 		return COLOR_SLATE_TEAL_START.lerp(COLOR_SLATE_TEAL_END, w)
 	elif t < 540.0:
-		# 06:00 - 08:59: Bruised violet-amber dusk
 		var w: float = clampf((t - 360.0) / 180.0, 0.0, 1.0)
 		if w < 0.5:
 			return COLOR_SLATE_TEAL_END.lerp(COLOR_VIOLET_DUSK_MID, w * 2.0)
 		return COLOR_VIOLET_DUSK_MID.lerp(COLOR_AMBER_DUSK_END, (w - 0.5) * 2.0)
 	elif t < 720.0:
-		# 09:00 - 11:59: Darkening crimson-charcoal
 		var w: float = clampf((t - 540.0) / 180.0, 0.0, 1.0)
 		if w < 0.5:
 			return COLOR_AMBER_DUSK_END.lerp(COLOR_CRIMSON_CHARCOAL_MID, w * 2.0)
 		return COLOR_CRIMSON_CHARCOAL_MID.lerp(COLOR_CRIMSON_CHARCOAL_END, (w - 0.5) * 2.0)
 	else:
-		# 12:00 - 15:00+: Blood-Crimson Eclipse
 		var w: float = clampf((t - 720.0) / 180.0, 0.0, 1.0)
 		return COLOR_CRIMSON_CHARCOAL_END.lerp(COLOR_ECLIPSE_CRIMSON, w)
+
+
+func _get_fog_color_for_time(time_sec: float) -> Color:
+	var t: float = maxf(0.0, time_sec)
+	if t < 360.0:
+		return FOG_COLOR_NIGHT
+	elif t < 720.0:
+		return FOG_COLOR_NIGHT.lerp(FOG_COLOR_DUSK, clampf((t - 360.0) / 360.0, 0.0, 1.0))
+	else:
+		return FOG_COLOR_DUSK.lerp(FOG_COLOR_ECLIPSE, clampf((t - 720.0) / 180.0, 0.0, 1.0))
 
 
 func on_run_ended(is_victory: bool) -> void:
 	if not is_victory:
 		return
 	_victory_dawn_active = true
+	if _dawn_tween != null and _dawn_tween.is_valid():
+		_dawn_tween.kill()
+	_dawn_tween = create_tween().set_parallel(true)
 	if is_instance_valid(_modulate):
-		if _dawn_tween != null and _dawn_tween.is_valid():
-			_dawn_tween.kill()
-		_dawn_tween = create_tween()
 		_dawn_tween.tween_property(_modulate, "color", COLOR_DAWN_GOLD, 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_dawn_tween.tween_method(func(val: float) -> void:
+		_fog_opacity = val
+	, _fog_opacity, 0.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func _ensure_modulate() -> void:
@@ -144,6 +182,115 @@ func _ensure_modulate() -> void:
 		_modulate.name = "FogOfWarModulate"
 		add_child(_modulate)
 	_modulate.color = COLOR_SLATE_TEAL_START
+
+
+func _ensure_fog_shroud() -> void:
+	_fog_shroud = get_node_or_null("FogShroudRect") as ColorRect
+	if _fog_shroud == null:
+		_fog_shroud = ColorRect.new()
+		_fog_shroud.name = "FogShroudRect"
+		_fog_shroud.z_index = 16
+		_fog_shroud.z_as_relative = false
+		_fog_shroud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fog_shroud.color = Color.WHITE
+		add_child(_fog_shroud)
+
+	if ResourceLoader.exists(SHROUD_SHADER_PATH):
+		var sh := load(SHROUD_SHADER_PATH) as Shader
+		if sh != null:
+			_fog_mat = ShaderMaterial.new()
+			_fog_mat.shader = sh
+			_fog_shroud.material = _fog_mat
+			_smooth_shroud_radius = get_current_vision_scale() * BASE_SHROUD_RADIUS_PER_SCALE
+
+
+func _update_fog_shroud(delta: float) -> void:
+	if not is_instance_valid(_fog_shroud) or _fog_mat == null:
+		return
+
+	var center := Vector2.ZERO
+	var world_size := Vector2(1600.0, 1000.0)
+	var vp := get_viewport()
+	if vp != null:
+		var vis_size := vp.get_visible_rect().size
+		if vis_size.x > 0.0 and vis_size.y > 0.0:
+			world_size = vis_size + Vector2(360.0, 360.0)
+		var cam := vp.get_camera_2d()
+		if is_instance_valid(cam):
+			var z := cam.zoom
+			if z.x > 0.01 and z.y > 0.01:
+				world_size = vis_size / z + Vector2(360.0, 360.0)
+			center = cam.get_screen_center_position()
+		elif is_instance_valid(_player_ref):
+			center = _player_ref.global_position
+	elif is_instance_valid(_player_ref):
+		center = _player_ref.global_position
+
+	var origin := center - world_size * 0.5
+	_fog_shroud.global_position = origin
+	_fog_shroud.size = world_size
+
+	var player_pos := _player_ref.global_position if is_instance_valid(_player_ref) else center
+	var target_radius := get_current_vision_scale() * BASE_SHROUD_RADIUS_PER_SCALE
+	if delta > 0.0:
+		var w := 1.0 - exp(-7.0 * delta)
+		_smooth_shroud_radius = lerpf(_smooth_shroud_radius, target_radius, w)
+	else:
+		_smooth_shroud_radius = target_radius
+
+	_fog_mat.set_shader_parameter("u_rect_origin", origin)
+	_fog_mat.set_shader_parameter("u_rect_size", world_size)
+	_fog_mat.set_shader_parameter("u_player_pos", player_pos)
+	_fog_mat.set_shader_parameter("u_vision_radius", _smooth_shroud_radius)
+	_fog_mat.set_shader_parameter("u_time", _pulse_clock)
+	_fog_mat.set_shader_parameter("u_fog_color", _get_fog_color_for_time(_get_current_run_time()))
+	_fog_mat.set_shader_parameter("u_fog_opacity", _fog_opacity)
+
+	var pockets := _collect_light_pockets(player_pos)
+	_fog_mat.set_shader_parameter("u_pocket_count", pockets.size())
+	if not pockets.is_empty():
+		var padded: Array[Vector4] = pockets.duplicate()
+		while padded.size() < MAX_SHADER_POCKETS:
+			padded.append(Vector4.ZERO)
+		_fog_mat.set_shader_parameter("u_pockets", padded)
+
+
+func _collect_light_pockets(ref_pos: Vector2) -> Array[Vector4]:
+	var tree := get_tree()
+	if tree == null:
+		return []
+
+	var candidates: Array[Dictionary] = []
+
+	for node in tree.get_nodes_in_group("sanctum_crystals"):
+		if node is Node2D and is_instance_valid(node) and node.get("is_shattered") != true:
+			var p: Vector2 = (node as Node2D).global_position + Vector2(0.0, -18.0)
+			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 175.0, 0.92)})
+
+	for node in tree.get_nodes_in_group("seraphim_pods"):
+		if node is Node2D and is_instance_valid(node) and node.get("is_freed") != true:
+			var p: Vector2 = (node as Node2D).global_position + Vector2(0.0, -22.0)
+			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 180.0, 0.94)})
+
+	for node in tree.get_nodes_in_group("healing_crystals"):
+		if node is Node2D and is_instance_valid(node) and node.get("is_shattered") != true:
+			var p: Vector2 = (node as Node2D).global_position + Vector2(0.0, -20.0)
+			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 145.0, 0.86)})
+
+	for node in tree.get_nodes_in_group("captive_seraphim"):
+		if node is Node2D and is_instance_valid(node):
+			var p: Vector2 = (node as Node2D).global_position
+			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 120.0, 0.75)})
+
+	if candidates.size() > MAX_SHADER_POCKETS:
+		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a["dist_sq"]) < float(b["dist_sq"])
+		)
+
+	var out: Array[Vector4] = []
+	for i in range(mini(MAX_SHADER_POCKETS, candidates.size())):
+		out.append(candidates[i]["vec"] as Vector4)
+	return out
 
 
 func _connect_event_bus() -> void:
@@ -180,7 +327,7 @@ func _update_ambient_color(run_time: float, delta: float) -> void:
 	var target_col: Color = get_eclipse_color_for_time(run_time)
 	if run_time >= 720.0:
 		var eclipse_pulse: float = 0.5 + 0.5 * sin(_pulse_clock * 1.4)
-		target_col = target_col.lerp(Color("#470812"), eclipse_pulse * 0.25)
+		target_col = target_col.lerp(Color("#52121d"), eclipse_pulse * 0.25)
 
 	if delta <= 0.0:
 		_modulate.color = target_col
@@ -204,7 +351,7 @@ func _attach_to_player(player_node: Node2D) -> void:
 	_vision_ring.texture = FogTextures.get_vision_ring_texture(512)
 	_vision_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_vision_ring.color = vision_color
-	_vision_ring.energy = 0.92 if has_builtin_vision else 1.22
+	_vision_ring.energy = 0.72 if has_builtin_vision else 1.08
 	_vision_ring.blend_mode = Light2D.BLEND_MODE_ADD
 	_vision_ring.texture_scale = get_current_vision_scale()
 	_player_ref.add_child(_vision_ring)
@@ -239,12 +386,12 @@ func _enforce_unshaded_on_node(node: Node) -> void:
 	if not is_instance_valid(node):
 		return
 
-	# 1. Enemy projectiles (Layer 4 = bit mask 8): ensure visuals stay readable at fog edge
+	# 1. Enemy projectiles (Layer 4 = bit mask 8): pierce fog cleanly above shroud (z=20)
 	if node is CollisionObject2D and (int((node as CollisionObject2D).collision_layer) & ENEMY_PROJECTILE_LAYER_BIT) != 0:
-		_apply_unshaded_to_visual_children(node)
+		_apply_unshaded_to_visual_children(node, 20)
 		return
 
-	# 2. Boss / Enemy eye glints (LeftEye, RightEye, ThirdEye, or *Eye* nodes)
+	# 2. Boss / Enemy eye glints & telegraphs
 	if node is Node2D and (node.is_in_group("enemies") or node.get("is_boss") == true or (node is CollisionObject2D and (int((node as CollisionObject2D).collision_layer) & ENEMY_BODY_LAYER_BIT) != 0)):
 		_apply_unshaded_to_eye_nodes(node)
 		return
@@ -253,21 +400,21 @@ func _enforce_unshaded_on_node(node: Node) -> void:
 	if node is CanvasItem and _is_eye_glint_name(node.name):
 		var parent := node.get_parent()
 		if is_instance_valid(parent) and (parent.is_in_group("enemies") or parent.get("is_boss") == true or (parent is CollisionObject2D and (int((parent as CollisionObject2D).collision_layer) & ENEMY_BODY_LAYER_BIT) != 0)):
-			_set_unshaded(node as CanvasItem)
+			_set_unshaded(node as CanvasItem, 20)
 
 
-func _apply_unshaded_to_visual_children(parent: Node) -> void:
+func _apply_unshaded_to_visual_children(parent: Node, target_z: int = 20) -> void:
 	if parent is CanvasItem:
-		_set_unshaded(parent as CanvasItem)
+		_set_unshaded(parent as CanvasItem, target_z)
 	for child in parent.get_children():
 		if child is Polygon2D or child is Line2D or child is Sprite2D or child is AnimatedSprite2D:
-			_set_unshaded(child as CanvasItem)
+			_set_unshaded(child as CanvasItem, target_z)
 
 
 func _apply_unshaded_to_eye_nodes(enemy_node: Node) -> void:
 	for child in enemy_node.find_children("*", "CanvasItem", true, false):
 		if child is CanvasItem and (_is_eye_glint_name(child.name) or _is_boss_telegraph_name(child.name)):
-			_set_unshaded(child as CanvasItem)
+			_set_unshaded(child as CanvasItem, 20)
 
 
 func _is_eye_glint_name(node_name: String) -> bool:
@@ -280,6 +427,9 @@ func _is_boss_telegraph_name(node_name: String) -> bool:
 	return lower == "laserbeamline" or lower == "laserwarningline" or lower == "dashtelegraph"
 
 
-func _set_unshaded(item: CanvasItem) -> void:
+func _set_unshaded(item: CanvasItem, target_z: int = -1) -> void:
 	if item.material == null:
 		item.material = FogTextures.get_unshaded_mix_material()
+	if target_z >= 0:
+		item.z_as_relative = false
+		item.z_index = target_z

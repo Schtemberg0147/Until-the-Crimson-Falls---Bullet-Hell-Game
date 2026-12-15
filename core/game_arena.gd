@@ -281,21 +281,25 @@ func _on_skills_updated(dash_cd: float, _dash_max: float, parry_cd: float, q_cd:
 		parry_label.text = "[SPACE] Parry\nCD %.1fs" % parry_cd
 		parry_label.modulate = gold if overdrive else Color(0.6, 0.56, 0.6, 0.85)
 
+	var char_info: Dictionary = CharacterDatabase.get_character(player.character_id) if is_instance_valid(player) else CharacterDatabase.get_character("frey")
+	var f_name: String = String(char_info.get("f_skill_short", "Skill"))
+	var e_name: String = String(char_info.get("e_skill_short", "Ultimate"))
+
 	if q_cd <= 0.0:
-		q_label.text = "[F] Skill\nREADY"
+		q_label.text = "[F] %s\nREADY" % f_name
 		q_label.modulate = gold if overdrive else Color(0.86, 0.72, 1.0, 1.0)
 	else:
-		q_label.text = "[F] Skill\n%.1fs" % q_cd
+		q_label.text = "[F] %s\n%.1fs" % [f_name, q_cd]
 		q_label.modulate = gold if overdrive else Color(0.62, 0.62, 0.68, 0.9)
 
 	if overdrive:
-		ult_label.text = "[E] Ultimate [OVERDRIVE 2.5x CDR]\nACTIVE %.1fs" % ult_active_left
+		ult_label.text = "[E] %s [2.5x CDR]\nACTIVE %.1fs" % [e_name, ult_active_left]
 		ult_label.modulate = gold
 	elif ult_energy >= 100.0:
-		ult_label.text = "[E] Ultimate\nREADY!"
+		ult_label.text = "[E] %s\nREADY!" % e_name
 		ult_label.modulate = gold
 	else:
-		ult_label.text = "[E] Ultimate\n%d%%" % int(ult_energy)
+		ult_label.text = "[E] %s\n%d%%" % [e_name, int(ult_energy)]
 		ult_label.modulate = Color(0.78, 0.78, 0.86, 0.95)
 
 

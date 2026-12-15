@@ -16,7 +16,7 @@ const CHRONICLES: Dictionary = {
 		"category": "Frey",
 		"character_id": "frey",
 		"condition_text": "Survive past 6:00 as Frey",
-		"lore_text": "When the sanctuary sky tore open in crimson light, Frey refused to lower his blade. Six minutes into the storm, the first cracks in the Veil revealed that the horde was not marching blindly—it was hunting.",
+		"lore_text": "When the sanctuary sky tore open in crimson light, Frey refused to lower his blade. Six minutes into the storm, the first cracks in the Veil revealed that the horde was not marching blindly: it was hunting.",
 	},
 	"frey_2": {
 		"id": "frey_2",
@@ -24,7 +24,7 @@ const CHRONICLES: Dictionary = {
 		"category": "Frey",
 		"character_id": "frey",
 		"condition_text": "Complete Frey's 3/3 Signature Set",
-		"lore_text": "Steel, bowstring, and tempered grace converged into a single rhythm. Each parried bolt answered with golden fire, proving that Frey had inherited more than a name—he had forged a sovereign stance.",
+		"lore_text": "Steel, bowstring, and tempered grace converged into a single rhythm. Each parried bolt answered with golden fire, proving that Frey had inherited more than a name: he had forged a sovereign stance.",
 	},
 	"frey_3": {
 		"id": "frey_3",
@@ -40,7 +40,7 @@ const CHRONICLES: Dictionary = {
 		"category": "Kyle",
 		"character_id": "kyle",
 		"condition_text": "Survive past 6:00 as Kyle",
-		"lore_text": "Kyle knew every fissure in the Sanctum floor because he had bled to seal them once before. Holding the line past the sixth minute reopened old scars—and older oaths.",
+		"lore_text": "Kyle knew every fissure in the Sanctum floor because he had bled to seal them once before. Holding the line past the sixth minute reopened old scars, and older oaths.",
 	},
 	"kyle_2": {
 		"id": "kyle_2",

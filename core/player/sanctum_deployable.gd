@@ -10,6 +10,8 @@ var duration: float = 6.0
 var tick_damage: float = 12.0
 var is_charged: bool = false
 var light_scale: float = 1.0
+var skip_initial_detonation: bool = false
+var custom_duration_override: float = -1.0
 var owner_player: Node2D = null
 
 var _elapsed: float = 0.0
@@ -87,11 +89,13 @@ func _ready() -> void:
 
 	# Formula-specific instant detonation effects
 	if deploy_type == "flare":
-		duration = 5.0
-		call_deferred("_detonate_phosphor_flare")
+		duration = custom_duration_override if custom_duration_override > 0.0 else 5.0
+		if not skip_initial_detonation:
+			call_deferred("_detonate_phosphor_flare")
 	elif deploy_type == "shrapnel":
 		duration = 0.45
-		call_deferred("_detonate_shrapnel_canister")
+		if not skip_initial_detonation:
+			call_deferred("_detonate_shrapnel_canister")
 
 
 func _get_formula_color() -> Color:

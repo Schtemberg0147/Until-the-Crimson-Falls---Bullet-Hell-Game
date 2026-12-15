@@ -38,6 +38,11 @@ var _consumed: bool = false
 
 func _ready() -> void:
 	rotation = direction.angle()
+	var mat := CanvasItemMaterial.new()
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	orb_visual.material = mat
+	core_visual.material = mat
+	wind_visual.material = mat
 	_configure_element()
 	if not is_instance_valid(target_enemy):
 		target_enemy = _find_nearest_enemy()
@@ -127,6 +132,7 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _apply_element_hit(target: Node2D) -> void:
+	target.set_meta("last_hit_by", "player")
 	match element_type:
 		"fire":
 			var fire_dmg: float = damage * 1.2
@@ -171,6 +177,7 @@ func _trigger_fire_splash(primary_target: Node2D, splash_dmg: float) -> void:
 		for child in enemies_container.get_children():
 			if child is Node2D and child != primary_target and is_instance_valid(child):
 				if child.global_position.distance_to(burst_pos) <= FIRE_SPLASH_RADIUS:
+					child.set_meta("last_hit_by", "player")
 					var push: Vector2 = (child.global_position - burst_pos).normalized()
 					if child is EnemyBase:
 						child.take_damage(splash_dmg, push, 110.0)
@@ -218,6 +225,7 @@ func _trigger_lightning_chain(primary_target: Node2D) -> void:
 		if hit_count >= 3:
 			break
 		bolt_points.append(enemy.global_position)
+		enemy.set_meta("last_hit_by", "player")
 		if enemy is EnemyBase:
 			enemy.take_damage(chain_dmg, Vector2.ZERO, 30.0)
 		else:
