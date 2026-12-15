@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bt68iiuvfh4oq"
-path="res://.godot/imported/ornamental_separator_thin.png-fc73589c8b2035c8a88b4b3e06f1dc4b.ctex"
+uid="uid://bfgka872rpsjm"
+path="res://.godot/imported/ornamental_separator_glow.png-e34f6f3bc131c9f9abd854d1ac7c61cf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://screens/assets/main_menu/decorations/ornamental_separator_thin.png"
-dest_files=["res://.godot/imported/ornamental_separator_thin.png-fc73589c8b2035c8a88b4b3e06f1dc4b.ctex"]
+source_file="res://screens/assets/menu/ornaments/ornamental_separator_glow.png"
+dest_files=["res://.godot/imported/ornamental_separator_glow.png-e34f6f3bc131c9f9abd854d1ac7c61cf.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bfgka872rpsjm"
-path="res://.godot/imported/ornamental_separator_glow.png-05e91d229db0cc052dc89295ef334a06.ctex"
+uid="uid://cvehgkdtwim8e"
+path="res://.godot/imported/mid_ruins.png-5c3f4eae1e1e042e65354e7fb6badb65.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://screens/assets/main_menu/decorations/ornamental_separator_glow.png"
-dest_files=["res://.godot/imported/ornamental_separator_glow.png-05e91d229db0cc052dc89295ef334a06.ctex"]
+source_file="res://screens/assets/menu/backgrounds/mid_ruins.png"
+dest_files=["res://.godot/imported/mid_ruins.png-5c3f4eae1e1e042e65354e7fb6badb65.ctex"]
 
 [params]
 

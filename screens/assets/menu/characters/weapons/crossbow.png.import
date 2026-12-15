@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b2aje7l5nmpse"
-path="res://.godot/imported/frey_portrait.png-34b125c35446735c05da73324d18f4f7.ctex"
+uid="uid://hkt86qoquv71"
+path="res://.godot/imported/crossbow.png-40129462e81a494568ae64d1ba6a4e63.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://screens/assets/ui/frey_portrait.png"
-dest_files=["res://.godot/imported/frey_portrait.png-34b125c35446735c05da73324d18f4f7.ctex"]
+source_file="res://screens/assets/menu/characters/weapons/crossbow.png"
+dest_files=["res://.godot/imported/crossbow.png-40129462e81a494568ae64d1ba6a4e63.ctex"]
 
 [params]
 

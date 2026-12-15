@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dewi2u8sduhsn"
-path="res://.godot/imported/kyle_portrait.png-b8a6a94dc6b183e38fea6d17b619a78e.ctex"
+uid="uid://dgc0ctfajdbee"
+path="res://.godot/imported/far_sky.png-2e35b63dd06035f1272ce859e390bb95.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://screens/assets/ui/kyle_portrait.png"
-dest_files=["res://.godot/imported/kyle_portrait.png-b8a6a94dc6b183e38fea6d17b619a78e.ctex"]
+source_file="res://screens/assets/menu/backgrounds/far_sky.png"
+dest_files=["res://.godot/imported/far_sky.png-2e35b63dd06035f1272ce859e390bb95.ctex"]
 
 [params]
 

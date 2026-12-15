@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bbspvcrpmg7e0"
-path="res://.godot/imported/ornamental_separator.png-6175c4db258bcc6af5f6c0105df8d81b.ctex"
+uid="uid://q7fppnjisda2"
+path="res://.godot/imported/button_focused.png-7279a6e1ee58a4ca23bd9670fdd27cee.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://screens/assets/main_menu/decorations/ornamental_separator.png"
-dest_files=["res://.godot/imported/ornamental_separator.png-6175c4db258bcc6af5f6c0105df8d81b.ctex"]
+source_file="res://screens/assets/menu/buttons/button_focused.png"
+dest_files=["res://.godot/imported/button_focused.png-7279a6e1ee58a4ca23bd9670fdd27cee.ctex"]
 
 [params]
 

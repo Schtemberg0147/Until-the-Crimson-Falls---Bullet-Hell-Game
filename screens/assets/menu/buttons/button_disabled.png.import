@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b14k0mtaxbdao"
-path="res://.godot/imported/seraphim_logo.png-d3016464429bcb15fd9ce200edeb7092.ctex"
+uid="uid://c4ilbi8xcowaa"
+path="res://.godot/imported/button_disabled.png-d90f8576565a6038e9c021ede39698e8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://screens/assets/main_menu/seraphim_logo.png"
-dest_files=["res://.godot/imported/seraphim_logo.png-d3016464429bcb15fd9ce200edeb7092.ctex"]
+source_file="res://screens/assets/menu/buttons/button_disabled.png"
+dest_files=["res://.godot/imported/button_disabled.png-d90f8576565a6038e9c021ede39698e8.ctex"]
 
 [params]
 

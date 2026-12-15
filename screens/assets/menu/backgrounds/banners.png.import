@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c2v61bw8417nj"
-path="res://.godot/imported/ornamental_corner_left.png-7708b797c5c7aebc1062e11b6326b582.ctex"
+uid="uid://ctv1gnugr8471"
+path="res://.godot/imported/banners.png-88aa72d632cdc858fff136f2d07cbafd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://screens/assets/main_menu/decorations/ornamental_corner_left.png"
-dest_files=["res://.godot/imported/ornamental_corner_left.png-7708b797c5c7aebc1062e11b6326b582.ctex"]
+source_file="res://screens/assets/menu/backgrounds/banners.png"
+dest_files=["res://.godot/imported/banners.png-88aa72d632cdc858fff136f2d07cbafd.ctex"]
 
 [params]
 
