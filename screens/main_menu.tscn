@@ -1,35 +1,28 @@
 [gd_scene format=3 uid="uid://be160ns1stb10"]
 
-[ext_resource type="Texture2D" uid="uid://ctv1gnugr8471" path="res://screens/assets/menu/backgrounds/banners.png" id="banners"]
-[ext_resource type="Texture2D" uid="uid://dgc0ctfajdbee" path="res://screens/assets/menu/backgrounds/far_sky.png" id="far_sky"]
-[ext_resource type="Texture2D" uid="uid://bmnry0q702jo1" path="res://screens/assets/menu/backgrounds/fg_crystals.png" id="fg_crystals"]
 [ext_resource type="Texture2D" uid="uid://cyurpb03dc8xn" path="res://screens/assets/menu/logo/game_logo.png" id="game_logo"]
-[ext_resource type="Shader" uid="uid://dj0rpm2ucqcac" path="res://screens/shaders/courtyard_layer.gdshader" id="layer_shader"]
-[ext_resource type="Texture2D" uid="uid://cvehgkdtwim8e" path="res://screens/assets/menu/backgrounds/mid_ruins.png" id="mid_ruins"]
-[ext_resource type="AnimationLibrary" path="res://screens/assets/menu/characters/animation/stage_animations.tres" id="motions"]
-[ext_resource type="Texture2D" uid="uid://bt68iiuvfh4oq" path="res://screens/assets/menu/ornaments/ornamental_separator_thin.png" id="rule"]
+[ext_resource type="AnimationLibrary" uid="uid://dubrsa5tggi2k" path="res://screens/assets/menu/characters/animation/stage_animations.tres" id="motions"]
 [ext_resource type="Script" uid="uid://b8hqobmvwheo1" path="res://screens/main_menu.gd" id="script"]
-[ext_resource type="Shader" uid="uid://jd3j2ofydb7a" path="res://screens/shaders/courtyard_sky.gdshader" id="sky_shader"]
-[ext_resource type="Theme" path="res://screens/theme/sanctum_theme.tres" id="theme"]
-[ext_resource type="Texture2D" path="res://screens/assets/menu/characters/protagonist_menu.png" id="protagonist"]
-[ext_resource type="Shader" path="res://screens/shaders/protagonist_cutout.gdshader" id="cutout"]
+[ext_resource type="Theme" path="res://screens/theme/gothic_theme.tres" id="theme"]
 [ext_resource type="Texture2D" path="res://screens/assets/menu/backgrounds/main_menu_normal.png" id="normal_background"]
 [ext_resource type="Texture2D" path="res://screens/assets/menu/backgrounds/main_menu_endless.png" id="endless_background"]
 
-[sub_resource type="ShaderMaterial" id="cutout_material"]
-shader = ExtResource("cutout")
+[sub_resource type="Gradient" id="scrim_gradient"]
+offsets = PackedFloat32Array(0, 0.36, 0.58, 1)
+colors = PackedColorArray(0.025, 0.028, 0.042, 0.84, 0.025, 0.028, 0.042, 0.58, 0.025, 0.028, 0.042, 0.0, 0.025, 0.028, 0.042, 0.0)
 
-[sub_resource type="ShaderMaterial" id="sky_material"]
-shader = ExtResource("sky_shader")
-
-[sub_resource type="ShaderMaterial" id="layer_material"]
-shader = ExtResource("layer_shader")
+[sub_resource type="GradientTexture2D" id="scrim_texture"]
+gradient = SubResource("scrim_gradient")
+width = 512
+height = 8
 
 [node name="MainMenu" type="Control" unique_id=2137282140]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 theme = ExtResource("theme")
 script = ExtResource("script")
@@ -37,134 +30,149 @@ script = ExtResource("script")
 [node name="Courtyard" type="CanvasLayer" parent="." unique_id=1740838279]
 layer = -1
 
-[node name="NormalBackground" type="TextureRect" parent="Courtyard"]
+[node name="NormalBackground" type="TextureRect" parent="Courtyard" unique_id=12010101]
+texture_filter = 2
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 texture = ExtResource("normal_background")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="EndlessBackground" type="TextureRect" parent="Courtyard"]
+[node name="EndlessBackground" type="TextureRect" parent="Courtyard" unique_id=12010102]
+texture_filter = 2
+modulate = Color(1, 1, 1, 0)
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-modulate = Color(1, 1, 1, 0)
 texture = ExtResource("endless_background")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="Weather" type="CanvasModulate" parent="Courtyard" unique_id=1519059091]
-visible = false
-
-[node name="far_sky" type="TextureRect" parent="Courtyard" unique_id=876779375]
-visible = false
-material = SubResource("sky_material")
+[node name="LeftScrim" type="TextureRect" parent="Courtyard" unique_id=12010103]
+texture_filter = 2
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("far_sky")
+texture = SubResource("scrim_texture")
 expand_mode = 1
-
-[node name="mid_ruins" type="TextureRect" parent="Courtyard" unique_id=167675633]
-visible = false
-material = SubResource("layer_material")
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-texture = ExtResource("mid_ruins")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="banners" type="TextureRect" parent="Courtyard" unique_id=130678086]
-visible = false
-material = SubResource("layer_material")
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-texture = ExtResource("banners")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="fg_crystals" type="TextureRect" parent="Courtyard" unique_id=1697160180]
-visible = false
-material = SubResource("layer_material")
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-texture = ExtResource("fg_crystals")
-expand_mode = 1
-stretch_mode = 5
+stretch_mode = 0
 
 [node name="CharacterStage" type="Node2D" parent="." unique_id=2072974925]
-texture_filter = 1
+visible = false
+texture_filter = 2
 
-[node name="SecondaryBackSocket" type="Sprite2D" parent="CharacterStage" unique_id=495643185]
-
-[node name="CharacterBodySocket" type="Sprite2D" parent="CharacterStage" unique_id=1298942475]
-
-[node name="MenuProtagonist" type="Sprite2D" parent="CharacterStage"]
-material = SubResource("cutout_material")
-texture = ExtResource("protagonist")
-texture_filter = 1
-
-[node name="PrimaryHandSocket" type="Sprite2D" parent="CharacterStage" unique_id=1244763263]
+[node name="StageSprite" type="Sprite2D" parent="CharacterStage" unique_id=1298942475]
+texture_filter = 2
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterStage" unique_id=1686847362]
 libraries/ = ExtResource("motions")
 
-[node name="GameLogo" type="TextureRect" parent="." unique_id=2056498476]
+[node name="SafeAreaMargin" type="MarginContainer" parent="." unique_id=12010200]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 44
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 20
+
+[node name="MainLayout" type="HBoxContainer" parent="SafeAreaMargin" unique_id=12010201]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+
+[node name="LeftRail" type="VBoxContainer" parent="SafeAreaMargin/MainLayout" unique_id=12010202]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="ViewHolder" type="Control" parent="SafeAreaMargin/MainLayout/LeftRail" unique_id=12010203]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="TitleView" type="VBoxContainer" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder" unique_id=12010204]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="GameLogo" type="TextureRect" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder/TitleView" unique_id=2056498476]
 texture_filter = 2
-layout_mode = 0
-anchor_left = 0.035
-anchor_top = 0.045
-anchor_right = 0.393
-anchor_bottom = 0.39
+custom_minimum_size = Vector2(360, 200)
+layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 texture = ExtResource("game_logo")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="MenuRule" type="TextureRect" parent="." unique_id=1327683546]
-layout_mode = 0
-anchor_left = 0.065
-anchor_top = 0.375
-anchor_right = 0.363
-anchor_bottom = 0.415
+[node name="MenuStack" type="VBoxContainer" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder/TitleView" unique_id=464986194]
+layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
-texture = ExtResource("rule")
-expand_mode = 1
-stretch_mode = 5
+theme_override_constants/separation = 10
 
-[node name="Column" type="VBoxContainer" parent="." unique_id=464986194]
-layout_mode = 0
-anchor_left = 0.035
-anchor_top = 0.045
-anchor_right = 0.393
-anchor_bottom = 0.92
-theme_override_constants/separation = 9
+[node name="LoadoutView" type="VBoxContainer" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder" unique_id=12010205]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
 alignment = 1
 
-[node name="Footer" type="Label" parent="." unique_id=2046008386]
-layout_mode = 0
-anchor_left = 0.035
-anchor_top = 0.94
-anchor_right = 0.42
-anchor_bottom = 0.985
-theme_override_font_sizes/font_size = 13
-text = "WASD / Arrows   Navigate     ·     Enter   Select     ·     Esc   Back"
+[node name="Footer" type="Label" parent="SafeAreaMargin/MainLayout/LeftRail" unique_id=2046008386]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.867, 0.839, 0.784, 1)
+theme_override_colors/font_outline_color = Color(0.025, 0.028, 0.04, 0.92)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
+theme_override_constants/outline_size = 2
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 14
+text = "[ENTER] SELECT  ·  [↑↓] NAVIGATE"
+
+[node name="RightShowcaseSpacer" type="Control" parent="SafeAreaMargin/MainLayout" unique_id=12010206]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
 
 [node name="Blackout" type="ColorRect" parent="." unique_id=68489190]
 modulate = Color(1, 1, 1, 0)
 z_index = 20
-layout_mode = 0
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 color = Color(0, 0, 0, 1)
