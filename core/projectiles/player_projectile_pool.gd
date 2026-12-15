@@ -90,6 +90,7 @@ func spawn_volley(
 			offset_deg = lerpf(-span * 0.5, span * 0.5, float(i) / float(total - 1))
 		var shot_dir: Vector2 = dir.rotated(deg_to_rad(offset_deg))
 		var p: Dictionary = base_params.duplicate()
+		p["origin"] = origin
 		p["position"] = origin + shot_dir * 24.0
 		p["direction"] = shot_dir
 		var proj := spawn_shot(p)
@@ -100,6 +101,7 @@ func spawn_volley(
 		for flank_deg in [-25.0, 25.0]:
 			var f_dir: Vector2 = dir.rotated(deg_to_rad(flank_deg))
 			var fp: Dictionary = base_params.duplicate()
+			fp["origin"] = origin
 			fp["position"] = origin + f_dir * 24.0
 			fp["direction"] = f_dir
 			var fproj := spawn_shot(fp)

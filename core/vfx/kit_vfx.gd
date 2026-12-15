@@ -109,8 +109,11 @@ static func spawn_frost_trail_patch(parent: Node, world_pos: Vector2, radius: fl
 	patch.add_child(poly)
 
 	patch.body_entered.connect(func(body: Node2D) -> void:
-		if is_instance_valid(body) and body.has_method("apply_frost"):
-			body.apply_frost(slow_pct, 1.8)
+		if is_instance_valid(body):
+			if body.has_method("apply_frost"):
+				body.apply_frost(slow_pct, 1.8)
+			if body.has_method("apply_freeze"):
+				body.apply_freeze(1.5, 0.20)
 	)
 	parent.add_child(patch)
 
