@@ -173,5 +173,6 @@ if __name__ == "__main__":
         cells = [by_frame[f] for f in sorted(by_frame)]
         cols = CHARGE_COLUMNS if "_charge_" in name else len(cells)
         rows = [np.concatenate(cells[i:i + cols], 1) for i in range(0, len(cells), cols)]
-        Image.fromarray(np.concatenate(rows, 0)).save(os.path.join(OUT, name.lower() + ".png"), optimize=True)
+        folder = os.path.join(OUT, "..", "strips") if name.startswith("form_switch") else OUT     # Kyle's morph lives with his base strips
+        Image.fromarray(np.concatenate(rows, 0)).save(os.path.join(folder, name.lower() + ".png"), optimize=True)
     print(f"{CHAR}: {len(strips)} strips, {len(meta)} frames")
