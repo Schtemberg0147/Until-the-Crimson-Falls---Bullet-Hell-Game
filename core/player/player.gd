@@ -1776,6 +1776,8 @@ func _handle_combat_input(delta: float) -> void:
 				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.75, 0.65, 1.0, 0.9)
 
 			_get_active_bow_node().position = _default_bow_pos - Vector2(8.0 * ratio, 0.0)
+			if character_id == "shirou":
+				FormulaVfx.charge_aura(self, active_kit_id, ratio)
 
 			if ratio >= 1.0 and not _charge_ready_flashed:
 				_charge_ready_flashed = true
@@ -1795,6 +1797,7 @@ func _cancel_charge() -> void:
 	_melee_charge_time = 0.0
 	_ranged_charge_time = 0.0
 	_charge_ready_flashed = false
+	FormulaVfx.clear_aura(self)
 	if is_instance_valid(charge_bar):
 		charge_bar.visible = false
 		charge_bar.value = 0.0
@@ -2165,6 +2168,12 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 		var audio_kit: Node = get_node_or_null("/root/AudioManager")
 		if audio_kit != null and audio_kit.has_method("play"):
 			audio_kit.play("sfx_aura_cast" if active_kit_id == "ward" else "sfx_flask_shatter")
+		if is_charged: # a full-charge throw kicks back like the charged bow shot
+			_recoil_velocity = -aim_dir * 120.0
+			_apply_body_squash(Vector2(0.9, 1.08), 0.1)
+			var feel_kit: Node = get_node_or_null("/root/CombatFeel")
+			if feel_kit != null and feel_kit.has_method("shake_directional"):
+				feel_kit.shake_directional(-aim_dir, 4.0, 0.1)
 		_ranged_cooldown = (0.68 if is_charged else 0.82) / maxf(attack_speed * w_spd_mult, 0.1)
 		return
 
@@ -2351,7 +2360,15 @@ func _deploy_sanctum_kit(target_pos: Vector2, is_charged: bool, vengeful_mult: f
 	deploy.is_charged = is_charged
 	deploy.tick_damage = attack_damage * float(secondary_weapon.get("damage_mult", 0.65)) * (1.35 if is_charged else 1.0) * (1.25 if has_pike else 1.0) * vengeful_mult
 	deploy.owner_player = self
-	fx_parent.add_child(deploy)
+	# The formula only takes effect where the thrown flask lands. A full charge is thrown from overhead
+	# and bursts in its element as it leaves his hand.
+	var land := func() -> void:
+		if is_instance_valid(fx_parent):
+			fx_parent.add_child(deploy)
+	var hand: Vector2 = global_position + Vector2(0.0, -40.0 if is_charged else -22.0)
+	if is_charged:
+		ElementVfx.spawn_hit(fx_parent, hand, FormulaVfx.key_of(formula), (deploy.global_position - hand).angle(), 26.0)
+	FormulaVfx.throw(fx_parent, hand, deploy.global_position, formula, is_charged, land)
 
 
 func _on_kyle_aura_hit() -> void:

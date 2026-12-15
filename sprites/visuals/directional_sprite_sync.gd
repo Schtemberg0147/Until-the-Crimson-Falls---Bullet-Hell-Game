@@ -38,6 +38,7 @@ const MOVE_STRIPS: Dictionary = {
 ## Swapped in with the active element. Each root is listed with a sheet every one of its element folders has.
 const ELEMENT_SETS: Dictionary = {
 	DERIVED_ROOT: "strips/sword_run_s.png", # Frey's swords and bows (adult_mc/source/element_swords.py)
+	"res://sprites/characters/shirou/": "combat/bow3_s.png", # Shirou's throw effects (shirou/source/element_fx.py)
 }
 const ELEMENTS: PackedStringArray = ["fire", "ice", "wind", "lightning"]
 
@@ -161,7 +162,7 @@ func _element_texture(texture: Texture2D, base: String, root: String, sheets: Di
 	return swapped
 
 
-## Frey's sword is the one of her active element.
+## Frey's sword and Shirou's throw effects are the ones of the active element.
 func _sync_element() -> void:
 	var element: String = str(_body.get("active_element"))
 	if _element_frames.is_empty() or element == _element:
