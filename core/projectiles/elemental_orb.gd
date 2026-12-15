@@ -145,6 +145,8 @@ func _apply_element_hit(target: Node2D) -> void:
 			_deal_damage(target, damage, 90.0)
 			if target.has_method("apply_frost"):
 				target.apply_frost(0.65, 3.0)
+			if target.has_method("apply_freeze"):
+				target.apply_freeze(2.0, 0.45)
 
 		"wind":
 			_deal_damage(target, damage, 360.0)

@@ -82,10 +82,29 @@ func _physics_process(delta: float) -> void:
 	if _consumed:
 		return
 
+	var prev_pos: Vector2 = global_position
 	global_position += direction * speed * delta
+	_sweep_enemies_segment(prev_pos, global_position)
+	if _consumed:
+		return
 	_time_alive += delta
 	if _time_alive >= lifetime:
 		_consume()
+
+
+func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
+	var proj_r: float = (18.0 if is_spectral_wave else 11.0) * scale.x
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if _consumed:
+			break
+		var e := n as EnemyBase
+		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
+			continue
+		if e in _hit_bodies:
+			continue
+		var wr: Rect2 = e.get_hurt_world_rect().grow(proj_r)
+		if PooledProjectile._segment_intersects_rect_t(from_pos, to_pos, wr) >= 0.0:
+			_on_body_entered(e)
 
 
 func _on_area_entered(area: Area2D) -> void:

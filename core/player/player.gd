@@ -1722,6 +1722,8 @@ func _update_swing_phase(delta: float) -> void:
 		_swing_phase_timer -= delta
 		if _swing_phase_timer <= 0.0:
 			_execute_swing_active_snap()
+	elif _swing_phase == SwingPhase.ACTIVE:
+		_sweep_melee_arc()
 	elif _swing_phase == SwingPhase.RECOVERY:
 		_swing_phase_timer -= delta
 		if _swing_phase_timer <= 0.0:
@@ -1900,10 +1902,46 @@ func _execute_swing_active_snap() -> void:
 		_swing_tween.kill()
 
 	_swing_tween = create_tween()
-	_swing_tween.set_trans(Tween.TRANS_EXPO)
+	_swing_tween.set_trans(Tween.TRANS_CUBIC)
 	_swing_tween.set_ease(Tween.EASE_OUT)
 	_swing_tween.tween_property(self, "_swing_offset", end_angle, _pending_swing_duration)
 	_swing_tween.finished.connect(_on_swing_finished)
+
+	# Immediately sweep enemies in the melee arc so swings NEVER skip enemies on Frame 1
+	_sweep_melee_arc()
+
+
+func _sweep_melee_arc() -> void:
+	if _swing_phase != SwingPhase.ACTIVE or _is_mentor_tempest_active():
+		return
+	var total_scale: float = maxf(_pending_swing_scale, 0.75)
+	var reach: float = 82.0 * total_scale
+	var point_blank_r: float = 40.0 * clampf(total_scale, 1.0, 1.8)
+	var half_rad: float = deg_to_rad(_pending_swing_half_deg + 16.0)
+	var aim_vec: Vector2 = Vector2.from_angle(_aim_angle)
+
+	for n in get_tree().get_nodes_in_group("enemies"):
+		var e := n as EnemyBase
+		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
+			continue
+		if e in _hit_bodies:
+			continue
+		var wr: Rect2 = e.get_hurt_world_rect()
+		var closest_pt: Vector2 = Vector2(
+			clampf(global_position.x, wr.position.x, wr.position.x + wr.size.x),
+			clampf(global_position.y, wr.position.y, wr.position.y + wr.size.y)
+		)
+		var to_pt: Vector2 = closest_pt - global_position
+		var dist: float = to_pt.length()
+		if dist <= point_blank_r:
+			_on_slash_area_body_entered(e)
+			continue
+		if dist <= reach:
+			var center_vec: Vector2 = e.get_hurt_center_global() - global_position
+			var angle_diff_pt: float = absf(aim_vec.angle_to(to_pt))
+			var angle_diff_center: float = absf(aim_vec.angle_to(center_vec)) if center_vec.length_squared() > 1.0 else 0.0
+			if minf(angle_diff_pt, angle_diff_center) <= half_rad:
+				_on_slash_area_body_entered(e)
 
 
 func _on_swing_finished() -> void:
@@ -2334,9 +2372,14 @@ func apply_on_hit_buffs(target: Node2D, trigger_storm: bool = false, weapon_elem
 		var slow_pct: float = minf(0.70, 0.35 + 0.06 * float(frost_rank))
 		if target.has_method("apply_frost"):
 			target.apply_frost(slow_pct, 2.5)
+		if target.has_method("apply_freeze"):
+			var freeze_chance: float = 0.28 + 0.06 * float(frost_rank) + (0.15 if (_blessing_fx != null and _blessing_fx.has_b("flash_freeze")) else 0.0)
+			target.apply_freeze(2.0, clampf(freeze_chance, 0.0, 0.85))
 	elif frost_rank > 0 and target.has_method("apply_frost"):
 		var slow_pct: float = FROST_SLOW_TABLE[mini(frost_rank - 1, FROST_SLOW_TABLE.size() - 1)]
 		target.apply_frost(slow_pct, 2.5)
+		if target.has_method("apply_freeze"):
+			target.apply_freeze(1.6, 0.14 + 0.04 * float(frost_rank))
 
 	if effective_element == "lightning":
 		if randf() < 0.30 and target.has_method("apply_stun"):

@@ -53,6 +53,9 @@ var _hit_ids: Dictionary = {}
 var _target_enemy: Node2D = null
 var _pierce_count: int = 0
 var _circle_shape: CircleShape2D = null
+var _prev_pos: Vector2 = Vector2.ZERO
+var _pending_spawn_sweep: bool = false
+var _spawn_origin: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -79,6 +82,9 @@ func activate(params: Dictionary) -> void:
 	var d: Vector2 = params.get("direction", Vector2.RIGHT)
 	direction = d.normalized() if d.length_squared() > 0.0001 else Vector2.RIGHT
 	rotation = direction.angle()
+	_spawn_origin = params.get("origin", global_position)
+	_prev_pos = _spawn_origin
+	_pending_spawn_sweep = _spawn_origin.distance_squared_to(global_position) > 1.0
 
 	speed = float(params.get("speed", 540.0))
 	damage = float(params.get("damage", 16.0))
@@ -208,7 +214,13 @@ func _physics_process(delta: float) -> void:
 				direction = direction.lerp(desired, clampf(homing_turn_speed * delta, 0.0, 1.0)).normalized()
 				rotation = direction.angle()
 
+	var prev_pos: Vector2 = _spawn_origin if _pending_spawn_sweep else global_position
+	_pending_spawn_sweep = false
 	global_position += direction * speed * delta
+	_prev_pos = prev_pos
+	_sweep_enemies_segment(prev_pos, global_position)
+	if not active:
+		return
 	if leaves_frost_trail:
 		_frost_trail_timer -= delta
 		if _frost_trail_timer <= 0.0:
@@ -217,6 +229,73 @@ func _physics_process(delta: float) -> void:
 	_time_alive += delta
 	if _time_alive >= lifetime:
 		deactivate()
+
+
+func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
+	if not active:
+		return
+	var proj_r: float = (_circle_shape.radius if _circle_shape != null else 9.5) * clampf(size_scale, 0.65, 3.6) + 5.0
+	var hits: Array[Dictionary] = []
+	for n in get_tree().get_nodes_in_group("enemies"):
+		var e := n as EnemyBase
+		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
+			continue
+		if _hit_ids.has(e.get_instance_id()):
+			continue
+		var wr: Rect2 = e.get_hurt_world_rect().grow(proj_r)
+		var closest_t: float = _segment_intersects_rect_t(from_pos, to_pos, wr)
+		if closest_t >= 0.0:
+			hits.append({"enemy": e, "t": closest_t})
+	if hits.is_empty():
+		return
+	if hits.size() > 1:
+		hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a["t"]) < float(b["t"])
+		)
+	for entry in hits:
+		if not active:
+			break
+		var target_enemy := entry["enemy"] as Node2D
+		if is_instance_valid(target_enemy):
+			_on_body_entered(target_enemy)
+
+
+static func _segment_intersects_rect_t(a: Vector2, b: Vector2, rect: Rect2) -> float:
+	if rect.has_point(a):
+		return 0.0
+	var d: Vector2 = b - a
+	var t_min: float = 0.0
+	var t_max: float = 1.0
+	var r_min: Vector2 = rect.position
+	var r_max: Vector2 = rect.position + rect.size
+
+	if absf(d.x) < 0.0001:
+		if a.x < r_min.x or a.x > r_max.x:
+			return -1.0
+	else:
+		var inv_x: float = 1.0 / d.x
+		var tx1: float = (r_min.x - a.x) * inv_x
+		var tx2: float = (r_max.x - a.x) * inv_x
+		t_min = maxf(t_min, minf(tx1, tx2))
+		t_max = minf(t_max, maxf(tx1, tx2))
+		if t_min > t_max:
+			return -1.0
+
+	if absf(d.y) < 0.0001:
+		if a.y < r_min.y or a.y > r_max.y:
+			return -1.0
+	else:
+		var inv_y: float = 1.0 / d.y
+		var ty1: float = (r_min.y - a.y) * inv_y
+		var ty2: float = (r_max.y - a.y) * inv_y
+		t_min = maxf(t_min, minf(ty1, ty2))
+		t_max = minf(t_max, maxf(ty1, ty2))
+		if t_min > t_max:
+			return -1.0
+
+	if t_max >= 0.0 and t_min <= 1.0:
+		return maxf(0.0, t_min)
+	return -1.0
 
 
 func _on_area_entered(area: Area2D) -> void:
@@ -309,7 +388,11 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -> void:
-	var center: Vector2 = primary_body.global_position if is_instance_valid(primary_body) else global_position
+	var center: Vector2 = global_position
+	if primary_body is EnemyBase and is_instance_valid(primary_body):
+		center = primary_body.get_hurt_center_global()
+	elif is_instance_valid(primary_body):
+		center = primary_body.global_position
 	var blast_col: Color = Color("#ff6b2b")
 	if aoe_blast_type == "ice":
 		blast_col = Color("#5ce1ff")
@@ -337,8 +420,10 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 			elif aoe_blast_type == "ice":
 				if e.has_method("apply_frost"):
 					e.apply_frost(0.60, 2.8)
-				if e is EnemyBase and not e.is_boss:
-					e.apply_stun(0.45)
+				if e.has_method("apply_freeze"):
+					var freeze_dur: float = 2.25 if is_charged else 1.75
+					var freeze_chance: float = 0.72 if is_charged else 0.42
+					e.apply_freeze(freeze_dur, freeze_chance)
 			elif aoe_blast_type == "lightning":
 				if e is EnemyBase and not e.is_boss and is_charged:
 					e.apply_stun(0.30)

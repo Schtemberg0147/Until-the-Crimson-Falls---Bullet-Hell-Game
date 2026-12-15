@@ -28,7 +28,10 @@ const DEATH_POP_DURATION: float = 0.06
 const COLOR_STUNNED: Color = Color(1.0, 0.88, 0.45, 1.0)
 const COLOR_BURN_TINT: Color = Color(1.0, 0.48, 0.14, 1.0)
 const COLOR_FROST_TINT: Color = Color(0.32, 0.88, 1.0, 1.0)
+const COLOR_FROZEN_TINT: Color = Color(0.58, 0.93, 1.0, 1.0)
 const BURN_TICK_INTERVAL: float = 0.5
+
+static var _visual_bounds_cache: Dictionary = {}
 
 @export var visual_id: String = ""
 @export var is_boss: bool = false
@@ -75,6 +78,9 @@ var _burn_tick_accum: float = 0.0
 var _burn_damage_per_tick: float = 0.0
 var _frost_timer: float = 0.0
 var _frost_slow_percent: float = 0.0
+var _freeze_timer: float = 0.0
+var _ice_trap: IceCrystalTrap = null
+var _visual_local_rect: Rect2 = Rect2(-16.0, -24.0, 32.0, 40.0)
 
 
 func _ready() -> void:
@@ -88,6 +94,7 @@ func _ready() -> void:
 	if is_instance_valid(body_visual):
 		_default_body_color = body_visual.color
 	_load_visual_socket()
+	_refresh_visual_bounds()
 	_acquire_player()
 	if is_boss:
 		call_deferred("_emit_initial_boss_hp")
@@ -111,6 +118,9 @@ func set_visual_id(id: String) -> void:
 	visual_id = id
 	if is_inside_tree():
 		_load_visual_socket()
+		_refresh_visual_bounds()
+		if is_instance_valid(_ice_trap):
+			_ice_trap.setup_for_bounds(_visual_local_rect)
 
 
 func _resolve_visual_scene_path(id: String) -> String:
@@ -126,6 +136,8 @@ func _clear_custom_visual() -> void:
 	if _squash_tween and _squash_tween.is_valid():
 		_squash_tween.kill()
 		_squash_tween = null
+	if _freeze_timer > 0.0 or is_instance_valid(_ice_trap):
+		_break_ice_trap(true)
 	_flash_timer = 0.0
 	_flash_material = null
 	if is_instance_valid(_custom_visual):
@@ -218,6 +230,90 @@ func _show_placeholder_visuals() -> void:
 		body_visual.visible = true
 
 
+func _refresh_visual_bounds() -> void:
+	if is_instance_valid(_custom_sprite) and _custom_sprite.sprite_frames != null:
+		if not visual_id.is_empty() and _visual_bounds_cache.has(visual_id):
+			_visual_local_rect = _visual_bounds_cache[visual_id]
+			return
+		var computed: Rect2 = _measure_sprite_local_rect(_custom_sprite)
+		if computed.size.x >= 4.0 and computed.size.y >= 4.0:
+			_visual_local_rect = computed
+			if not visual_id.is_empty():
+				_visual_bounds_cache[visual_id] = computed
+			return
+
+	# Fallback to placeholder BodyVisual polygon extents
+	if is_instance_valid(body_visual) and body_visual.polygon.size() >= 3:
+		var min_v: Vector2 = body_visual.polygon[0]
+		var max_v: Vector2 = body_visual.polygon[0]
+		for pt in body_visual.polygon:
+			min_v.x = minf(min_v.x, pt.x)
+			min_v.y = minf(min_v.y, pt.y)
+			max_v.x = maxf(max_v.x, pt.x)
+			max_v.y = maxf(max_v.y, pt.y)
+		var sz: Vector2 = Vector2(maxf(max_v.x - min_v.x, 24.0), maxf(max_v.y - min_v.y, 28.0))
+		_visual_local_rect = Rect2(min_v + body_visual.position, sz)
+	else:
+		_visual_local_rect = Rect2(-16.0, -24.0, 32.0, 40.0)
+
+
+func _measure_sprite_local_rect(anim: AnimatedSprite2D) -> Rect2:
+	var frames: SpriteFrames = anim.sprite_frames
+	if frames == null:
+		return Rect2()
+	var sample_anim: StringName = &"idle_s" if frames.has_animation(&"idle_s") else (
+		anim.animation if frames.has_animation(anim.animation) else (
+			frames.get_animation_names()[0] if frames.get_animation_names().size() > 0 else &""
+		)
+	)
+	if sample_anim == &"" or frames.get_frame_count(sample_anim) <= 0:
+		return Rect2()
+	var tex: Texture2D = frames.get_frame_texture(sample_anim, 0)
+	if tex == null:
+		return Rect2()
+
+	var tex_size: Vector2 = tex.get_size()
+	var used: Rect2 = Rect2(Vector2.ZERO, tex_size)
+	var img: Image = tex.get_image()
+	if img != null and not img.is_empty():
+		var used_i: Rect2i = img.get_used_rect()
+		if used_i.size.x > 0 and used_i.size.y > 0:
+			used = Rect2(Vector2(used_i.position), Vector2(used_i.size))
+
+	var top_left: Vector2 = used.position
+	if anim.centered:
+		top_left -= tex_size * 0.5
+	top_left += anim.offset
+
+	var s_scale: Vector2 = anim.scale
+	if is_instance_valid(_custom_visual):
+		s_scale *= _custom_visual.scale
+	var origin: Vector2 = anim.position + (_custom_visual.position if is_instance_valid(_custom_visual) else Vector2.ZERO)
+	var final_pos: Vector2 = origin + top_left * s_scale
+	var final_size: Vector2 = used.size * Vector2(absf(s_scale.x), absf(s_scale.y))
+	return Rect2(final_pos, final_size)
+
+
+func get_visual_local_rect() -> Rect2:
+	return _visual_local_rect
+
+
+func get_hurt_center_global() -> Vector2:
+	return to_global(_visual_local_rect.get_center())
+
+
+func get_hurt_world_rect() -> Rect2:
+	var g_scale := Vector2(absf(global_scale.x), absf(global_scale.y))
+	var sz: Vector2 = Vector2(maxf(_visual_local_rect.size.x * g_scale.x, 26.0), maxf(_visual_local_rect.size.y * g_scale.y, 30.0))
+	var center: Vector2 = get_hurt_center_global()
+	return Rect2(center - sz * 0.5, sz)
+
+
+func get_hurt_radius_global() -> float:
+	var wr: Rect2 = get_hurt_world_rect()
+	return maxf(maxf(wr.size.x, wr.size.y) * 0.52, 18.0)
+
+
 func _play_custom_anim(preferred: String) -> void:
 	if _has_directional_sync or not is_instance_valid(_custom_sprite) or _custom_sprite.sprite_frames == null:
 		return
@@ -277,6 +373,17 @@ func _physics_process(delta: float) -> void:
 
 	if _contact_cooldown > 0.0:
 		_contact_cooldown = maxf(0.0, _contact_cooldown - delta)
+
+	# Frozen inside Ice Crystal: completely immobilized, cannot act or deal contact damage
+	if _freeze_timer > 0.0:
+		_freeze_timer = maxf(0.0, _freeze_timer - delta)
+		if is_instance_valid(_ice_trap):
+			_ice_trap.set_cracking(_freeze_timer <= 0.45)
+		velocity = _knockback_velocity * 0.35
+		move_and_slide()
+		if _freeze_timer <= 0.0:
+			_break_ice_trap(false)
+		return
 
 	if _stun_timer > 0.0:
 		_stun_timer = maxf(0.0, _stun_timer - delta)
@@ -366,6 +473,69 @@ func apply_frost(slow_percent: float, duration: float = 2.5) -> void:
 	_sync_body_color()
 
 
+func is_frozen() -> bool:
+	return _freeze_timer > 0.0
+
+
+func apply_freeze(duration: float = 2.0, chance: float = 1.0) -> bool:
+	if _is_dead or duration <= 0.0:
+		return false
+	# Bosses are immune to being frozen solid — they receive a crisp Frost slow instead
+	if is_boss:
+		apply_frost(0.42, maxf(duration, 2.5))
+		return false
+	if chance < 1.0 and randf() > chance:
+		return false
+
+	var was_frozen: bool = _freeze_timer > 0.0
+	_freeze_timer = maxf(_freeze_timer, duration)
+	_move_velocity = Vector2.ZERO
+	apply_frost(0.45, duration + 1.5)
+
+	if is_instance_valid(_custom_sprite):
+		_custom_sprite.pause()
+	if is_instance_valid(_custom_visual):
+		_custom_visual.set_process(false)
+
+	if not is_instance_valid(_ice_trap):
+		_ice_trap = IceCrystalTrap.new()
+		_ice_trap.name = "IceCrystalTrap"
+		add_child(_ice_trap)
+		_ice_trap.setup_for_bounds(_visual_local_rect)
+	_ice_trap.set_cracking(_freeze_timer <= 0.45)
+	if not was_frozen:
+		_ice_trap.play_erupt()
+		var audio: Node = get_node_or_null("/root/AudioManager")
+		if audio != null and audio.has_method("play"):
+			audio.play("sfx_crystal_shatter", randf_range(1.42, 1.62), -8.5)
+
+	_sync_body_color()
+	_on_stunned()
+	return true
+
+
+func _break_ice_trap(from_death: bool) -> void:
+	_freeze_timer = 0.0
+	if is_instance_valid(_ice_trap):
+		_ice_trap.queue_free()
+		_ice_trap = null
+
+	var fx_parent: Node = get_tree().get_first_node_in_group("projectiles_container")
+	if fx_parent == null:
+		fx_parent = get_parent()
+	if fx_parent != null:
+		var wr: Rect2 = get_hurt_world_rect()
+		IceCrystalTrap.spawn_shatter_vfx(fx_parent, wr.get_center(), wr.size, true)
+
+	if not from_death and not _is_dead:
+		if is_instance_valid(_custom_visual):
+			_custom_visual.set_process(true)
+		if is_instance_valid(_custom_sprite):
+			_custom_sprite.play()
+		apply_frost(0.35, 1.5)
+		_sync_body_color()
+
+
 func apply_stun(duration: float) -> void:
 	if _is_dead or duration <= 0.0:
 		return
@@ -391,6 +561,8 @@ func get_cooldown_rate() -> float:
 
 
 func _get_status_body_color() -> Color:
+	if _freeze_timer > 0.0:
+		return _default_body_color.lerp(COLOR_FROZEN_TINT, 0.58)
 	if _stun_timer > 0.0:
 		return COLOR_STUNNED
 	var col: Color = _default_body_color
@@ -402,6 +574,8 @@ func _get_status_body_color() -> Color:
 
 
 func _get_status_modulate_color() -> Color:
+	if _freeze_timer > 0.0:
+		return COLOR_FROZEN_TINT
 	if _stun_timer > 0.0:
 		return COLOR_STUNNED
 	var col: Color = Color.WHITE
@@ -569,6 +743,8 @@ func _die() -> void:
 	if _squash_tween and _squash_tween.is_valid():
 		_squash_tween.kill()
 		_squash_tween = null
+	if _freeze_timer > 0.0 or is_instance_valid(_ice_trap):
+		_break_ice_trap(true)
 
 	# Disable collisions immediately so dying enemies never hurt or block the player
 	var body_col := get_node_or_null("BodyCollision") as CollisionShape2D
