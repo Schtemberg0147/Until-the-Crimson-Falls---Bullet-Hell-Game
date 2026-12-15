@@ -13,19 +13,19 @@ DIRS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
 CELL = 256
 # First frame of each attack's hit; taps have no wind-up frames. Matches STRIKE in combat_render.py.
 STRIKE = {"sword1": 0, "sword2": 0, "sword3": 4, "bow1": 0, "bow2": 0, "bow3": 6}
-IDLE_FPS, RUN_FPS, ATTACK_FPS, DASH_FPS = 9.0, 16.0, 14.0, 22.0
+IDLE_FPS, RUN_FPS, ATTACK_FPS, DASH_FPS, FORM_FPS = 9.0, 16.0, 14.0, 22.0, 18.0
 
 
 def bake(scene: str, node: str, folder: str) -> None:
     root = SPRITES / "characters" / folder / "combat"
     textures, atlases, animations, counts = [], [], [], {}
 
-    def load(strip: str) -> list[str]:
+    def load(strip: str, sub: str = "combat") -> list[str]:
         """Register a strip's texture and atlas cells once; returns its cell ids in frame order."""
         if strip not in counts:
-            w, h = Image.open(root / f"{strip}.png").size
+            w, h = Image.open(root.parent / sub / f"{strip}.png").size
             counts[strip] = (w // CELL) * (h // CELL)
-            textures.append(f'[ext_resource type="Texture2D" path="res://sprites/characters/{folder}/combat/{strip}.png" id="{strip}"]')
+            textures.append(f'[ext_resource type="Texture2D" path="res://sprites/characters/{folder}/{sub}/{strip}.png" id="{strip}"]')
             for i in range(counts[strip]):
                 x, y = i % (w // CELL) * CELL, i // (w // CELL) * CELL
                 atlases.append(f'[sub_resource type="AtlasTexture" id="{strip}_{i}"]\natlas = ExtResource("{strip}")\n'
@@ -46,6 +46,8 @@ def bake(scene: str, node: str, folder: str) -> None:
             add(f"{attack}_{d}", still, ATTACK_FPS, False)
             add(f"{attack}_move_{d}", still[:strike] + load(f"{attack}_move_{d}"), ATTACK_FPS, False)
             if strike: add(f"{attack}_charge_{d}", load(f"{attack}_charge_{d}"), ATTACK_FPS, False)
+        if (root.parent / "strips" / f"form_switch_{d}.png").exists():      # Kyle's morph between kit forms
+            add(f"form_switch_{d}", load(f"form_switch_{d}", "strips"), FORM_FPS, False)
 
     strikes = ", ".join(f'"{k}": {v}' for k, v in STRIKE.items())
     text = "\n".join([

@@ -18,6 +18,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_n.png" id="bow3_n"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_n.png" id="bow3_move_n"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_n.png" id="bow3_charge_n"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_n.png" id="form_switch_n"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/idle_ne.png" id="idle_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/walk_ne.png" id="walk_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/dash_ne.png" id="dash_ne"]
@@ -35,6 +36,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_ne.png" id="bow3_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_ne.png" id="bow3_move_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_ne.png" id="bow3_charge_ne"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_ne.png" id="form_switch_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/idle_e.png" id="idle_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/walk_e.png" id="walk_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/dash_e.png" id="dash_e"]
@@ -52,6 +54,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_e.png" id="bow3_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_e.png" id="bow3_move_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_e.png" id="bow3_charge_e"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_e.png" id="form_switch_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/idle_se.png" id="idle_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/walk_se.png" id="walk_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/dash_se.png" id="dash_se"]
@@ -69,6 +72,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_se.png" id="bow3_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_se.png" id="bow3_move_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_se.png" id="bow3_charge_se"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_se.png" id="form_switch_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/idle_s.png" id="idle_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/walk_s.png" id="walk_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/dash_s.png" id="dash_s"]
@@ -86,6 +90,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_s.png" id="bow3_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_s.png" id="bow3_move_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_s.png" id="bow3_charge_s"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_s.png" id="form_switch_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/idle_sw.png" id="idle_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/walk_sw.png" id="walk_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/dash_sw.png" id="dash_sw"]
@@ -103,6 +108,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_sw.png" id="bow3_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_sw.png" id="bow3_move_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_sw.png" id="bow3_charge_sw"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_sw.png" id="form_switch_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/idle_w.png" id="idle_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/walk_w.png" id="walk_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/dash_w.png" id="dash_w"]
@@ -120,6 +126,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_w.png" id="bow3_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_w.png" id="bow3_move_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_w.png" id="bow3_charge_w"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_w.png" id="form_switch_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/idle_nw.png" id="idle_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/walk_nw.png" id="walk_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/dash_nw.png" id="dash_nw"]
@@ -137,6 +144,7 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_nw.png" id="bow3_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_move_nw.png" id="bow3_move_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/mentor/combat/bow3_charge_nw.png" id="bow3_charge_nw"]
+[ext_resource type="Texture2D" path="res://sprites/characters/mentor/strips/form_switch_nw.png" id="form_switch_nw"]
 
 [sub_resource type="AtlasTexture" id="idle_n_0"]
 atlas = ExtResource("idle_n")
@@ -766,6 +774,22 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_n")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="form_switch_n_0"]
+atlas = ExtResource("form_switch_n")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_n_1"]
+atlas = ExtResource("form_switch_n")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_n_2"]
+atlas = ExtResource("form_switch_n")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_n_3"]
+atlas = ExtResource("form_switch_n")
+region = Rect2(768, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_ne_0"]
 atlas = ExtResource("idle_ne")
 region = Rect2(0, 0, 256, 256)
@@ -1393,6 +1417,22 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_ne_23"]
 atlas = ExtResource("bow3_charge_ne")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_ne_0"]
+atlas = ExtResource("form_switch_ne")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_ne_1"]
+atlas = ExtResource("form_switch_ne")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_ne_2"]
+atlas = ExtResource("form_switch_ne")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_ne_3"]
+atlas = ExtResource("form_switch_ne")
+region = Rect2(768, 0, 256, 256)
 
 [sub_resource type="AtlasTexture" id="idle_e_0"]
 atlas = ExtResource("idle_e")
@@ -2022,6 +2062,22 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_e")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="form_switch_e_0"]
+atlas = ExtResource("form_switch_e")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_e_1"]
+atlas = ExtResource("form_switch_e")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_e_2"]
+atlas = ExtResource("form_switch_e")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_e_3"]
+atlas = ExtResource("form_switch_e")
+region = Rect2(768, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_se_0"]
 atlas = ExtResource("idle_se")
 region = Rect2(0, 0, 256, 256)
@@ -2649,6 +2705,22 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_se_23"]
 atlas = ExtResource("bow3_charge_se")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_se_0"]
+atlas = ExtResource("form_switch_se")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_se_1"]
+atlas = ExtResource("form_switch_se")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_se_2"]
+atlas = ExtResource("form_switch_se")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_se_3"]
+atlas = ExtResource("form_switch_se")
+region = Rect2(768, 0, 256, 256)
 
 [sub_resource type="AtlasTexture" id="idle_s_0"]
 atlas = ExtResource("idle_s")
@@ -3278,6 +3350,22 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_s")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="form_switch_s_0"]
+atlas = ExtResource("form_switch_s")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_s_1"]
+atlas = ExtResource("form_switch_s")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_s_2"]
+atlas = ExtResource("form_switch_s")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_s_3"]
+atlas = ExtResource("form_switch_s")
+region = Rect2(768, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_sw_0"]
 atlas = ExtResource("idle_sw")
 region = Rect2(0, 0, 256, 256)
@@ -3905,6 +3993,22 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_sw_23"]
 atlas = ExtResource("bow3_charge_sw")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_sw_0"]
+atlas = ExtResource("form_switch_sw")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_sw_1"]
+atlas = ExtResource("form_switch_sw")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_sw_2"]
+atlas = ExtResource("form_switch_sw")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_sw_3"]
+atlas = ExtResource("form_switch_sw")
+region = Rect2(768, 0, 256, 256)
 
 [sub_resource type="AtlasTexture" id="idle_w_0"]
 atlas = ExtResource("idle_w")
@@ -4534,6 +4638,22 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_w")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="form_switch_w_0"]
+atlas = ExtResource("form_switch_w")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_w_1"]
+atlas = ExtResource("form_switch_w")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_w_2"]
+atlas = ExtResource("form_switch_w")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_w_3"]
+atlas = ExtResource("form_switch_w")
+region = Rect2(768, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_nw_0"]
 atlas = ExtResource("idle_nw")
 region = Rect2(0, 0, 256, 256)
@@ -5161,6 +5281,22 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_nw_23"]
 atlas = ExtResource("bow3_charge_nw")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_nw_0"]
+atlas = ExtResource("form_switch_nw")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_nw_1"]
+atlas = ExtResource("form_switch_nw")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_nw_2"]
+atlas = ExtResource("form_switch_nw")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="form_switch_nw_3"]
+atlas = ExtResource("form_switch_nw")
+region = Rect2(768, 0, 256, 256)
 
 [sub_resource type="SpriteFrames" id="frames"]
 animations = [{
@@ -5810,6 +5946,23 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("form_switch_n_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_n_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_n_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_n_3")
+}],
+"loop": false,
+"name": &"form_switch_n",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_ne_0")
 }, {
 "duration": 1.0,
@@ -6451,6 +6604,23 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_ne",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("form_switch_ne_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_ne_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_ne_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_ne_3")
+}],
+"loop": false,
+"name": &"form_switch_ne",
+"speed": 18.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -7098,6 +7268,23 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("form_switch_e_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_e_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_e_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_e_3")
+}],
+"loop": false,
+"name": &"form_switch_e",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_se_0")
 }, {
 "duration": 1.0,
@@ -7739,6 +7926,23 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_se",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("form_switch_se_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_se_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_se_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_se_3")
+}],
+"loop": false,
+"name": &"form_switch_se",
+"speed": 18.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -8386,6 +8590,23 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("form_switch_s_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_s_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_s_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_s_3")
+}],
+"loop": false,
+"name": &"form_switch_s",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_sw_0")
 }, {
 "duration": 1.0,
@@ -9027,6 +9248,23 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_sw",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("form_switch_sw_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_sw_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_sw_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_sw_3")
+}],
+"loop": false,
+"name": &"form_switch_sw",
+"speed": 18.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -9674,6 +9912,23 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("form_switch_w_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_w_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_w_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_w_3")
+}],
+"loop": false,
+"name": &"form_switch_w",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_nw_0")
 }, {
 "duration": 1.0,
@@ -10315,6 +10570,23 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_nw",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("form_switch_nw_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_nw_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_nw_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("form_switch_nw_3")
+}],
+"loop": false,
+"name": &"form_switch_nw",
+"speed": 18.0
 }]
 
 [node name="MentorVisual" type="Node2D"]

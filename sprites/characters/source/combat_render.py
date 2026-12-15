@@ -333,13 +333,20 @@ if CHAR == "kyle":
                      thL=(-0.25, -0.05, 0), shL=0.55, thR=(0.20, 0.05, 0), shR=0.65, pow=1.4, stream=2.0)),
             (4, dict(hrot=(0.40, 0, 0), chest=(0.20, 0, 0.15), head=(-0.40, 0, -0.1), uaR=(-1.0, 0.15, 0.0), faR=-0.4, uaL=(0.4, -0.3, 0), faL=-0.6,
                      thL=(-0.60, -0.05, 0), shL=0.75, thR=(0.30, 0.05, 0), shR=0.4, pow=1.15, stream=1.4))]),
+        # form switch (~0.22 s): gather the stump to the chest, flare, snap forward, settle back into the ready stance
+        "form_switch": (4, [
+            (0, dict(lunge(0.25, -0.15), chest=(0.10, 0, -0.35), uaR=(-0.55, 0.30, 0.70), faR=-1.55, crouch=0.06, pow=0.75, stream=0.1, **GUARD)),
+            (1, dict(lunge(0.35, -0.25), chest=(0.16, 0, -0.45), uaR=(-0.70, 0.35, 0.55), faR=-1.75, crouch=0.08, pow=1.45, stream=0.6, **GUARD)),
+            (2, dict(lunge(0.80, 0.20), chest=(0.18, 0, 0.35), uaR=(-1.35, 0.0, -0.10), faR=-0.10, crouch=0.03, pow=1.75, stream=1.6, **GUARD)),
+            (3, {})]),
     }
     # frame: (trail from, to, opacity) and frame: (kind, size, opacity)
     TRAILS = {"sword1": SWING, "sword2": SWING, "bow2": SWING,
               "sword3": {4: (3.0, 4.0, 1.0), 5: (3.2, 5.0, 1.0), 6: (3.9, 5.0, 0.75), 7: (4.4, 5.0, 0.4)}}
     BURSTS = {"sword3": {5: ("ground", 0.55, 1.0), 6: ("ground", 0.80, 0.8), 7: ("ground", 0.98, 0.45)},
               "bow1": {1: ("palm", 0.34, 1.0), 2: ("palm", 0.46, 0.66), 3: ("palm", 0.54, 0.33)},
-              "bow3": {7: ("palm", 0.60, 1.0), 8: ("palm", 0.78, 0.75), 9: ("palm", 0.90, 0.4)}}
+              "bow3": {7: ("palm", 0.60, 1.0), 8: ("palm", 0.78, 0.75), 9: ("palm", 0.90, 0.4)},
+              "form_switch": {0: ("palm", 0.16, 0.7), 1: ("palm", 0.30, 1.0), 2: ("palm", 0.48, 0.8)}}
     TRAIL_WIDTH = {"sword1": 0.085, "sword2": 0.085, "sword3": 0.15, "bow2": 0.085}
     tips = claw_tips
 else:
@@ -437,6 +444,7 @@ ANIM = {"idle": 8, "walk": 8, "dash": KEYS["dash"][0]}
 for a in ("sword1", "sword2", "sword3", "bow1", "bow2", "bow3"):
     ANIM[a] = KEYS[a][0]; ANIM[a + "_move"] = KEYS[a][0]
     if a in STRIKE: ANIM[a + "_charge"] = STRIKE[a] * PHASES
+if "form_switch" in KEYS: ANIM["form_switch"] = KEYS["form_switch"][0]     # Kyle only
 
 
 def resolve(anim, f):

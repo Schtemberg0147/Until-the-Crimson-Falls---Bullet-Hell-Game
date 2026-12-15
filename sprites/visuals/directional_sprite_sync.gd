@@ -51,6 +51,10 @@ var _hold_time: float = 0.0
 var _dash_time: float = 0.0
 var _stride_time: float = 0.0
 var _was_dashing: bool = false
+var _special: String = ""
+var _special_time: float = 0.0
+var _special_length: float = 0.0
+var _was_morphing: bool = false
 var _last_pos: Vector2 = Vector2.ZERO
 var _pos: Vector2 = Vector2.ZERO
 
@@ -153,6 +157,23 @@ func _physics_process(delta: float) -> void:
 			_show("dash", mini(int(_dash_time * DASH_FPS), _sprite.sprite_frames.get_frame_count(dash_key) - 1))
 			return
 
+	# Kyle's form switch: core/ sets _is_morphing for the morph delay and clears it early on a dash.
+	var morphing: bool = _body.get("_is_morphing") == true
+	if morphing and not _was_morphing:
+		var morph_time: Variant = _body.get("_morph_timer")
+		play_action("form_switch", morph_time if morph_time is float else 0.22)
+	elif not morphing and _special == "form_switch":
+		_special = ""
+	_was_morphing = morphing
+	if not _special.is_empty():
+		_special_time += delta
+		var special_key: String = "%s_%s" % [_special, _dir]
+		if _special_time < _special_length and _sprite.sprite_frames.has_animation(special_key):
+			var count: int = _sprite.sprite_frames.get_frame_count(special_key)
+			_show(_special, mini(int(_special_time / _special_length * count), count - 1))
+			return
+		_special = ""
+
 	if charge >= 0.0:
 		var pose: String = "bow3" if _body._charging_ranged else "sword3"
 		var wind_up: int
@@ -187,6 +208,13 @@ func _physics_process(delta: float) -> void:
 	var key: String = "%s_%s" % [anim, _dir]
 	if _sprite.sprite_frames.has_animation(key): # otherwise leave core's walk/idle + flip_h in charge
 		_show(anim, int(_time * _sprite.sprite_frames.get_animation_speed(key)) % _sprite.sprite_frames.get_frame_count(key))
+
+
+## Plays "<action>_<dir>" once, stretched over duration seconds, until it ends or a dash cuts in.
+func play_action(action: String, duration: float) -> void:
+	_special = action
+	_special_time = 0.0
+	_special_length = maxf(duration, 0.05)
 
 
 ## While the feet are carrying him, swap in the strip that strides instead of standing planted.

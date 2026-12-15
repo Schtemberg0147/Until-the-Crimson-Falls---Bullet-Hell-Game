@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://sprites/vfx/weapons/weapon_greatsword.png" id="texture"]
+
+[node name="WeaponGreatswordVisual" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("texture")
+offset = Vector2(24, 0)
