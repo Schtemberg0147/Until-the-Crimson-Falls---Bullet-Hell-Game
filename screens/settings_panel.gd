@@ -23,7 +23,7 @@ func _ready() -> void:
 	_choice(left, "Flash Intensity", "flash_intensity", ["Normal", "Reduced"])
 	var right := VBoxContainer.new(); right.size_flags_horizontal = Control.SIZE_EXPAND_FILL; columns.add_child(right)
 	right.add_child(UI.label("CONTROLS", 20, true))
-	right.add_child(UI.label("[WASD]  Move\n[LMB]  Primary attack\n[RMB]  Secondary attack\n[SPACE]  Parry / Block\n[1/2/3]  Choose blessing\n[ESC]  Pause / Back", 17))
+	right.add_child(UI.label("[WASD]  Move\n[LMB]  Primary attack\n[RMB]  Secondary attack\n[SPACE]  Parry / Block\n[1 / 2 / 3 / 4]  Active Kit Slot\n[1 / 2 / 3 / 4]  Quick Blessing Pick\n[ESC]  Pause / Back", 17))
 	var done := UI.button("◇  BACK", _dismiss); done.theme = THEME; content.add_child(done); done.grab_focus()
 
 func _add_volume(content: VBoxContainer, bus_name: String) -> void:

@@ -4,8 +4,8 @@ const UI = preload("res://screens/menu_ui.gd")
 const PREFS = preload("res://screens/screen_preferences.gd")
 const AUDIO = preload("res://screens/screen_audio.gd")
 const PORTRAITS := [
-	preload("res://screens/assets/ui/frey_portrait.png"),
-	preload("res://screens/assets/ui/kyle_portrait.png")
+	preload("res://screens/assets/menu/characters/frey_portrait.png"),
+	preload("res://screens/assets/menu/characters/kyle_portrait.png")
 ]
 const CHARACTERS := ["adult_mc", "mentor"]
 const CARDS := [

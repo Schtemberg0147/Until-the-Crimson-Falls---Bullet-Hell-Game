@@ -4,7 +4,7 @@ const UI = preload("res://screens/menu_ui.gd")
 const PREFS = preload("res://screens/screen_preferences.gd")
 const AUDIO = preload("res://screens/screen_audio.gd")
 const SETTINGS = preload("res://screens/settings_panel.gd")
-const ART := "res://assets/ui/menu/"
+const ART := "res://screens/assets/menu/"
 const ARENA := "res://core/game_arena.tscn"
 const IDS := [
 	["frey", "kyle", "shirou"],
@@ -20,8 +20,9 @@ const NOTES := [
 const ROWS := ["CHARACTER", "PRIMARY   /   LMB", "SECONDARY   /   RMB"]
 
 @onready var column: VBoxContainer = $Column
+@onready var game_logo: TextureRect = $GameLogo
 @onready var stage: Node2D = $CharacterStage
-@onready var weather: CanvasModulate = $Courtyard/Weather
+@onready var endless_background: TextureRect = $Courtyard/EndlessBackground
 @onready var animator: AnimationPlayer = $CharacterStage/AnimationPlayer
 var picks: Array[int] = [0, 0, 0]
 var tiles: Array = []
@@ -37,20 +38,29 @@ var slide: Tween
 var tint: Tween
 var flash: Tween
 var stage_scale := 1.0
+var body_height := 90.0
+var hovering_endless := false
+var endless_preview := false
+var transparent_focus := StyleBoxEmpty.new()
+const STAGE_POSITION := Vector2(0.735, 0.88)
 
 func _ready() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	PREFS.apply()
 	add_child(AUDIO.new())
-	for state: String in ["normal", "focused", "pressed", "disabled"]:
+	for state: String in ["idle", "hover", "focused", "pressed", "disabled", "normal_mode", "endless_mode"]:
 		var box := StyleBoxTexture.new()
-		box.texture = load(ART + "buttons/" + state + ".png")
+		var source := load(ART + "buttons/button_" + state + ".png") as Texture2D
+		var cropped := AtlasTexture.new()
+		cropped.atlas = source
+		cropped.region = source.get_image().get_used_rect()
+		box.texture = cropped
 		for side in [SIDE_LEFT, SIDE_RIGHT]:
-			box.set_texture_margin(side, 17)
+			box.set_texture_margin(side, 88)
 			box.set_content_margin(side, 18)
 		for side in [SIDE_TOP, SIDE_BOTTOM]:
-			box.set_texture_margin(side, 4)
+			box.set_texture_margin(side, 14)
 			box.set_content_margin(side, 6)
 		skins[state] = box
 	picks[0] = maxi(0, IDS[0].find(GameState.get_canonical_character_id()))
@@ -59,19 +69,29 @@ func _ready() -> void:
 	resized.connect(_layout_stage)
 	_layout_stage()
 	_update_stage(false)
-	$CharacterStage/CharacterBodySocket.offset = Vector2(0, -54)
 	$CharacterStage/PrimaryHandSocket.position = Vector2(21, -53)
 	$CharacterStage/SecondaryBackSocket.position = Vector2(-16, -65)
 	animator.play("idle")
-	_main(false)
+	_main()
 
 
 func _layout_stage() -> void:
 	if launching:
 		return
-	stage_scale = minf(size.y / 220.0, size.x / 375.0)
+	stage_scale = minf(size.y * 0.86, size.x * 0.52) / 1536.0
 	stage.scale = Vector2.ONE * stage_scale
-	stage.position = size * Vector2(0.745, 0.86)
+	stage.position = size * Vector2(0.75, 0.52)
+	if not loadout and column.get_child_count() > 0:
+		_size_menu_buttons()
+
+
+func _size_menu_buttons() -> void:
+	var available_height := size.y * (column.anchor_bottom - column.anchor_top)
+	var button_height := minf(size.x * 0.358 / 5.2, (available_height - 65.0) / 5.0)
+	for child in column.get_children():
+		if child is Button:
+			child.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			child.custom_minimum_size = Vector2(button_height * 5.2, button_height)
 
 
 func _clear_column() -> void:
@@ -82,34 +102,89 @@ func _clear_column() -> void:
 	notes.clear()
 
 
-func _main(from_endless: bool) -> void:
+func _main() -> void:
 	loadout = false
+	_set_weapon_preview(false)
 	_clear_column()
-	var title := UI.label("UNTIL THE\nCRIMSON FALLS", 44, true)
-	column.add_child(title)
-	var play := _action(column, "PLAY", _open_loadout.bind(false))
-	var abyss := _action(column, "ENDLESS MODE", _open_loadout.bind(true))
+	game_logo.show()
+	$MenuRule.show()
+	column.anchor_top = $MenuRule.anchor_bottom
+	hovering_endless = false
+	var play := _action(column, "PLAY", _open_loadout.bind(false), "normal_mode")
+	var abyss := _action(column, "ENDLESS MODE", _open_loadout.bind(true), "endless_mode")
 	abyss.disabled = not GameState.endless_unlocked
+	abyss.mouse_entered.connect(func() -> void:
+		hovering_endless = true
+		_refresh_preview(abyss)
+	)
+	abyss.mouse_exited.connect(func() -> void:
+		hovering_endless = false
+		if not loadout and column.visible:
+			_tint(false)
+	)
+	abyss.focus_entered.connect(_refresh_preview.bind(abyss))
+	abyss.focus_exited.connect(_refresh_preview.bind(abyss))
 	if abyss.disabled:
 		column.add_child(UI.label("Clear 15:00 to Unlock", 13))
 	_action(column, "ACHIEVEMENTS", _achievements)
 	_action(column, "SETTINGS", _settings)
 	_action(column, "EXIT", _confirm_exit)
-	(abyss if from_endless and not abyss.disabled else play).grab_focus()
+	for child in column.get_children():
+		if child is Button:
+			child.custom_minimum_size.y = 54
+			child.add_theme_font_size_override("font_size", 17)
+	play.grab_focus()
 	_tint(false)
+	_size_menu_buttons()
 
+func _refresh_preview(abyss: Button) -> void:
+	if not loadout and column.visible and not abyss.is_queued_for_deletion():
+		_tint(hovering_endless or abyss.has_focus())
 
-func _action(parent: Container, caption: String, callback: Callable) -> Button:
+func _action(parent: Container, caption: String, callback: Callable, idle_skin: String = "idle") -> Button:
 	var button := UI.button(caption, callback)
-	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var skin := state
-		if state == "hover":
-			skin = "normal"
-		elif state == "focus":
-			skin = "focused"
-		button.add_theme_stylebox_override(state, skins[skin])
+	button.add_theme_stylebox_override("normal", skins[idle_skin])
+	button.add_theme_stylebox_override("hover", skins["endless_mode" if idle_skin == "endless_mode" else "hover"])
+	button.add_theme_stylebox_override("pressed", skins["pressed"])
+	button.add_theme_stylebox_override("disabled", skins["disabled"])
+	button.add_theme_stylebox_override("focus", transparent_focus)
+	button.focus_entered.connect(func() -> void:
+		button.add_theme_stylebox_override("normal", skins["endless_mode" if idle_skin == "endless_mode" else "focused"])
+	)
+	button.focus_exited.connect(func() -> void:
+		button.add_theme_stylebox_override("normal", skins[idle_skin])
+	)
 	parent.add_child(button)
 	UI.expand(button)
+	if parent == column and not loadout:
+		var artwork := TextureRect.new()
+		artwork.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		artwork.stretch_mode = TextureRect.STRETCH_SCALE
+		artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		artwork.show_behind_parent = true
+		button.add_child(artwork)
+		for state in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		button.draw.connect(func() -> void:
+			var texture_state := idle_skin
+			if button.disabled:
+				texture_state = "disabled"
+			elif button.is_pressed():
+				texture_state = "pressed"
+			elif button.has_focus():
+				texture_state = "endless_mode" if idle_skin == "endless_mode" else "focused"
+			elif button.is_hovered():
+				texture_state = "hover"
+			artwork.texture = skins[texture_state].texture
+		)
+		# Focus changes must preserve the aspect-fitted artwork.
+		for connection in button.focus_entered.get_connections():
+			button.focus_entered.disconnect(connection.callable)
+		for connection in button.focus_exited.get_connections():
+			button.focus_exited.disconnect(connection.callable)
+		button.focus_entered.connect(button.queue_redraw)
+		button.focus_exited.connect(button.queue_redraw)
 	return button
 
 
@@ -119,6 +194,10 @@ func _open_loadout(is_endless: bool) -> void:
 	endless = is_endless
 	GameState.is_endless = endless
 	loadout = true
+	_set_weapon_preview(true)
+	game_logo.hide()
+	$MenuRule.hide()
+	column.anchor_top = game_logo.anchor_top
 	_clear_column()
 	column.add_child(UI.label("CHOOSE YOUR LOADOUT", 31, true))
 	column.add_child(UI.label("ENDLESS · ABYSS" if endless else "STANDARD · 15:00", 14))
@@ -174,11 +253,23 @@ func _texture_path(group: int, index: int, portrait: bool = false) -> String:
 		return ART + "characters/" + id + ("_portrait.png" if portrait else ".png")
 	return ART + "characters/weapons/" + id + ".png"
 
+func _set_weapon_preview(enabled: bool) -> void:
+	$CharacterStage/MenuProtagonist.visible = not enabled
+	$CharacterStage/CharacterBodySocket.visible = enabled
+	$CharacterStage/SecondaryBackSocket.visible = enabled
+	$CharacterStage/PrimaryHandSocket.visible = enabled
+
 
 func _update_stage(highlight: bool) -> void:
 	var sockets := [$CharacterStage/CharacterBodySocket, $CharacterStage/PrimaryHandSocket, $CharacterStage/SecondaryBackSocket]
 	for group in 3:
 		sockets[group].texture = load(_texture_path(group, picks[group]))
+	var body := $CharacterStage/CharacterBodySocket as Sprite2D
+	var bounds := body.texture.get_image().get_used_rect()
+	if bounds.has_area():
+		body_height = float(bounds.size.y)
+		body.offset = body.texture.get_size() * 0.5 - Vector2(bounds.get_center().x, bounds.end.y)
+	_layout_stage()
 	if highlight:
 		if flash:
 			flash.kill()
@@ -198,14 +289,17 @@ func _enter_column() -> void:
 
 
 func _tint(abyss: bool) -> void:
+	if endless_preview == abyss:
+		return
+	endless_preview = abyss
 	if tint:
 		tint.kill()
-	tint = create_tween()
-	tint.tween_property(weather, "color", Color("#e07178") if abyss else Color.WHITE, 0.35)
+	tint = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tint.tween_property(endless_background, "modulate:a", 1.0 if abyss else 0.0, 0.5)
 
 
 func _back() -> void:
-	_main(endless)
+	_main()
 	_enter_column()
 
 
@@ -233,7 +327,7 @@ func _start() -> void:
 
 
 func _leap_pose(t: float) -> void:
-	var point := Vector2(0.745, 0.86).lerp(Vector2(0.71, 0.215), t)
+	var point := STAGE_POSITION.lerp(Vector2(0.71, 0.215), t)
 	point.y -= 0.19 * sin(PI * t)
 	stage.position = point * size
 	stage.scale = Vector2(1.09, 0.80).lerp(Vector2.ONE * 0.045, t) * stage_scale
@@ -241,6 +335,8 @@ func _leap_pose(t: float) -> void:
 
 func _open_overlay() -> void:
 	restore = get_viewport().gui_get_focus_owner()
+	game_logo.hide()
+	$MenuRule.hide()
 	column.hide()
 	$Footer.hide()
 
@@ -248,6 +344,8 @@ func _open_overlay() -> void:
 func _restore_column() -> void:
 	overlay = null
 	settings_open = false
+	game_logo.visible = not loadout
+	$MenuRule.visible = not loadout
 	column.show()
 	$Footer.show()
 	if is_instance_valid(restore):
@@ -297,6 +395,12 @@ func _input(event: InputEvent) -> void:
 	if launching:
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A:
+		var focused_button := get_viewport().gui_get_focus_owner() as Button
+		if focused_button and column.is_ancestor_of(focused_button) and not focused_button.disabled:
+			get_viewport().set_input_as_handled()
+			focused_button.pressed.emit()
+			return
 	if event is InputEventKey and event.pressed:
 		var nav := {KEY_W: SIDE_TOP, KEY_A: SIDE_LEFT, KEY_S: SIDE_BOTTOM, KEY_D: SIDE_RIGHT}
 		if nav.has(event.physical_keycode) or nav.has(event.keycode):
@@ -308,7 +412,8 @@ func _input(event: InputEvent) -> void:
 				if next:
 					next.grab_focus()
 			return
-	if settings_open or event.is_echo() or not event.is_action_pressed("ui_cancel"):
+	var pad_back: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
+	if settings_open or event.is_echo() or not (event.is_action_pressed("ui_cancel") or pad_back):
 		return
 	get_viewport().set_input_as_handled()
 	if is_instance_valid(overlay):
