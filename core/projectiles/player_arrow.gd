@@ -51,6 +51,8 @@ func _configure_visuals() -> void:
 		visual_scale *= 1.38
 	if is_vengeful_crit:
 		visual_scale *= 1.4
+	if is_instance_valid(owner_player) and "aoe_size_multiplier" in owner_player:
+		visual_scale *= float(owner_player.aoe_size_multiplier)
 
 	var elem_color: Color = ELEMENT_COLORS.get(element_type, Color("#ff6b2b"))
 	var core_color: Color = Color(1.0, 1.0, 1.0, 1.0) if is_charged else elem_color.lerp(Color.WHITE, 0.65)
@@ -111,7 +113,7 @@ func _on_body_entered(body: Node2D) -> void:
 		_hit_bodies.append(body)
 		body.set_meta("last_hit_by", "player")
 		if body is EnemyBase:
-			body.take_damage(damage, direction, knockback_force)
+			body.take_damage(damage, direction, knockback_force, is_vengeful_crit)
 		elif body.has_method("take_damage"):
 			body.take_damage(damage)
 

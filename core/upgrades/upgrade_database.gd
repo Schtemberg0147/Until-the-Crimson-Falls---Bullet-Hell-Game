@@ -113,20 +113,94 @@ const UPGRADES: Dictionary = {
 	},
 }
 
+# Infinitely stackable Eclipse Mastery fallback cards (fill any slot when finite pool < 3)
+const MASTERY_UPGRADES: Dictionary = {
+	"mastery_might": {
+		"id": "mastery_might",
+		"name": "Mastery: Might",
+		"category": "Eclipse Mastery",
+		"max_rank": -1,
+		"is_infinite": true,
+		"description": "+15% Base Damage (stackable infinitely).",
+	},
+	"mastery_velocity": {
+		"id": "mastery_velocity",
+		"name": "Mastery: Velocity",
+		"category": "Eclipse Mastery",
+		"max_rank": -1,
+		"is_infinite": true,
+		"description": "+12% Attack Speed & Draw Speed (stackable infinitely).",
+	},
+	"mastery_force": {
+		"id": "mastery_force",
+		"name": "Mastery: Force",
+		"category": "Eclipse Mastery",
+		"max_rank": -1,
+		"is_infinite": true,
+		"description": "+25% Knockback & +10% AoE/Projectile Size (stackable infinitely).",
+	},
+	"mastery_reach": {
+		"id": "mastery_reach",
+		"name": "Mastery: Reach",
+		"category": "Eclipse Mastery",
+		"max_rank": -1,
+		"is_infinite": true,
+		"description": "+20% Pickup Radius & +6% Move Speed (stackable infinitely).",
+	},
+	"mastery_vitality": {
+		"id": "mastery_vitality",
+		"name": "Mastery: Vitality",
+		"category": "Eclipse Mastery",
+		"max_rank": -1,
+		"is_infinite": true,
+		"description": "+20 Max HP & Instant Heal 25 HP (stackable infinitely).",
+	},
+}
+
 
 static func get_upgrade(upgrade_id: String) -> Dictionary:
-	return UPGRADES.get(upgrade_id, {})
+	if UPGRADES.has(upgrade_id):
+		return UPGRADES[upgrade_id]
+	if MASTERY_UPGRADES.has(upgrade_id):
+		return MASTERY_UPGRADES[upgrade_id]
+	return {}
 
 
-static func get_random_choices(current_ranks: Dictionary, count: int = 3) -> Array:
+static func is_mastery(upgrade_id: String) -> bool:
+	return MASTERY_UPGRADES.has(upgrade_id)
+
+
+static func get_mastery_choices(count: int = 3, exclude_ids: Array = []) -> Array:
+	var pool: Array = []
+	for mid in MASTERY_UPGRADES.keys():
+		if not (mid in exclude_ids):
+			pool.append(MASTERY_UPGRADES[mid])
+	pool.shuffle()
+	if pool.size() > count:
+		pool.resize(count)
+	return pool
+
+
+static func get_finite_choices(current_ranks: Dictionary) -> Array:
 	var pool: Array = []
 	for upgrade_id in UPGRADES.keys():
 		var data: Dictionary = UPGRADES[upgrade_id]
 		var rank: int = int(current_ranks.get(upgrade_id, 0))
 		if rank < int(data["max_rank"]):
 			pool.append(data)
+	return pool
 
+
+static func get_random_choices(current_ranks: Dictionary, count: int = 3, allow_mastery_fallback: bool = true) -> Array:
+	var pool: Array = get_finite_choices(current_ranks)
 	pool.shuffle()
 	if pool.size() > count:
 		pool.resize(count)
+	if allow_mastery_fallback and pool.size() < count:
+		var used: Array = []
+		for item in pool:
+			used.append(String(item["id"]))
+		var extras: Array = get_mastery_choices(count - pool.size(), used)
+		for ex in extras:
+			pool.append(ex)
 	return pool
