@@ -36,7 +36,7 @@ const ENDLESS_DUAL_PAIRS: Array = [
 
 @export var arena_half_size: Vector2 = Vector2(1160.0, 1160.0)
 @export var spawn_margin: float = 80.0
-@export var max_active_enemies: int = 145
+@export var max_active_enemies: int = 220
 @export var enemies_container_path: NodePath = NodePath("../EnemiesContainer")
 @export var player_path: NodePath = NodePath("../Player")
 
@@ -44,6 +44,11 @@ var elapsed_time: float = 0.0
 var is_run_finished: bool = false
 
 var _spawn_timer: float = 0.5
+var _encirclement_timer: float = 28.0
+var _recycle_timer: float = 0.6
+var _sep_grid: Dictionary = {}
+var _sep_mobs: Array[EnemyBase] = []
+var _sep_cursor: int = 0
 var _last_emitted_minute: int = 0
 
 var _briar_spawned: bool = false
@@ -91,6 +96,18 @@ func _process(delta: float) -> void:
 		_spawn_wave_entry()
 		_spawn_timer = get_current_spawn_interval()
 
+	_update_encirclement_rings(delta)
+	_recycle_timer -= delta
+	if _recycle_timer <= 0.0:
+		_recycle_timer = 0.6
+		_recycle_distant_mobs()
+
+
+func _physics_process(_delta: float) -> void:
+	if is_run_finished or not is_instance_valid(_player) or _player.get("is_dead") == true:
+		return
+	_update_crowd_separation()
+
 
 func skip_seconds(amount: float) -> void:
 	if is_run_finished:
@@ -123,14 +140,20 @@ func jump_to_time(target_seconds: float) -> void:
 		_endless_cycle = 0
 		_next_endless_boss_time = TIME_STANDARD_CLEAR
 
+	_encirclement_timer = 1.5
 	print("[WaveDirector] Jumped to %02d:%02d" % [int(elapsed_time) / 60, int(elapsed_time) % 60])
 
 
 func get_active_bosses() -> Array[EnemyBase]:
 	var result: Array[EnemyBase] = []
-	for entry in _active_bosses.values():
-		var boss_node := entry.get("node") as EnemyBase
-		if is_instance_valid(boss_node):
+	for iid in _active_bosses.keys():
+		var entry: Dictionary = _active_bosses[iid]
+		var boss_raw: Variant = entry.get("node")
+		if not is_instance_valid(boss_raw):
+			_active_bosses.erase(iid)
+			continue
+		var boss_node := boss_raw as EnemyBase
+		if boss_node != null:
 			result.append(boss_node)
 	return result
 
@@ -189,8 +212,8 @@ func _get_endless_hp_multiplier(cycle_override: int = -1) -> float:
 	var cycle: int = cycle_override if cycle_override >= 0 else _get_endless_cycle_count()
 	if cycle <= 0:
 		return 1.0
-	# +25% HP scaling per 3-minute Endless cycle (15:00, 18:00, 21:00...)
-	return pow(1.25, float(cycle))
+	# x1.45 HP scaling per 3-minute Endless cycle (15:00, 18:00, 21:00...)
+	return pow(1.45, float(cycle))
 
 
 func _get_endless_bullet_density_bonus(cycle_override: int = -1) -> int:
@@ -208,63 +231,75 @@ func _get_endless_cooldown_scale(cycle_override: int = -1) -> float:
 func get_time_hp_multiplier(time_sec: float = -1.0) -> float:
 	var t: float = elapsed_time if time_sec < 0.0 else time_sec
 	var mins: float = maxf(0.0, t / 60.0)
-	if mins <= 6.0:
-		# Gentle +8% HP per minute from 00:00 to 06:00
-		return 1.0 + 0.08 * mins
-	if mins <= 15.0:
-		# Escalate to +14% HP per minute from 06:00 to 15:00 (continuous at 6:00 = 1.48x)
-		return 1.48 + 0.14 * (mins - 6.0)
-	# Escalate to +18% HP per minute in Endless 15:00+ (continuous at 15:00 = 2.74x)
-	return 2.74 + 0.18 * (mins - 15.0)
+	if mins <= 3.0: # 00:00 -> 03:00: 1.0x -> 1.35x
+		return lerpf(1.0, 1.35, mins / 3.0)
+	if mins <= 5.0: # 03:00 -> 05:00: 1.35x -> 2.0x
+		return lerpf(1.35, 2.0, (mins - 3.0) / 2.0)
+	if mins <= 8.0: # 05:00 -> 08:00: 2.0x -> 3.8x
+		return lerpf(2.0, 3.8, (mins - 5.0) / 3.0)
+	if mins <= 11.0: # 08:00 -> 11:00: 3.8x -> 6.8x
+		return lerpf(3.8, 6.8, (mins - 8.0) / 3.0)
+	if mins <= 12.0: # 11:00 -> 12:00: 6.8x -> 8.5x
+		return lerpf(6.8, 8.5, mins - 11.0)
+	if mins <= 15.0: # 12:00 -> 15:00: 8.5x -> 14.0x
+		return lerpf(8.5, 14.0, (mins - 12.0) / 3.0)
+	# 15:00+ Endless: 14.0 * 1.30^(minutes_past_15)
+	return 14.0 * pow(1.30, mins - 15.0)
 
 
 func get_current_active_cap(time_sec: float = -1.0) -> int:
 	var t: float = elapsed_time if time_sec < 0.0 else time_sec
 	if t < 180.0: # 00:00 - 03:00
-		return 65
+		return 70
 	if t < 300.0: # 03:00 - 05:00
-		return 80
-	if t < 480.0: # 05:00 - 08:00
 		return 95
+	if t < 480.0: # 05:00 - 08:00
+		return 125
 	if t < 660.0: # 08:00 - 11:00
-		return 110
-	if t < 900.0: # 11:00 - 15:00
-		return 130
-	return 145
+		return 155
+	if t < 720.0: # 11:00 - 12:00
+		return 180
+	if t < 900.0: # 12:00 - 15:00
+		return 210
+	return 220
 
 
 func get_current_spawn_interval(time_sec: float = -1.0) -> float:
 	var t: float = elapsed_time if time_sec < 0.0 else time_sec
-	if t < 180.0: # 00:00 - 03:00: 1.35s -> 0.95s
-		return lerpf(1.35, 0.95, t / 180.0)
-	if t < 300.0: # 03:00 - 05:00: 0.95s -> 0.75s
-		return lerpf(0.95, 0.75, (t - 180.0) / 120.0)
-	if t < 480.0: # 05:00 - 08:00: 0.75s -> 0.58s
-		return lerpf(0.75, 0.58, (t - 300.0) / 180.0)
-	if t < 660.0: # 08:00 - 11:00: 0.58s -> 0.45s
-		return lerpf(0.58, 0.45, (t - 480.0) / 180.0)
-	if t < 900.0: # 11:00 - 15:00: 0.45s -> 0.30s
-		return lerpf(0.45, 0.30, (t - 660.0) / 240.0)
-	# 15:00+ Endless: smooth floor at 0.24s
+	if t < 180.0: # 00:00 - 03:00: 1.20s -> 0.80s
+		return lerpf(1.20, 0.80, t / 180.0)
+	if t < 300.0: # 03:00 - 05:00: 0.80s -> 0.55s
+		return lerpf(0.80, 0.55, (t - 180.0) / 120.0)
+	if t < 480.0: # 05:00 - 08:00: 0.55s -> 0.38s
+		return lerpf(0.55, 0.38, (t - 300.0) / 180.0)
+	if t < 660.0: # 08:00 - 11:00: 0.38s -> 0.28s
+		return lerpf(0.38, 0.28, (t - 480.0) / 180.0)
+	if t < 720.0: # 11:00 - 12:00: 0.28s -> 0.22s
+		return lerpf(0.28, 0.22, (t - 660.0) / 60.0)
+	if t < 900.0: # 12:00 - 15:00: 0.22s -> 0.16s
+		return lerpf(0.22, 0.16, (t - 720.0) / 180.0)
+	# 15:00+ Endless: floor at 0.15s
 	var endless_mins: float = (t - 900.0) / 60.0
-	return maxf(0.24, lerpf(0.30, 0.24, clampf(endless_mins / 6.0, 0.0, 1.0)))
+	return maxf(0.15, lerpf(0.16, 0.15, clampf(endless_mins / 3.0, 0.0, 1.0)))
 
 
 func get_current_batch_size(time_sec: float = -1.0) -> int:
 	var t: float = elapsed_time if time_sec < 0.0 else time_sec
-	if t < 180.0: # 00:00 - 03:00: 2 -> 4
-		return int(round(lerpf(2.0, 4.0, t / 180.0)))
-	if t < 300.0: # 03:00 - 05:00: 4 -> 6
-		return int(round(lerpf(4.0, 6.0, (t - 180.0) / 120.0)))
-	if t < 480.0: # 05:00 - 08:00: 5 -> 8
-		return int(round(lerpf(5.0, 8.0, (t - 300.0) / 180.0)))
-	if t < 660.0: # 08:00 - 11:00: 6 -> 10
-		return int(round(lerpf(6.0, 10.0, (t - 480.0) / 180.0)))
-	if t < 900.0: # 11:00 - 15:00: 8 -> 14
-		return int(round(lerpf(8.0, 14.0, (t - 660.0) / 240.0)))
-	# 15:00+ Endless: +2 batch size every 3:00
+	if t < 180.0: # 00:00 - 03:00: 3 -> 5
+		return int(round(lerpf(3.0, 5.0, t / 180.0)))
+	if t < 300.0: # 03:00 - 05:00: 5 -> 8
+		return int(round(lerpf(5.0, 8.0, (t - 180.0) / 120.0)))
+	if t < 480.0: # 05:00 - 08:00: 7 -> 11
+		return int(round(lerpf(7.0, 11.0, (t - 300.0) / 180.0)))
+	if t < 660.0: # 08:00 - 11:00: 9 -> 14
+		return int(round(lerpf(9.0, 14.0, (t - 480.0) / 180.0)))
+	if t < 720.0: # 11:00 - 12:00: 12 -> 16
+		return int(round(lerpf(12.0, 16.0, (t - 660.0) / 60.0)))
+	if t < 900.0: # 12:00 - 15:00: 14 -> 20
+		return int(round(lerpf(14.0, 20.0, (t - 720.0) / 180.0)))
+	# 15:00+ Endless: +3 batch size every 3:00
 	var endless_steps: int = int(floor((t - 900.0) / 180.0))
-	return 14 + endless_steps * 2
+	return 20 + endless_steps * 3
 
 
 func _get_current_spawn_interval() -> float:
@@ -311,7 +346,7 @@ func _scene_for_mob_id(mob_id: String) -> PackedScene:
 
 
 func _spawn_wave_entry() -> void:
-	if not is_instance_valid(_enemies_container):
+	if not is_instance_valid(_enemies_container) or not is_instance_valid(_player):
 		return
 
 	var cap: int = mini(get_current_active_cap(), max_active_enemies)
@@ -323,7 +358,18 @@ func _spawn_wave_entry() -> void:
 	var t: float = elapsed_time
 	var is_endless_phase: bool = t >= TIME_STANDARD_CLEAR
 
-	for _i in range(batch):
+	# Distribute spawn positions by phase:
+	# - 00:00..04:59: Clustered arcs outside Fog-of-War vision ring
+	# - 05:00..07:59: Wider clustered arcs outside vision ring
+	# - 08:00..10:59: Flank pincers (+90 / -90 deg relative to player movement)
+	# - 11:00..11:59: Dense perimeter walls around Fog-of-War edge
+	# - 12:00+: Continuous 360-degree finale encirclement pressure
+	var arc_center_rad: float = randf() * TAU
+	var move_vec: Vector2 = _player.get("velocity") if _player.get("velocity") is Vector2 else Vector2.ZERO
+	if move_vec.length_squared() > 16.0:
+		arc_center_rad = move_vec.angle()
+
+	for i in range(batch):
 		var mob_id: String = pick_regular_mob_id(t)
 		var scene: PackedScene = _scene_for_mob_id(mob_id)
 		var is_elite: bool = false
@@ -333,7 +379,141 @@ func _spawn_wave_entry() -> void:
 			is_elite = randf() < 0.08
 		elif t >= 480.0 and mob_id == "rift_hound":
 			is_elite = randf() < 0.10
-		_spawn_mob(scene, Vector2.INF, is_elite, is_endless_phase and is_elite)
+
+		var angle: float
+		if t >= TIME_FINAL_BOSS:
+			# 12:00+ Finale Surge: continuous 360° pressure around vision ring
+			angle = (TAU * float(i) / float(maxi(1, batch))) + randf_range(-0.18, 0.18)
+		elif t >= TIME_ACOLYTES_UNLOCK:
+			# 11:00..11:59: dense perimeter wall arcs
+			var wall_dir: float = arc_center_rad + (0.0 if (i % 2 == 0) else PI)
+			angle = wall_dir + randf_range(-0.85, 0.85)
+		elif t >= TIME_THRALLS_RETIRE:
+			# 08:00..10:59: flank pincers (+90° / -90° from player heading)
+			var flank_sign: float = 1.0 if (i % 2 == 0) else -1.0
+			angle = arc_center_rad + flank_sign * (PI * 0.5) + randf_range(-0.42, 0.42)
+		else:
+			# 00:00..07:59: clustered arcs around the Fog-of-War perimeter
+			angle = arc_center_rad + randf_range(-0.75, 0.75)
+
+		var pos: Vector2 = _pick_vision_perimeter_position(angle)
+		_spawn_mob(scene, pos, is_elite, is_endless_phase and is_elite)
+
+
+func _update_encirclement_rings(delta: float) -> void:
+	if elapsed_time < TIME_HOUNDS_UNLOCK or not is_instance_valid(_enemies_container):
+		return
+	_encirclement_timer -= delta
+	if _encirclement_timer > 0.0:
+		return
+
+	if elapsed_time < TIME_THRALLS_RETIRE:
+		_encirclement_timer = 35.0
+	elif elapsed_time < TIME_ACOLYTES_UNLOCK:
+		_encirclement_timer = 28.0
+	else:
+		_encirclement_timer = 22.0
+
+	var cap: int = mini(get_current_active_cap(), max_active_enemies)
+	var available: int = cap - _enemies_container.get_child_count()
+	if available <= 2:
+		return
+
+	var ring_count: int = mini(available, 18 if elapsed_time < TIME_THRALLS_RETIRE else 22)
+	var is_endless_phase: bool = elapsed_time >= TIME_STANDARD_CLEAR
+	var base_rot: float = randf() * TAU
+	for i in range(ring_count):
+		var angle: float = base_rot + TAU * float(i) / float(ring_count)
+		var mob_id: String = pick_regular_mob_id(elapsed_time)
+		var scene: PackedScene = _scene_for_mob_id(mob_id)
+		var pos: Vector2 = _pick_vision_perimeter_position(angle)
+		_spawn_mob(scene, pos, false, is_endless_phase)
+
+
+func _update_crowd_separation() -> void:
+	if not is_instance_valid(_enemies_container):
+		return
+	const INV_CELL: float = 1.0 / 48.0
+	const SEP_RADIUS: float = 28.0
+	const SEP_RADIUS_SQ: float = SEP_RADIUS * SEP_RADIUS
+	const MAX_SEP_SPEED: float = 65.0
+	const BATCH_SIZE: int = 42
+
+	# Rebuild spatial hash every 6 frames (~10 Hz) using zero-allocation int cell keys
+	if _sep_cursor == 0 or _sep_cursor >= _sep_mobs.size():
+		_sep_grid.clear()
+		_sep_mobs.clear()
+		_sep_cursor = 0
+		for child in _enemies_container.get_children():
+			var e := child as EnemyBase
+			if e == null or e.is_boss or e._is_dead:
+				continue
+			_sep_mobs.append(e)
+			var p: Vector2 = e.position
+			var cx: int = int(floor(p.x * INV_CELL))
+			var cy: int = int(floor(p.y * INV_CELL))
+			var key: int = (cx << 16) ^ (cy & 0xFFFF)
+			if _sep_grid.has(key):
+				(_sep_grid[key] as Array).append(e)
+			else:
+				_sep_grid[key] = [e]
+
+	if _sep_mobs.is_empty():
+		return
+
+	# Spread separation updates in slices (~42 mobs/frame) to prevent frame spikes at 220 mobs
+	var end_idx: int = mini(_sep_cursor + BATCH_SIZE, _sep_mobs.size())
+	for idx in range(_sep_cursor, end_idx):
+		var e: EnemyBase = _sep_mobs[idx]
+		if not is_instance_valid(e) or e._is_dead:
+			continue
+		var pos: Vector2 = e.position
+		var cx: int = int(floor(pos.x * INV_CELL))
+		var cy: int = int(floor(pos.y * INV_CELL))
+		var push := Vector2.ZERO
+		var neighbors_checked: int = 0
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var key: int = ((cx + dx) << 16) ^ ((cy + dy) & 0xFFFF)
+				if not _sep_grid.has(key):
+					continue
+				var bucket: Array = _sep_grid[key]
+				for other_var in bucket:
+					var other := other_var as EnemyBase
+					if other == e or not is_instance_valid(other):
+						continue
+					var diff: Vector2 = pos - other.position
+					var d_sq: float = diff.length_squared()
+					if d_sq > 0.01 and d_sq < SEP_RADIUS_SQ:
+						var d: float = sqrt(d_sq)
+						push += (diff / d) * ((SEP_RADIUS - d) / SEP_RADIUS) * MAX_SEP_SPEED
+						neighbors_checked += 1
+						if neighbors_checked >= 3:
+							break
+				if neighbors_checked >= 3:
+					break
+			if neighbors_checked >= 3:
+				break
+		e._soft_separation = push.limit_length(MAX_SEP_SPEED)
+
+	_sep_cursor = 0 if end_idx >= _sep_mobs.size() else end_idx
+
+
+func _recycle_distant_mobs() -> void:
+	if not is_instance_valid(_enemies_container) or not is_instance_valid(_player):
+		return
+	const RECYCLE_DIST_SQ: float = 1100.0 * 1100.0
+	var p_pos: Vector2 = _player.global_position
+	var heading: Vector2 = _player.get("velocity") if _player.get("velocity") is Vector2 else Vector2.ZERO
+	var base_angle: float = heading.angle() if heading.length_squared() > 16.0 else randf() * TAU
+
+	for child in _enemies_container.get_children():
+		var e := child as EnemyBase
+		if e == null or e.is_boss or e.get("_is_dead") == true:
+			continue
+		if e.global_position.distance_squared_to(p_pos) > RECYCLE_DIST_SQ:
+			var angle: float = base_angle + randf_range(-1.35, 1.35)
+			e.global_position = _pick_vision_perimeter_position(angle)
 
 
 func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elite_variant: bool = false, is_corrupted_elite: bool = false) -> void:
@@ -362,6 +542,20 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 		enemy.knockback_resistance = maxf(enemy.knockback_resistance, 0.45)
 		enemy.knockback_multiplier = minf(enemy.knockback_multiplier, 0.75)
 		enemy.set_meta("is_elite", true)
+		if is_corrupted_elite:
+			enemy.set_meta("base_tint", Color(1.0, 0.68, 0.74, 1.0))
+			var rim := Line2D.new()
+			var mat := CanvasItemMaterial.new()
+			mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+			rim.material = mat
+			rim.closed = true
+			rim.width = 2.0
+			rim.default_color = Color(0.95, 0.14, 0.34, 0.68)
+			var rpts := PackedVector2Array()
+			for ri in range(14):
+				rpts.append(Vector2.from_angle(TAU * float(ri) / 14.0) * 18.0)
+			rim.points = rpts
+			enemy.add_child(rim)
 		var body_poly := enemy.get_node_or_null("BodyVisual") as Polygon2D
 		if body_poly != null:
 			body_poly.color = COLOR_CORRUPTED_TINT if is_corrupted_elite else COLOR_ELITE_THRALL
@@ -406,10 +600,10 @@ func _spawn_mini_boss(
 				boss.is_boss = true
 				boss.boss_name = display_name
 				boss.scale = Vector2(1.26, 1.26) if is_corrupted else Vector2(1.18, 1.18)
-				boss.max_hp = 520.0 * hp_mult
+				boss.max_hp = 4500.0 * hp_mult
 				boss.move_speed = 165.0
 				boss.contact_damage = 16.0
-				boss.knockback_resistance = 0.65
+				boss.knockback_resistance = 0.70
 				boss.xp_drop = 0
 				if "lunge_trigger_range" in boss:
 					boss.lunge_trigger_range = 370.0
@@ -422,9 +616,9 @@ func _spawn_mini_boss(
 				if "lunge_cooldown" in boss:
 					boss.lunge_cooldown = maxf(0.65, 1.05 * cd_scale)
 				if "parry_stagger_damage" in boss:
-					boss.parry_stagger_damage = 70.0
+					boss.parry_stagger_damage = 160.0
 				if "parry_lunge_stun" in boss:
-					boss.parry_lunge_stun = 1.6
+					boss.parry_lunge_stun = 1.0
 				_tint_boss_body(boss, COLOR_CORRUPTED_TINT if is_corrupted else COLOR_BRIAR_STALKER)
 
 		"censer_warden":
@@ -435,18 +629,19 @@ func _spawn_mini_boss(
 				boss.visual_id = "censer_warden"
 				boss.is_boss = true
 				boss.boss_name = display_name
+				boss.boss_phase_thresholds = [0.50]
 				boss.scale = Vector2(1.38, 1.38) if is_corrupted else Vector2(1.30, 1.30)
-				boss.max_hp = 880.0 * hp_mult
+				boss.max_hp = 14000.0 * hp_mult
 				boss.move_speed = 74.0
 				boss.contact_damage = 16.0
-				boss.knockback_resistance = 0.70
+				boss.knockback_resistance = 0.75
 				boss.xp_drop = 0
 				if "ring_interval" in boss:
-					boss.ring_interval = maxf(1.05, 1.85 * cd_scale)
+					boss.ring_interval = maxf(1.25, 2.20 * cd_scale)
 				if "telegraph_duration" in boss:
-					boss.telegraph_duration = 0.35
+					boss.telegraph_duration = 0.42
 				if "ring_projectile_count" in boss:
-					boss.ring_projectile_count = 12 + density_bonus
+					boss.ring_projectile_count = 10 + density_bonus
 				if "ring_projectile_speed" in boss:
 					boss.ring_projectile_speed = 195.0 + float(endless_cycle) * 10.0
 				_tint_boss_body(boss, COLOR_CORRUPTED_TINT if is_corrupted else COLOR_CENSER_WARDEN)
@@ -459,11 +654,12 @@ func _spawn_mini_boss(
 				boss.visual_id = "hollow_lieutenant"
 				boss.is_boss = true
 				boss.boss_name = display_name
+				boss.boss_phase_thresholds = [0.50]
 				boss.set_meta("suppress_legacy_chest", true)
-				boss.max_hp = 1450.0 * hp_mult
+				boss.max_hp = 42000.0 * hp_mult
 				boss.xp_drop = 0
 				if "attack_interval" in boss:
-					boss.attack_interval = maxf(1.35, 2.40 * cd_scale)
+					boss.attack_interval = maxf(1.35, 2.30 * cd_scale)
 				boss.scale = Vector2(1.42, 1.42) if is_corrupted else Vector2(1.32, 1.32)
 				if is_corrupted:
 					_tint_boss_body(boss, COLOR_CORRUPTED_TINT)
@@ -495,9 +691,11 @@ func _spawn_mini_boss(
 		"endless_cycle": endless_cycle,
 		"density_bonus": density_bonus,
 		"cd_scale": cd_scale,
-		"special_timer": 2.4,
+		"special_timer": 2.2,
+		"well_timer": 3.4,
 		"reinforce_timer": 5.5,
 		"spiral_angle": 0.0,
+		"spiral_sign": 1.0,
 		"orbit_sign": 1.0 if (randi() % 2 == 0) else -1.0,
 	}
 
@@ -523,13 +721,14 @@ func _spawn_final_architect() -> void:
 	boss.visual_id = "red_eyed_architect"
 	boss.is_boss = true
 	boss.boss_name = display_name
-	boss.scale = Vector2(1.20, 1.20)
-	boss.max_hp = 2600.0
+	boss.boss_phase_thresholds = [0.65, 0.30]
+	boss.scale = Vector2(1.24, 1.24)
+	boss.max_hp = 110000.0
 	boss.move_speed = 105.0
-	boss.contact_damage = 20.0
+	boss.contact_damage = 22.0
 	boss.xp_drop = 0
 	if "attack_interval" in boss:
-		boss.attack_interval = 2.10
+		boss.attack_interval = 2.00
 
 	boss.knockback_multiplier = 0.30
 	boss.knockback_stagger_duration = 0.0
@@ -550,16 +749,13 @@ func _spawn_final_architect() -> void:
 		"endless_cycle": 0,
 		"density_bonus": 0,
 		"cd_scale": 1.0,
-		"phase": 1,
-		"crystal_timer": 6.5,
-		"rush_timer": 5.0,
-		"rush_active": 0.0,
-		"rush_dir": Vector2.RIGHT,
 	}
 
 	boss.enemy_died.connect(_on_tracked_boss_died.bind(iid))
 	if boss.has_signal("boss_defeated"):
 		boss.boss_defeated.connect(_on_final_architect_defeated)
+	if boss.has_signal("singularity_elites_requested"):
+		boss.singularity_elites_requested.connect(_on_architect_singularity_elites)
 
 	EventBus.mini_boss_spawned.emit(display_name, subtitle)
 	boss_spawned.emit(boss)
@@ -592,8 +788,12 @@ func _update_active_boss_behaviors(delta: float) -> void:
 
 	for iid in _active_bosses.keys():
 		var entry: Dictionary = _active_bosses[iid]
-		var boss := entry.get("node") as EnemyBase
-		if not is_instance_valid(boss) or boss.current_hp <= 0.0:
+		var boss_raw: Variant = entry.get("node")
+		if not is_instance_valid(boss_raw):
+			_active_bosses.erase(iid)
+			continue
+		var boss := boss_raw as EnemyBase
+		if boss == null or boss.current_hp <= 0.0:
 			continue
 
 		var boss_id: String = String(entry.get("boss_id", ""))
@@ -621,92 +821,80 @@ func _tick_censer_warden(boss: EnemyBase, entry: Dictionary, delta: float) -> vo
 		var tangent: Vector2 = Vector2(-to_boss.y, to_boss.x).normalized() * float(entry.get("orbit_sign", 1.0))
 		boss.global_position = (boss.global_position + tangent * 64.0 * delta).clamp(-arena_half_size, arena_half_size)
 
-	# Rotating counter-spiral crimson burst
-	var timer: float = float(entry.get("special_timer", 2.4)) - delta * boss.get_cooldown_rate()
+	# 1. Swinging Censer Spiral: alternating offset 10-orb crimson spirals
+	var timer: float = float(entry.get("special_timer", 2.2)) - delta * boss.get_cooldown_rate()
 	if timer <= 0.0:
 		var angle_deg: float = float(entry.get("spiral_angle", 0.0))
-		var count: int = 8 + int(entry.get("density_bonus", 0))
+		var swing_sign: float = float(entry.get("spiral_sign", 1.0))
+		var count: int = 10 + int(entry.get("density_bonus", 0))
 		_fire_radial_spiral(boss.global_position, count, angle_deg, 185.0, 12.0)
-		entry["spiral_angle"] = fmod(angle_deg + 22.5, 360.0)
-		timer = maxf(1.35, 2.6 * float(entry.get("cd_scale", 1.0)))
+		entry["spiral_angle"] = fmod(angle_deg + 18.0 * swing_sign, 360.0)
+		entry["spiral_sign"] = -swing_sign
+		timer = maxf(1.25, 2.3 * float(entry.get("cd_scale", 1.0)))
 	entry["special_timer"] = timer
+
+	# 2. Gravity Tether Well: 0.75s crimson floor circle gently pulling player inward before exploding
+	var well_timer: float = float(entry.get("well_timer", 3.4)) - delta * boss.get_cooldown_rate()
+	if well_timer <= 0.0:
+		var proj_parent: Node = get_tree().get_first_node_in_group("projectiles_container")
+		if proj_parent == null:
+			proj_parent = _enemies_container
+		var lead_pos: Vector2 = _player.global_position + (_player.get("velocity") * 0.18 if _player.get("velocity") is Vector2 else Vector2.ZERO)
+		BossHazards.spawn_gravity_tether_well(proj_parent, lead_pos.clamp(-arena_half_size, arena_half_size), 115.0, 0.75, 135.0, 18.0)
+		well_timer = maxf(2.8, 4.6 * float(entry.get("cd_scale", 1.0)))
+	entry["well_timer"] = well_timer
+
+	# 3. Cultist Call (< 50% HP): summons a tight flank squad
+	if boss.current_hp <= boss.max_hp * 0.50:
+		boss.set_meta("boss_phase", 2)
+		var call_timer: float = float(entry.get("reinforce_timer", 4.5)) - delta * boss.get_cooldown_rate()
+		if call_timer <= 0.0:
+			var cap: int = mini(get_current_active_cap(), max_active_enemies)
+			if is_instance_valid(_enemies_container) and _enemies_container.get_child_count() < cap:
+				var squad_scene: PackedScene = rift_hound_scene if elapsed_time >= TIME_THRALLS_RETIRE else thrall_scene
+				var base_a: float = (_player.global_position - boss.global_position).angle()
+				for s_off in [-0.7, -0.25, 0.25, 0.7]:
+					var s_pos: Vector2 = _player.global_position + Vector2.from_angle(base_a + PI + float(s_off)) * 220.0
+					_spawn_mob(squad_scene, s_pos)
+			call_timer = maxf(4.2, 6.5 * float(entry.get("cd_scale", 1.0)))
+		entry["reinforce_timer"] = call_timer
 
 
 func _tick_hollow_lieutenant(boss: EnemyBase, entry: Dictionary, delta: float) -> void:
 	if not is_instance_valid(_player):
 		return
 
-	# Wide shockwave cleave arc
-	var cleave_timer: float = float(entry.get("special_timer", 4.5)) - delta * boss.get_cooldown_rate()
-	if cleave_timer <= 0.0:
-		var aim: Vector2 = (_player.global_position - boss.global_position).normalized()
-		if aim.length_squared() < 0.001:
-			aim = Vector2.LEFT
-		var arc_count: int = 7 + int(entry.get("density_bonus", 0))
-		_fire_shockwave_cleave(boss.global_position, aim, arc_count, 96.0, 290.0, 15.0)
-		cleave_timer = maxf(3.0, 5.2 * float(entry.get("cd_scale", 1.0)))
-	entry["special_timer"] = cleave_timer
-
-	# Reinforcements (respect Thrall retirement at 08:00 -> Rift Hounds at 09:00+)
-	var reinforce_timer: float = float(entry.get("reinforce_timer", 7.0)) - delta
+	# Light escort reinforcements respecting Thrall retirement at 08:00 (lieutenant_boss.gd drives all 3 boss attacks + Phase 2 Abyssal Cage)
+	var reinforce_timer: float = float(entry.get("reinforce_timer", 7.5)) - delta
 	if reinforce_timer <= 0.0:
 		var cap: int = mini(get_current_active_cap(), max_active_enemies)
 		if is_instance_valid(_enemies_container) and _enemies_container.get_child_count() < cap:
 			var escort_scene: PackedScene = rift_hound_scene if elapsed_time >= TIME_THRALLS_RETIRE else thrall_scene
 			for i in range(3):
 				var angle: float = TAU * float(i) / 3.0 + randf_range(-0.25, 0.25)
-				var pos: Vector2 = boss.global_position + Vector2.from_angle(angle) * 110.0
+				var pos: Vector2 = boss.global_position + Vector2.from_angle(angle) * 115.0
 				_spawn_mob(escort_scene, pos)
-		reinforce_timer = maxf(5.0, 7.5 * float(entry.get("cd_scale", 1.0)))
+		reinforce_timer = maxf(5.5, 8.0 * float(entry.get("cd_scale", 1.0)))
 	entry["reinforce_timer"] = reinforce_timer
 
 
-func _tick_red_eyed_architect(boss: EnemyBase, entry: Dictionary, delta: float) -> void:
-	if not is_instance_valid(_player):
+func _tick_red_eyed_architect(_boss: EnemyBase, _entry: Dictionary, _delta: float) -> void:
+	# villain_boss.gd handles all 3 phases (Crimson Astrolabe + Key Orbs, Eclipse Cross-Grid,
+	# Sanctum Hunter Lance, Sovereign Singularity, and Crimson Collapse).
+	pass
+
+
+func _on_architect_singularity_elites(center: Vector2, count: int) -> void:
+	if not is_instance_valid(_enemies_container):
 		return
-
-	var hp_ratio: float = boss.current_hp / maxf(boss.max_hp, 1.0)
-	var phase: int = int(entry.get("phase", 1))
-
-	if phase == 1 and hp_ratio <= 0.65:
-		phase = 2
-		entry["phase"] = 2
-		boss.move_speed = 135.0
-		if "attack_interval" in boss:
-			boss.attack_interval = 1.65
-		EventBus.mini_boss_spawned.emit("The Red-Eyed Architect", "Phase II — Shattering the Sanctum")
-	elif phase == 2 and hp_ratio <= 0.35:
-		phase = 3
-		entry["phase"] = 3
-		boss.move_speed = 155.0
-		if "attack_interval" in boss:
-			boss.attack_interval = 1.30
-		EventBus.mini_boss_spawned.emit("The Red-Eyed Architect", "Phase III — Crimson Eclipse Unleashed")
-
-	# Phase 2 & 3 melee rush pressure
-	if phase >= 2:
-		var rush_active: float = float(entry.get("rush_active", 0.0))
-		if rush_active > 0.0:
-			var rush_dir: Vector2 = entry.get("rush_dir", Vector2.RIGHT)
-			boss.global_position = (boss.global_position + rush_dir * 380.0 * delta).clamp(-arena_half_size, arena_half_size)
-			entry["rush_active"] = maxf(0.0, rush_active - delta)
-		else:
-			var rush_timer: float = float(entry.get("rush_timer", 5.0)) - delta * boss.get_cooldown_rate()
-			if rush_timer <= 0.0:
-				var dir: Vector2 = (_player.global_position - boss.global_position).normalized()
-				if dir.length_squared() > 0.001:
-					entry["rush_dir"] = dir
-					entry["rush_active"] = 0.42
-					_fire_shockwave_cleave(boss.global_position, dir, 5 if phase == 2 else 7, 70.0, 270.0, 16.0)
-				rush_timer = 5.0 if phase == 2 else 3.6
-			entry["rush_timer"] = rush_timer
-
-	# Target remaining Sanctum crystals with crimson bolts
-	var crystal_timer: float = float(entry.get("crystal_timer", 6.5)) - delta * boss.get_cooldown_rate()
-	if crystal_timer <= 0.0:
-		_fire_at_nearest_sanctum_crystal(boss.global_position, phase)
-		crystal_timer = 7.5 if phase == 1 else (5.5 if phase == 2 else 4.2)
-	entry["crystal_timer"] = crystal_timer
+	var cap: int = mini(get_current_active_cap(), max_active_enemies)
+	var room: int = maxi(0, cap - _enemies_container.get_child_count())
+	var n_spawn: int = mini(count, room)
+	for i in range(n_spawn):
+		var a: float = TAU * float(i) / float(maxi(1, n_spawn))
+		var pos: Vector2 = center + Vector2.from_angle(a) * 170.0
+		var scene: PackedScene = acolyte_scene if (i % 2 == 0) else rift_hound_scene
+		_spawn_mob(scene, pos, true, elapsed_time >= TIME_STANDARD_CLEAR)
 
 
 func _update_crystal_dimming(has_censer_warden: bool, censer_positions: Array[Vector2]) -> void:
@@ -742,9 +930,11 @@ func _update_crystal_dimming(has_censer_warden: bool, censer_positions: Array[Ve
 		if active_dimmed_ids.has(lid):
 			continue
 		var info: Dictionary = _dimmed_crystal_lights[lid]
-		var light := info.get("node") as PointLight2D
-		if is_instance_valid(light):
-			light.energy = float(info.get("orig_energy", 1.0))
+		var light_raw: Variant = info.get("node")
+		if is_instance_valid(light_raw):
+			var light := light_raw as PointLight2D
+			if light != null:
+				light.energy = float(info.get("orig_energy", 1.0))
 		_dimmed_crystal_lights.erase(lid)
 
 
@@ -911,6 +1101,23 @@ func _tint_boss_body(boss: EnemyBase, tint: Color) -> void:
 	var body_poly := boss.get_node_or_null("BodyVisual") as Polygon2D
 	if body_poly != null:
 		body_poly.color = tint
+
+
+func _pick_vision_perimeter_position(angle_rad: float) -> Vector2:
+	if not is_instance_valid(_player):
+		return Vector2.ZERO
+	var center: Vector2 = _player.global_position
+	var radius: float = randf_range(470.0, 560.0)
+	var vision_light := _player.get_node_or_null("VisionLight") as PointLight2D
+	if vision_light != null:
+		radius = maxf(radius, vision_light.texture_scale * 220.0 + 45.0)
+	var candidate: Vector2 = center + Vector2.from_angle(angle_rad) * radius
+	candidate.x = clampf(candidate.x, -arena_half_size.x, arena_half_size.x)
+	candidate.y = clampf(candidate.y, -arena_half_size.y, arena_half_size.y)
+	# If clamped right near a corner wall close to the player, nudge along tangent inside bounds
+	if candidate.distance_to(center) < 300.0:
+		candidate = (center - Vector2.from_angle(angle_rad) * radius).clamp(-arena_half_size, arena_half_size)
+	return candidate
 
 
 func _pick_spawn_position() -> Vector2:

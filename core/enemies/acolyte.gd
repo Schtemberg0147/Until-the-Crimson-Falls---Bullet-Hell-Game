@@ -54,6 +54,10 @@ func _build_unshaded_telegraph() -> void:
 	_telegraph_root.add_child(_telegraph_orb)
 
 
+func _needs_full_rate_ai() -> bool:
+	return _is_telegraphing or is_boss
+
+
 func _update_ai(delta: float) -> void:
 	if not is_instance_valid(target_player):
 		_move_velocity = Vector2.ZERO
