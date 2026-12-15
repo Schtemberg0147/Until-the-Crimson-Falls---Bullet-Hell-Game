@@ -4,3 +4,6 @@
 *.log
 export_presets.cfg
 android/
+
+# IDE specific ignores
+.vscode/
