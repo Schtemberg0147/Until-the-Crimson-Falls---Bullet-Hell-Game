@@ -1986,19 +1986,27 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 	if character_id == "frey":
 		match active_kit_id:
 			"fire":
-				shot_speed *= 0.82 # Slower explosive arrow with circular AoE blast on first hit
+				shot_speed *= 0.82 # Slower explosive arrow — explodes on contact, NEVER pierces
+				shot_pierce = 0
+				extra_kit_params["detonate_on_contact"] = true
 				extra_kit_params["aoe_blast_type"] = "fire"
-				extra_kit_params["aoe_blast_radius"] = 84.0 * aoe_size_multiplier
+				extra_kit_params["aoe_blast_radius"] = (118.0 if is_charged else 84.0) * aoe_size_multiplier
 			"ice":
-				shot_speed *= 0.88 # Leaves freezing ground frost trails + circular AoE freeze blast on hit
+				shot_speed *= 0.88 # Leaves freezing frost trails + shatters in freeze blast on contact, NEVER pierces
+				shot_pierce = 0
+				extra_kit_params["detonate_on_contact"] = true
 				extra_kit_params["leaves_frost_trail"] = true
 				extra_kit_params["aoe_blast_type"] = "ice"
-				extra_kit_params["aoe_blast_radius"] = 84.0 * aoe_size_multiplier
+				extra_kit_params["aoe_blast_radius"] = (118.0 if is_charged else 84.0) * aoe_size_multiplier
 			"wind":
-				shot_speed *= 1.32 # Noticeably faster + high pierce
+				shot_speed *= 1.32 # Noticeably faster + ONLY Frey element that pierces through enemies
 				shot_pierce += 4 if is_charged else 3
 			"lightning":
-				shot_speed *= 1.26 # Nearly same speed as Wind + fast unshaded Chain Lightning on hit
+				shot_speed *= 1.26 # Nearly same speed as Wind + electric burst & Chain Lightning on contact, NEVER pierces
+				shot_pierce = 0
+				extra_kit_params["detonate_on_contact"] = true
+				extra_kit_params["aoe_blast_type"] = "lightning"
+				extra_kit_params["aoe_blast_radius"] = (96.0 if is_charged else 64.0) * aoe_size_multiplier
 	elif character_id == "kyle":
 		match active_kit_id:
 			"rend":
@@ -2159,7 +2167,7 @@ func _trigger_frey_awakening_volley() -> void:
 		proj.is_vengeful_crit = true
 		proj.speed = 680.0
 		proj.damage = attack_damage * 1.15
-		proj.pierce_left = 2
+		proj.pierce_left = 2 if (character_id != "frey" or active_kit_id == "wind") else 0
 		proj.knockback_force = 120.0 * _knockback_mult
 		proj.owner_player = self
 		proj_parent.call_deferred("add_child", proj)

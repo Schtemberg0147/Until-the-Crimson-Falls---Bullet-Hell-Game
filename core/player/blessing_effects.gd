@@ -278,15 +278,17 @@ func build_pooled_shot_params(
 	color: Color
 ) -> Dictionary:
 	var size_m: float = get_size_multiplier() * (1.35 if is_charged else 1.0)
+	var is_non_piercing_frey_elem: bool = element_type in ["fire", "ice", "lightning"]
 	return {
 		"kind": kind,
 		"damage": base_damage * get_volley_damage_mult(),
 		"speed": base_speed * get_projectile_speed_mult(),
 		"knockback_force": base_kb,
 		"size_scale": size_m,
-		"pierce_left": get_bonus_pierce() + (6 if is_charged else 0),
-		"ricochet_left": get_ricochet_count(),
-		"infinite_pierce_on_kill": has_b("reaper_refraction") or (is_charged and has_b("rift_piercer")),
+		"pierce_left": 0 if is_non_piercing_frey_elem else (get_bonus_pierce() + (6 if is_charged else 0)),
+		"ricochet_left": 0 if is_non_piercing_frey_elem else get_ricochet_count(),
+		"infinite_pierce_on_kill": false if is_non_piercing_frey_elem else (has_b("reaper_refraction") or (is_charged and has_b("rift_piercer"))),
+		"detonate_on_contact": is_non_piercing_frey_elem,
 		"dmg_per_pierce_bonus": 0.10 if has_b("reaper_refraction") else 0.0,
 		"speed_per_pierce_bonus": 0.20 if has_b("reaper_refraction") else 0.0,
 		"homing_turn_speed": 0.0,
@@ -483,6 +485,10 @@ func fire_pooled_ranged_volley(aim_dir: Vector2, base_count: int, spread_deg: fl
 			params["pierce_left"] = int(params["pierce_left"]) + int(extra_params[k])
 		else:
 			params[k] = extra_params[k]
+	if bool(params.get("detonate_on_contact", false)):
+		params["pierce_left"] = 0
+		params["ricochet_left"] = 0
+		params["infinite_pierce_on_kill"] = false
 	var echo_d: float = 0.14 if (has_b("echo_barrage") and attack_trigger_count % 2 == 0) else 0.0
 	pool.spawn_volley(owner_player.global_position, aim_dir, total_count, use_spread, params, has_b("split_fan"), echo_d)
 

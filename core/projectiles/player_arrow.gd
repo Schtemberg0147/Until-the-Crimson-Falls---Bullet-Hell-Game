@@ -123,6 +123,11 @@ func _on_body_entered(body: Node2D) -> void:
 			if owner_player.has_method("add_ult_energy"):
 				owner_player.add_ult_energy(2.0)
 
+		# Frey Fire / Ice / Lightning arrows explode/discharge on first enemy contact — only Wind pierces
+		if element_type in ["fire", "ice", "lightning"]:
+			_consume()
+			return
+
 		pierce_left -= 1
 		if pierce_left < 0:
 			_consume()

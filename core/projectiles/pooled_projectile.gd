@@ -37,8 +37,9 @@ var clears_bullets: bool = false
 var is_crit: bool = false
 var prism_passed: bool = false
 var leaves_frost_trail: bool = false
+var detonate_on_contact: bool = false
 var aoe_blast_radius: float = 0.0
-var aoe_blast_type: String = "" # "" | "fire" | "ice"
+var aoe_blast_type: String = "" # "" | "fire" | "ice" | "lightning"
 var boss_dmg_mult: float = 1.0
 var element_type: String = ""
 var color: Color = Color("#ffd95a")
@@ -95,8 +96,13 @@ func activate(params: Dictionary) -> void:
 	is_crit = bool(params.get("is_crit", false))
 	prism_passed = bool(params.get("prism_passed", false))
 	leaves_frost_trail = bool(params.get("leaves_frost_trail", false))
+	detonate_on_contact = bool(params.get("detonate_on_contact", false))
 	aoe_blast_radius = float(params.get("aoe_blast_radius", 0.0))
 	aoe_blast_type = String(params.get("aoe_blast_type", ""))
+	if detonate_on_contact:
+		pierce_left = 0
+		ricochet_left = 0
+		infinite_pierce_on_kill = false
 	boss_dmg_mult = float(params.get("boss_dmg_mult", 1.0))
 	element_type = String(params.get("element_type", ""))
 	color = params.get("color", Color("#ffd95a"))
@@ -166,9 +172,10 @@ func apply_prism_refraction(extra_dmg_mult: float = 1.45, extra_size_mult: float
 				"damage": damage,
 				"knockback_force": knockback_force,
 				"size_scale": size_scale,
-				"pierce_left": pierce_left + 1,
-				"ricochet_left": ricochet_left,
-				"infinite_pierce_on_kill": infinite_pierce_on_kill,
+				"pierce_left": 0 if detonate_on_contact else pierce_left + 1,
+				"ricochet_left": 0 if detonate_on_contact else ricochet_left,
+				"infinite_pierce_on_kill": false if detonate_on_contact else infinite_pierce_on_kill,
+				"detonate_on_contact": detonate_on_contact,
 				"dmg_per_pierce_bonus": dmg_per_pierce_bonus,
 				"speed_per_pierce_bonus": speed_per_pierce_bonus,
 				"homing_turn_speed": homing_turn_speed,
@@ -266,6 +273,11 @@ func _on_body_entered(body: Node2D) -> void:
 			if owner_player.has_method("add_ult_energy"):
 				owner_player.add_ult_energy(2.0)
 
+	# Non-piercing arrows (Frey Fire / Ice / Lightning) explode/discharge on first contact and vanish immediately
+	if detonate_on_contact:
+		deactivate()
+		return
+
 	# Reaper Refraction: infinite pierce on kill + speed/dmg escalation per pierce
 	if infinite_pierce_on_kill and killed_target:
 		_pierce_count += 1
@@ -298,11 +310,15 @@ func _on_body_entered(body: Node2D) -> void:
 
 func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -> void:
 	var center: Vector2 = primary_body.global_position if is_instance_valid(primary_body) else global_position
-	var blast_col: Color = Color("#ff6b2b") if aoe_blast_type == "fire" else Color("#5ce1ff")
+	var blast_col: Color = Color("#ff6b2b")
+	if aoe_blast_type == "ice":
+		blast_col = Color("#5ce1ff")
+	elif aoe_blast_type == "lightning":
+		blast_col = Color("#ffe853")
 	KitVfx.spawn_circular_blast(get_parent(), center, aoe_blast_radius, blast_col)
 
 	var r_sq: float = aoe_blast_radius * aoe_blast_radius
-	var splash_dmg: float = hit_damage * (0.75 if aoe_blast_type == "fire" else 0.55)
+	var splash_dmg: float = hit_damage * (0.75 if aoe_blast_type == "fire" else (0.55 if aoe_blast_type == "ice" else 0.40))
 	for n in get_tree().get_nodes_in_group("enemies"):
 		var e := n as Node2D
 		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
@@ -311,8 +327,9 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 			var push: Vector2 = (e.global_position - center).normalized()
 			if e != primary_body:
 				e.set_meta("last_hit_by", "player")
+				var kb_val: float = 160.0 if aoe_blast_type == "fire" else (90.0 if aoe_blast_type == "ice" else 70.0)
 				if e is EnemyBase:
-					e.take_damage(splash_dmg, push, 160.0 if aoe_blast_type == "fire" else 90.0, false)
+					e.take_damage(splash_dmg, push, kb_val, false)
 				elif e.has_method("take_damage"):
 					e.take_damage(splash_dmg)
 			if aoe_blast_type == "fire" and e.has_method("apply_burn"):
@@ -322,6 +339,9 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 					e.apply_frost(0.60, 2.8)
 				if e is EnemyBase and not e.is_boss:
 					e.apply_stun(0.45)
+			elif aoe_blast_type == "lightning":
+				if e is EnemyBase and not e.is_boss and is_charged:
+					e.apply_stun(0.30)
 
 
 func _find_nearest_enemy(max_range: float) -> Node2D:
