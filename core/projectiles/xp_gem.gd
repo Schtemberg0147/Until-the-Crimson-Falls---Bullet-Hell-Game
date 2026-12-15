@@ -23,6 +23,8 @@ var global_vacuum: bool = false
 
 @onready var outer_diamond: Polygon2D = $OuterDiamond
 @onready var inner_glow: Polygon2D = $InnerGlow
+@onready var shard_visual: Node2D = get_node_or_null("XpShardVisual")
+@onready var shard_sprite: Sprite2D = get_node_or_null("XpShardVisual/Sprite")
 
 var _magnet_target: Node2D = null
 var _current_speed: float = 0.0
@@ -38,6 +40,17 @@ func _ready() -> void:
 	_pulse_phase = randf() * TAU
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
+	if is_instance_valid(shard_sprite):
+		if is_instance_valid(outer_diamond) and outer_diamond.material != null:
+			shard_sprite.material = outer_diamond.material
+		else:
+			var mat := CanvasItemMaterial.new()
+			mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+			shard_sprite.material = mat
+		if is_instance_valid(outer_diamond):
+			outer_diamond.visible = false
+		if is_instance_valid(inner_glow):
+			inner_glow.visible = false
 	_apply_tier_visuals()
 	PickupManager.register_shard(self)
 
@@ -75,17 +88,22 @@ func mark_merged_and_free() -> void:
 func _apply_tier_visuals() -> void:
 	var outer_col: Color = TIER_SMALL_OUTER
 	var core_col: Color = TIER_SMALL_CORE
+	var tier_frame: int = 0
 	_tier_scale = 0.92
 
 	if xp_value >= 50:
 		outer_col = TIER_LARGE_OUTER
 		core_col = TIER_LARGE_CORE
-		_tier_scale = 1.48
+		tier_frame = 2
+		_tier_scale = 1.35
 	elif xp_value >= 10:
 		outer_col = TIER_MED_OUTER
 		core_col = TIER_MED_CORE
-		_tier_scale = 1.15
+		tier_frame = 1
+		_tier_scale = 1.12
 
+	if is_instance_valid(shard_sprite):
+		shard_sprite.frame = tier_frame
 	if is_instance_valid(outer_diamond):
 		outer_diamond.color = outer_col
 	if is_instance_valid(inner_glow):

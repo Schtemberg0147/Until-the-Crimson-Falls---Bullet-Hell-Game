@@ -1,6 +1,7 @@
 extends Node2D
 
 const TERRAIN_MAP_PATH: String = "res://terrain/arena_map.tscn"
+const SANCTUM_WORLD_PATH: String = "res://world/sanctum_arena.tscn"
 const CUSTOM_HUD_PATH: String = "res://screens/hud.tscn"
 const CUSTOM_LEVEL_UP_MODAL_PATH: String = "res://screens/level_up_modal.tscn"
 
@@ -92,6 +93,49 @@ func _load_terrain_socket() -> void:
 	for col in arena_placeholder.find_children("*", "CollisionShape2D", true, false):
 		if col is CollisionShape2D:
 			col.set_deferred("disabled", true)
+
+	_mount_sanctum_world_overlay(map_instance)
+
+
+func _mount_sanctum_world_overlay(base_map: Node) -> void:
+	if not ResourceLoader.exists(SANCTUM_WORLD_PATH):
+		return
+	var sanctum_scene := load(SANCTUM_WORLD_PATH) as PackedScene
+	if sanctum_scene == null:
+		return
+	var sanctum_inst := sanctum_scene.instantiate()
+	if sanctum_inst == null:
+		return
+
+	# Remove base map's CanvasModulate so EclipseLighting/FogOfWarModulate is the sole CanvasModulate (no double-darkening)
+	var old_mod := base_map.get_node_or_null("SanctumModulate")
+	if old_mod != null:
+		base_map.remove_child(old_mod)
+		old_mod.queue_free()
+
+	var eclipse_lighting := sanctum_inst.get_node_or_null("EclipseLighting")
+	if eclipse_lighting != null:
+		sanctum_inst.remove_child(eclipse_lighting)
+		_clear_node_owner_recursive(eclipse_lighting)
+		base_map.add_child(eclipse_lighting)
+
+	var src_props := sanctum_inst.get_node_or_null("PropsYSort")
+	var dst_props := base_map.get_node_or_null("PropsYSort")
+	if dst_props == null:
+		dst_props = base_map
+	if src_props != null:
+		for prop in src_props.get_children().duplicate():
+			src_props.remove_child(prop)
+			_clear_node_owner_recursive(prop)
+			dst_props.add_child(prop)
+
+	sanctum_inst.queue_free()
+
+
+func _clear_node_owner_recursive(node: Node) -> void:
+	node.owner = null
+	for child in node.get_children():
+		_clear_node_owner_recursive(child)
 
 
 func _load_ui_sockets() -> void:

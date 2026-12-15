@@ -379,8 +379,9 @@ func _load_visual_sockets() -> void:
 		else:
 			inst.queue_free()
 
-	# Sword visual socket
-	var sword_path: String = "res://sprites/visuals/weapon_sword_visual.tscn"
+	# Sword / Aura Greatsword visual socket
+	var is_greatsword: bool = String(primary_weapon.get("id", "")) == "aura_greatsword"
+	var sword_path: String = "res://sprites/visuals/weapon_greatsword_visual.tscn" if (is_greatsword and ResourceLoader.exists("res://sprites/visuals/weapon_greatsword_visual.tscn")) else "res://sprites/visuals/weapon_sword_visual.tscn"
 	if ResourceLoader.exists(sword_path):
 		var sword_scene := load(sword_path) as PackedScene
 		if sword_scene != null:
@@ -393,7 +394,12 @@ func _load_visual_sockets() -> void:
 					_custom_sword_visual = inst
 					_custom_sword_sprite = spr
 					weapon_visual.visible = false
-					inst.visible = (_active_weapon_mode == "melee")
+					if is_greatsword:
+						# Show greatsword cleanly as a swing effect so it doesn't double Kyle's idle arm
+						inst.set_meta("swing_only_visual", true)
+						inst.visible = false
+					else:
+						inst.visible = (_active_weapon_mode == "melee")
 				else:
 					inst.queue_free()
 
@@ -992,12 +998,16 @@ func _play_kyle_morph_visual(accent: Color, duration: float) -> void:
 			suffix = String(_custom_body_visual.direction_suffix(Vector2.from_angle(_aim_angle)))
 		var anim_name: String = "form_switch_%s" % suffix
 		if _custom_body_sprite.sprite_frames.has_animation(anim_name):
-			_custom_body_sprite.play(anim_name)
+			if is_instance_valid(_custom_body_visual) and _custom_body_visual.has_method("play_action"):
+				_custom_body_visual.play_action("form_switch", duration)
+			else:
+				_custom_body_sprite.play(anim_name)
 			played_anim = true
 
 	if not played_anim:
 		_apply_body_squash(Vector2(0.88, 1.14), duration)
-		KitVfx.spawn_kyle_morph_burst(_get_projectiles_parent(), global_position, _aim_angle, accent, duration)
+	# Keep unshaded azure-flame forearm burst visible in Eclipse Fog of War
+	KitVfx.spawn_kyle_morph_burst(_get_projectiles_parent(), global_position, _aim_angle, accent, duration)
 
 
 func _commit_kit_slot(slot_index: int) -> void:
@@ -1060,6 +1070,8 @@ func _start_dash() -> void:
 		_is_morphing = false
 		_morph_timer = 0.0
 		_commit_kit_slot(_pending_morph_slot)
+	if is_instance_valid(_custom_body_visual) and _custom_body_visual.get("_special") == "form_switch":
+		_custom_body_visual.set("_special", "")
 	_cancel_charge()
 	_cancel_active_swing()
 	_end_block_and_parry(true)
@@ -1566,7 +1578,7 @@ func _set_weapon_mode(mode: String) -> void:
 		sword_node.visible = false
 		bow_node.visible = true
 	else:
-		sword_node.visible = true
+		sword_node.visible = not bool(sword_node.get_meta("swing_only_visual", false))
 		bow_node.visible = false
 
 
@@ -1710,6 +1722,8 @@ func _cancel_active_swing() -> void:
 	if not _is_mentor_tempest_active():
 		slash_collision.set_deferred("disabled", true)
 		slash_visual.visible = false
+		if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+			_custom_sword_visual.visible = false
 	if _swing_phase == SwingPhase.ACTIVE or _swing_phase == SwingPhase.RECOVERY:
 		_swing_dir *= -1
 	_swing_phase = SwingPhase.NONE
@@ -1821,6 +1835,8 @@ func _execute_swing_active_snap() -> void:
 	slash_visual.scale.y = -float(_swing_dir)
 	slash_visual.visible = true
 	slash_collision.set_deferred("disabled", false)
+	if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+		_custom_sword_visual.visible = true
 
 	# Instant 1-frame snap smear aligned to aim angle (character-themed & Unshaded)
 	var el_tint: Color = get_active_kit_data().get("accent_color", Color.WHITE)
@@ -1948,6 +1964,8 @@ func _on_swing_finished() -> void:
 	if not _is_mentor_tempest_active():
 		slash_collision.set_deferred("disabled", true)
 		slash_visual.visible = false
+		if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+			_custom_sword_visual.visible = false
 	_swing_dir *= -1
 	# Phase 3: Brief Cancellable Recovery (shorter on Frey Wind & Sleight of Steel)
 	_swing_phase = SwingPhase.RECOVERY
