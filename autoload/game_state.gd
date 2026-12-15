@@ -63,6 +63,7 @@ var endless_unlocked: bool = false
 # Run summary stats for Victory / Game Over screens
 var run_time_sec: float = 0.0
 var foes_vanquished: int = 0
+var current_level: int = 1
 var slain_by: String = ""
 var awakening_progress: String = "0/3"
 var newly_unlocked_chronicles: Array[String] = []
@@ -125,6 +126,7 @@ func reset_run_stats() -> void:
 
 	run_time_sec = 0.0
 	foes_vanquished = 0
+	current_level = 1
 	slain_by = ""
 	awakening_progress = "0/3"
 	newly_unlocked_chronicles.clear()

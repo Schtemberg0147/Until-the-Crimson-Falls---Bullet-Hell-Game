@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://sprites/props/seraphim_pod/seraphim_pod_cage.png" id="caged"]
+
+[sub_resource type="AtlasTexture" id="caged_0"]
+atlas = ExtResource("caged")
+region = Rect2(0, 0, 128, 128)
+
+[sub_resource type="SpriteFrames" id="frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("caged_0")
+}],
+"loop": true,
+"name": &"caged",
+"speed": 5.0
+}]
+
+[node name="SeraphimPodVisual" type="Node2D"]
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+texture_filter = 1
+sprite_frames = SubResource("frames")
+animation = &"caged"
+autoplay = "caged"
+offset = Vector2(0, -33)

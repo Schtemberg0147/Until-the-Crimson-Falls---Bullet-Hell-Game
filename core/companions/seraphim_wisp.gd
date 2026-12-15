@@ -24,6 +24,17 @@ var _fire_timer: float = 0.4
 
 func _ready() -> void:
 	_fire_timer = 0.35 + float(slot_index) * 0.2
+	var wisp_sprite := get_node_or_null("SeraphimWispVisual/Sprite") as CanvasItem
+	if is_instance_valid(wisp_sprite):
+		var mat := CanvasItemMaterial.new()
+		mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		wisp_sprite.material = mat
+		if is_instance_valid(core_visual):
+			core_visual.visible = false
+		if is_instance_valid(left_wing):
+			left_wing.visible = false
+		if is_instance_valid(right_wing):
+			right_wing.visible = false
 
 
 func _physics_process(delta: float) -> void:

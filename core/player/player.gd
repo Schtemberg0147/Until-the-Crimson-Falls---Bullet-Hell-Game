@@ -6,6 +6,8 @@ signal xp_changed(current_xp: int, xp_to_next_level: int, level: int)
 signal leveled_up(new_level: int)
 signal skills_updated(dash_cd: float, dash_max: float, parry_cd: float, q_cd: float, q_max: float, ult_energy: float, ult_active_left: float)
 signal element_changed(active_element: String, previous_element: String)
+signal kit_slot_changed(slot_index: int, kit_data: Dictionary)
+signal kit_morph_started(slot_index: int, duration: float)
 signal parry_succeeded
 signal died
 
@@ -47,13 +49,27 @@ const PARRY_GUARD_REFUND: float = 25.0
 const PARRY_HITSTOP_DURATION: float = 0.06
 const PARRY_HITSTOP_TIMESCALE: float = 0.05
 const IMPERFECT_PARRY_COOLDOWN: float = 0.9
+const INPUT_BUFFER_WINDOW: float = 0.12
+const KYLE_MORPH_DURATION: float = 0.22
+const HEAVY_MELEE_WEAPONS: Array[String] = ["aura_greatsword", "spear_halberd"]
+const HEAVY_RANGED_WEAPONS: Array[String] = ["bow_obsidianwarbow", "proj_soullance"]
+
+enum SwingPhase {
+	NONE,
+	ANTICIPATION,
+	ACTIVE,
+	RECOVERY,
+}
 const INVULN_DURATION: float = 0.35
 const XP_LEVEL_SCALING: float = 1.35
 
 const MELEE_CHARGE_THRESHOLD: float = 0.45
 const RANGED_CHARGE_THRESHOLD: float = 0.50
 const CHARGE_BAR_SHOW_DELAY: float = 0.08
-const BASE_KNOCKBACK: float = 120.0
+const BASE_KNOCKBACK: float = 340.0
+const BASE_PICKUP_RADIUS: float = 150.0
+const XP_STREAK_RESET_SEC: float = 0.35
+const XP_STREAK_PITCHES: Array[float] = [1.0, 1.06, 1.12, 1.19, 1.26, 1.33, 1.41, 1.50]
 const RIPOSTE_DURATION: float = 3.0
 const RIPOSTE_ATTACK_SPEED_BONUS: float = 0.20
 const BASE_VISION_LIGHT_SCALE: float = 2.2
@@ -120,6 +136,7 @@ var secondary_weapon: Dictionary = {}
 var signature_awakened: bool = false
 
 # Base character stats
+var _base_max_hp: float = 100.0
 var _base_move_speed: float = 210.0
 var _base_attack_damage: float = 16.0
 var _base_attack_speed: float = 1.35
@@ -134,17 +151,36 @@ var attack_speed: float = 1.35
 var max_guard: float = 100.0
 var current_guard: float = 100.0
 var parry_window: float = 0.26
+var pickup_radius: float = BASE_PICKUP_RADIUS
+var pickup_radius_multiplier: float = 1.0
+var knockback_force_multiplier: float = 1.0
+var aoe_size_multiplier: float = 1.0
+var draw_speed_multiplier: float = 1.0
 
 var level: int = 1
 var current_xp: int = 0
-var xp_to_next_level: int = 50
+var xp_to_next_level: int = 20
+var _xp_streak_index: int = 0
+var _xp_streak_last_usec: int = 0
 
 # Upgrade & passive tracking
+var blessing_manager: BlessingManager = null
+var _blessing_fx: BlessingEffects = null
 var upgrade_ranks: Dictionary = {}
 var swing_counter: int = 0
 var vengeful_swings_left: int = 0
 
-# Weapon enchantment state
+# Character-exclusive 4-slot kit state (1/2/3/4 + Q quick-switch)
+var _kit_slots: Array[Dictionary] = []
+var active_kit_slot: int = 1
+var previous_kit_slot: int = 2
+var active_kit_id: String = "fire"
+var _is_morphing: bool = false
+var _morph_timer: float = 0.0
+var _pending_morph_slot: int = 1
+var _last_bulwark_slam_usec: int = 0
+
+# Legacy element fields (strictly active for Frey; index-mapped for HUD backwards-compatibility)
 var active_element: String = "fire"
 var previous_element: String = "ice"
 
@@ -215,12 +251,30 @@ var _ranged_charge_time: float = 0.0
 var _charge_ready_flashed: bool = false
 
 # Active swing payload
+var _swing_phase: SwingPhase = SwingPhase.NONE
+var _swing_phase_timer: float = 0.0
+var _pending_swing_heavy: bool = false
+var _pending_swing_vengeful: bool = false
+var _pending_swing_vengeful_mult: float = 1.0
+var _pending_swing_scale: float = 1.0
+var _pending_swing_half_deg: float = 70.0
+var _pending_swing_duration: float = 0.14
+var _pending_swing_color: Color = COLOR_SLASH_DEFAULT
 var _current_swing_damage: float = 16.0
 var _current_swing_knockback: float = BASE_KNOCKBACK
 var _current_swing_is_heavy: bool = false
+var _current_swing_is_vengeful: bool = false
 var _current_swing_triggers_storm: bool = false
 var _storm_triggered_this_swing: bool = false
 var _current_swing_element: String = "fire"
+
+# Input buffers (0.12s) + micro-lunge / micro-recoil impulses
+var _buffer_attack: float = 0.0
+var _buffer_ranged: float = 0.0
+var _buffer_dash: float = 0.0
+var _lunge_velocity: Vector2 = Vector2.ZERO
+var _recoil_velocity: Vector2 = Vector2.ZERO
+var _squash_tween: Tween
 
 var _guard_break_timer: float = 0.0
 var _is_invulnerable: bool = false
@@ -287,7 +341,17 @@ func _ready() -> void:
 
 	_load_visual_sockets()
 	_apply_element_visuals()
+	_ensure_unique_magnet_shape()
+	blessing_manager = BlessingManager.new()
+	blessing_manager.name = "BlessingManager"
+	add_child(blessing_manager)
+	_blessing_fx = BlessingEffects.new()
+	_blessing_fx.setup(self, blessing_manager)
 	recalculate_stats()
+	var feel: Node = get_node_or_null("/root/CombatFeel")
+	var cam := get_node_or_null("Camera2D") as Camera2D
+	if feel != null and feel.has_method("register_camera") and cam != null:
+		feel.register_camera(cam)
 	call_deferred("_emit_initial_stats")
 
 
@@ -315,8 +379,9 @@ func _load_visual_sockets() -> void:
 		else:
 			inst.queue_free()
 
-	# Sword visual socket
-	var sword_path: String = "res://sprites/visuals/weapon_sword_visual.tscn"
+	# Sword / Aura Greatsword visual socket
+	var is_greatsword: bool = String(primary_weapon.get("id", "")) == "aura_greatsword"
+	var sword_path: String = "res://sprites/visuals/weapon_greatsword_visual.tscn" if (is_greatsword and ResourceLoader.exists("res://sprites/visuals/weapon_greatsword_visual.tscn")) else "res://sprites/visuals/weapon_sword_visual.tscn"
 	if ResourceLoader.exists(sword_path):
 		var sword_scene := load(sword_path) as PackedScene
 		if sword_scene != null:
@@ -329,7 +394,12 @@ func _load_visual_sockets() -> void:
 					_custom_sword_visual = inst
 					_custom_sword_sprite = spr
 					weapon_visual.visible = false
-					inst.visible = (_active_weapon_mode == "melee")
+					if is_greatsword:
+						# Show greatsword cleanly as a swing effect so it doesn't double Kyle's idle arm
+						inst.set_meta("swing_only_visual", true)
+						inst.visible = false
+					else:
+						inst.visible = (_active_weapon_mode == "melee")
 				else:
 					inst.queue_free()
 
@@ -413,7 +483,8 @@ func _load_stats_from_game_state() -> void:
 	primary_weapon = WeaponDatabase.get_weapon(GameState.selected_primary, character_id, "primary")
 	secondary_weapon = WeaponDatabase.get_weapon(GameState.selected_secondary, character_id, "secondary")
 
-	max_hp = float(character_data["max_hp"])
+	_base_max_hp = float(character_data["max_hp"])
+	max_hp = _base_max_hp
 	current_hp = max_hp
 	_base_move_speed = float(character_data["move_speed"])
 	_base_attack_damage = float(character_data["damage"])
@@ -422,21 +493,97 @@ func _load_stats_from_game_state() -> void:
 	max_guard = _base_max_guard
 	current_guard = max_guard
 	parry_window = float(character_data["parry_window"])
+	level = 1
+	current_xp = 0
+	xp_to_next_level = calculate_xp_for_level(1)
+	_kit_slots = CharacterKitData.get_slots_for_character(character_id)
+	active_kit_slot = 1
+	previous_kit_slot = 2
+	active_kit_id = String(_kit_slots[0]["id"])
+	active_element = active_kit_id if character_id == "frey" else "fire"
+	previous_element = String(_kit_slots[1]["id"]) if character_id == "frey" else "ice"
+	_is_morphing = false
+	_morph_timer = 0.0
+	_pending_morph_slot = 1
+	GameState.current_level = 1
 	GameState.awakening_progress = "0/3"
+
+
+func get_kit_slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for s in _kit_slots:
+		out.append((s as Dictionary).duplicate())
+	return out
+
+
+func get_active_kit_data() -> Dictionary:
+	if _kit_slots.is_empty():
+		return CharacterKitData.get_slot(character_id, active_kit_slot)
+	return (_kit_slots[clampi(active_kit_slot - 1, 0, _kit_slots.size() - 1)] as Dictionary).duplicate()
+
+
+static func calculate_xp_for_level(lvl: int) -> int:
+	var safe_lvl: int = maxi(1, lvl)
+	if safe_lvl <= 10:
+		# Deliberate early ramp (~2.7x previous curve so level-ups feel earned)
+		return 55 + (safe_lvl - 1) * 30
+	if safe_lvl <= 25:
+		# Steady mid-run progression (Lv 11 = 380, Lv 25 = 1150)
+		return 325 + (safe_lvl - 10) * 55
+	# Smooth uncapped endless ramp (Levels 26+)
+	return 1150 + (safe_lvl - 25) * 90 + int(pow(float(safe_lvl - 25), 1.45) * 6.0)
+
+
+func _ensure_unique_magnet_shape() -> void:
+	if not is_instance_valid(pickup_magnet):
+		return
+	var col := pickup_magnet.get_node_or_null("PickupMagnetCollision") as CollisionShape2D
+	if col != null and col.shape is CircleShape2D:
+		col.shape = (col.shape as CircleShape2D).duplicate()
+		(col.shape as CircleShape2D).radius = pickup_radius
+
+
+func _sync_pickup_magnet_radius() -> void:
+	if not is_instance_valid(pickup_magnet):
+		return
+	var col := pickup_magnet.get_node_or_null("PickupMagnetCollision") as CollisionShape2D
+	if col != null and col.shape is CircleShape2D:
+		(col.shape as CircleShape2D).radius = pickup_radius
 
 
 func get_upgrade_rank(upgrade_id: String) -> int:
 	return int(upgrade_ranks.get(upgrade_id, 0))
 
 
-func get_level_up_choices(count: int = 3) -> Array:
-	var pool: Array = UpgradeDatabase.get_random_choices(upgrade_ranks, 99)
+func get_level_up_choices(count: int = 4) -> Array:
+	if is_instance_valid(blessing_manager):
+		return blessing_manager.roll_level_up_choices(count)
+	var pool: Array = UpgradeDatabase.get_finite_choices(upgrade_ranks)
 	for sig in SignatureBlessingDatabase.get_unowned_pieces(character_id, upgrade_ranks):
 		pool.append(sig)
 	pool.shuffle()
 	if pool.size() > count:
 		pool.resize(count)
+	if pool.size() < count:
+		var used: Array = []
+		for item in pool:
+			used.append(String(item["id"]))
+		for mastery in UpgradeDatabase.get_mastery_choices(count - pool.size(), used):
+			pool.append(mastery)
 	return pool
+
+
+func compute_blessing_hit_payload(target: Node2D, raw_damage: float, already_crit: bool) -> Dictionary:
+	if _blessing_fx != null:
+		return _blessing_fx.compute_hit_payload(target, raw_damage, already_crit)
+	return {"damage": raw_damage, "is_crit": already_crit, "super_crit": false}
+
+
+func on_projectile_landed(target: Node2D, hit_dir: Vector2, dmg: float, is_crit: bool, elem_type: String, is_charged: bool) -> void:
+	apply_on_hit_buffs(target, is_charged, elem_type)
+	add_ult_energy(2.0)
+	if _blessing_fx != null:
+		_blessing_fx.on_hit_landed(target, hit_dir, dmg, is_crit, false)
 
 
 func grant_relic_chest_blessing() -> Dictionary:
@@ -444,10 +591,38 @@ func grant_relic_chest_blessing() -> Dictionary:
 	if piece.is_empty():
 		return {}
 	apply_upgrade(String(piece["id"]))
+	var audio: Node = get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("play"):
+		audio.play("sfx_relic_chest_open")
 	return piece
 
 
 func apply_upgrade(upgrade_id: String) -> void:
+	# 1. Check new 110-entry BlessingCatalog (48 Universal + 48 Character-Exclusive + 8 Synergies + 6 Mastery)
+	if BlessingCatalog.has_blessing(upgrade_id) and is_instance_valid(blessing_manager):
+		var bdata: Dictionary = blessing_manager.grant_blessing(upgrade_id)
+		if bdata.is_empty():
+			return
+		upgrade_ranks[upgrade_id] = blessing_manager.get_rank(upgrade_id)
+		if upgrade_id == "iron_veil":
+			current_hp += 40.0
+			current_guard += 35.0
+		elif upgrade_id == "iron_stance":
+			current_guard += 40.0
+		elif upgrade_id == "mastery_vitality":
+			current_hp += 40.0
+		elif upgrade_id == "aegis_pulse_ward" and _blessing_fx != null:
+			_blessing_fx.aegis_barrier_ready = true
+		recalculate_stats()
+		current_hp = minf(current_hp, max_hp)
+		current_guard = minf(current_guard, max_guard)
+		hp_changed.emit(current_hp, max_hp)
+		guard_changed.emit(current_guard, max_guard, is_guard_broken)
+		if _blessing_fx != null:
+			_blessing_fx.sync_orbitals()
+		print("[Player] Acquired Blessing '%s' [%s] (Rank %d)" % [bdata["title"], bdata["tree_name"], blessing_manager.get_rank(upgrade_id)])
+		return
+
 	var is_sig: bool = SignatureBlessingDatabase.is_signature_blessing(upgrade_id)
 	var data: Dictionary = SignatureBlessingDatabase.get_blessing(upgrade_id) if is_sig else UpgradeDatabase.get_upgrade(upgrade_id)
 	if data.is_empty():
@@ -455,8 +630,9 @@ func apply_upgrade(upgrade_id: String) -> void:
 		return
 
 	var current_rank: int = get_upgrade_rank(upgrade_id)
-	var max_rank: int = int(data["max_rank"])
-	if current_rank >= max_rank:
+	var max_rank: int = int(data.get("max_rank", 1))
+	var is_infinite: bool = bool(data.get("is_infinite", false)) or max_rank < 0
+	if not is_infinite and current_rank >= max_rank:
 		return
 
 	upgrade_ranks[upgrade_id] = current_rank + 1
@@ -464,6 +640,8 @@ func apply_upgrade(upgrade_id: String) -> void:
 		current_guard += 40.0
 	elif upgrade_id == "unbroken_vow":
 		current_guard += 30.0
+	elif upgrade_id == "mastery_vitality":
+		current_hp += 25.0
 
 	if is_sig:
 		var owned_count: int = SignatureBlessingDatabase.get_owned_count(character_id, upgrade_ranks)
@@ -472,10 +650,13 @@ func apply_upgrade(upgrade_id: String) -> void:
 			_activate_signature_awakening()
 
 	recalculate_stats()
+	current_hp = minf(current_hp, max_hp)
 	current_guard = minf(current_guard, max_guard)
+	hp_changed.emit(current_hp, max_hp)
 	guard_changed.emit(current_guard, max_guard, is_guard_broken)
-	print("[Player] Applied '%s' -> Rank %d/%d (Awakening: %s)" % [
-		data["name"], current_rank + 1, max_rank, GameState.awakening_progress
+	var max_str: String = "∞" if is_infinite else str(max_rank)
+	print("[Player] Applied '%s' -> Rank %d/%s (Awakening: %s)" % [
+		data["name"], current_rank + 1, max_str, GameState.awakening_progress
 	])
 
 
@@ -506,6 +687,12 @@ func recalculate_stats() -> void:
 	var titan_rank: int = get_upgrade_rank("titan_cleave")
 	var ward_rank: int = get_upgrade_rank("unbreakable_ward")
 
+	var might_rank: int = get_upgrade_rank("mastery_might")
+	var vel_rank: int = get_upgrade_rank("mastery_velocity")
+	var force_rank: int = get_upgrade_rank("mastery_force")
+	var reach_rank: int = get_upgrade_rank("mastery_reach")
+	var vit_rank: int = get_upgrade_rank("mastery_vitality")
+
 	var riposte_mult: float = 1.0 + RIPOSTE_ATTACK_SPEED_BONUS if _riposte_timer > 0.0 else 1.0
 	var resonance_mult: float = 1.15 if _aegis_resonance_timer > 0.0 else 1.0
 	var frey_awake_as: float = 1.30 if (character_id == "frey" and signature_awakened) else 1.0
@@ -513,18 +700,56 @@ func recalculate_stats() -> void:
 	var kyle_awake_regen: float = 1.35 if (character_id == "kyle" and signature_awakened) else 1.0
 	var veil_shard_scale: float = 1.15 if get_upgrade_rank("veil_edged_shard") > 0 else 1.0
 
-	attack_damage = _base_attack_damage
-	attack_speed = _base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * riposte_mult * resonance_mult * frey_awake_as
-	move_speed = _base_move_speed * (1.0 + 0.06 * float(tempo_rank)) * frey_awake_ms
+	var guard_ratio: float = current_guard / maxf(max_guard, 1.0)
+	var b_hp_bonus: float = _blessing_fx.get_max_hp_bonus() if _blessing_fx != null else 0.0
+	var b_guard_bonus: float = _blessing_fx.get_max_guard_bonus() if _blessing_fx != null else 0.0
+	var b_dmg_mult: float = _blessing_fx.get_damage_multiplier(guard_ratio) if _blessing_fx != null else 1.0
+	var b_as_mult: float = _blessing_fx.get_attack_speed_multiplier(guard_ratio) if _blessing_fx != null else 1.0
+	var b_draw_mult: float = _blessing_fx.get_draw_speed_multiplier() if _blessing_fx != null else 1.0
+	var b_ms_mult: float = _blessing_fx.get_move_speed_multiplier(_is_attacking or _is_charging()) if _blessing_fx != null else 1.0
+	var b_kb_mult: float = _blessing_fx.get_knockback_multiplier() if _blessing_fx != null else 1.0
+	var b_size_mult: float = _blessing_fx.get_size_multiplier() if _blessing_fx != null else 1.0
+	var b_melee_scale: float = _blessing_fx.get_melee_scale_multiplier() if _blessing_fx != null else 1.0
+	var b_pickup_mult: float = _blessing_fx.get_pickup_radius_multiplier() if _blessing_fx != null else 1.0
+	var b_dash_cd_mult: float = _blessing_fx.get_dash_cd_multiplier() if _blessing_fx != null else 1.0
+
+	var kit_as_mult: float = 1.0
+	var kit_draw_mult: float = 1.0
+	var kit_kb_mult: float = 1.0
+	if character_id == "frey":
+		if active_kit_id == "wind":
+			kit_as_mult = 1.22
+			kit_draw_mult = 1.28
+		elif active_kit_id == "lightning":
+			kit_as_mult = 1.12
+		elif active_kit_id == "fire":
+			kit_kb_mult = 1.35
+	elif character_id == "kyle":
+		if active_kit_id == "rend":
+			kit_as_mult = 1.18
+		elif active_kit_id == "bulwark":
+			kit_kb_mult = 1.55
+
+	max_hp = _base_max_hp + 20.0 * float(vit_rank) + b_hp_bonus
+	attack_damage = _base_attack_damage * (1.0 + 0.15 * float(might_rank)) * b_dmg_mult
+	draw_speed_multiplier = (1.0 + 0.12 * float(vel_rank)) * b_draw_mult * kit_draw_mult
+	attack_speed = _base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * (1.0 + 0.12 * float(vel_rank)) * b_as_mult * kit_as_mult * riposte_mult * resonance_mult * frey_awake_as
+	move_speed = _base_move_speed * (1.0 + 0.06 * float(tempo_rank)) * (1.0 + 0.06 * float(reach_rank)) * b_ms_mult * frey_awake_ms
 
 	var base_dash_cd: float = float(character_data.get("dash_cd", 2.5))
-	dash_cd_max = base_dash_cd * (0.80 if get_upgrade_rank("eclipse_step") > 0 else 1.0)
+	dash_cd_max = base_dash_cd * (0.80 if get_upgrade_rank("eclipse_step") > 0 else 1.0) * b_dash_cd_mult
 
-	_slash_scale = (1.0 + 0.18 * float(titan_rank)) * veil_shard_scale
-	_knockback_mult = 1.0 + 0.20 * float(titan_rank)
+	aoe_size_multiplier = (1.0 + 0.10 * float(force_rank)) * b_size_mult
+	_slash_scale = (1.0 + 0.18 * float(titan_rank)) * veil_shard_scale * b_melee_scale
+	knockback_force_multiplier = (1.0 + 0.20 * float(titan_rank)) * (1.0 + 0.25 * float(force_rank)) * b_kb_mult * kit_kb_mult
+	_knockback_mult = knockback_force_multiplier
+
+	pickup_radius_multiplier = (1.0 + 0.20 * float(reach_rank)) * b_pickup_mult
+	pickup_radius = BASE_PICKUP_RADIUS * pickup_radius_multiplier
+	_sync_pickup_magnet_radius()
 
 	var vow_guard_bonus: float = 30.0 if get_upgrade_rank("unbroken_vow") > 0 else 0.0
-	max_guard = _base_max_guard + 40.0 * float(ward_rank) + vow_guard_bonus
+	max_guard = _base_max_guard + 40.0 * float(ward_rank) + vow_guard_bonus + b_guard_bonus
 	_guard_regen_rate = BASE_GUARD_REGEN_RATE * (1.0 + 0.40 * float(ward_rank)) * kyle_awake_regen
 	_block_speed_multiplier = minf(0.95, BASE_BLOCK_SPEED_MULTIPLIER + 0.12 * float(ward_rank))
 
@@ -570,6 +795,11 @@ func _emit_initial_stats() -> void:
 	guard_changed.emit(current_guard, max_guard, is_guard_broken)
 	xp_changed.emit(current_xp, xp_to_next_level, level)
 	element_changed.emit(active_element, previous_element)
+	var kit_data: Dictionary = get_active_kit_data()
+	kit_slot_changed.emit(active_kit_slot, kit_data)
+	var bus: Node = get_node_or_null("/root/EventBus")
+	if bus != null and bus.has_signal("kit_slot_changed"):
+		bus.kit_slot_changed.emit(active_kit_slot, kit_data)
 	_emit_skills_updated()
 
 
@@ -603,6 +833,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_update_timers(delta)
+	_capture_input_buffers()
 	_handle_element_switch_inputs()
 	_handle_skill_inputs()
 	_handle_parry_and_block_input()
@@ -610,6 +841,9 @@ func _physics_process(delta: float) -> void:
 	_update_invulnerability(delta)
 	_update_active_ultimate(delta)
 	_update_skyward_smite(delta)
+	_update_swing_phase(delta)
+	if _blessing_fx != null:
+		_blessing_fx.tick(delta, _is_attacking or _is_charging())
 
 	if _is_dashing:
 		_update_dash(delta)
@@ -621,6 +855,15 @@ func _physics_process(delta: float) -> void:
 	_update_custom_body_animation()
 
 
+func _capture_input_buffers() -> void:
+	if Input.is_action_just_pressed("attack"):
+		_buffer_attack = INPUT_BUFFER_WINDOW
+	if Input.is_action_just_pressed("attack_ranged"):
+		_buffer_ranged = INPUT_BUFFER_WINDOW
+	if Input.is_action_just_pressed("skill_dash"):
+		_buffer_dash = INPUT_BUFFER_WINDOW
+
+
 func _update_timers(delta: float) -> void:
 	var skills_dirty: bool = false
 
@@ -630,6 +873,30 @@ func _update_timers(delta: float) -> void:
 		_ranged_cooldown = maxf(0.0, _ranged_cooldown - delta)
 	if _dash_invuln_timer > 0.0:
 		_dash_invuln_timer = maxf(0.0, _dash_invuln_timer - delta)
+
+	if _buffer_attack > 0.0:
+		_buffer_attack = maxf(0.0, _buffer_attack - delta)
+	if _buffer_ranged > 0.0:
+		_buffer_ranged = maxf(0.0, _buffer_ranged - delta)
+	if _buffer_dash > 0.0:
+		_buffer_dash = maxf(0.0, _buffer_dash - delta)
+
+	if _is_morphing:
+		_morph_timer -= delta
+		if _morph_timer <= 0.0:
+			_is_morphing = false
+			_morph_timer = 0.0
+			_commit_kit_slot(_pending_morph_slot)
+
+	if _lunge_velocity.length_squared() > 16.0:
+		_lunge_velocity *= exp(-26.0 * delta)
+	else:
+		_lunge_velocity = Vector2.ZERO
+
+	if _recoil_velocity.length_squared() > 16.0:
+		_recoil_velocity *= exp(-24.0 * delta)
+	else:
+		_recoil_velocity = Vector2.ZERO
 
 	var cd_rate: float = ULT_CDR_MULTIPLIER if ult_active_left > 0.0 else 1.0
 	if dash_cd_left > 0.0:
@@ -678,32 +945,98 @@ func _update_vision_light(delta: float) -> void:
 
 func _handle_element_switch_inputs() -> void:
 	if Input.is_action_just_pressed("element_fire"):
-		_switch_element("fire")
+		switch_kit_slot(1)
 	elif Input.is_action_just_pressed("element_ice"):
-		_switch_element("ice")
+		switch_kit_slot(2)
 	elif Input.is_action_just_pressed("element_wind"):
-		_switch_element("wind")
+		switch_kit_slot(3)
 	elif Input.is_action_just_pressed("element_lightning"):
-		_switch_element("lightning")
+		switch_kit_slot(4)
 	elif Input.is_action_just_pressed("element_prev"):
-		var temp: String = active_element
-		active_element = previous_element
-		previous_element = temp
-		_apply_element_visuals()
-		element_changed.emit(active_element, previous_element)
+		switch_kit_slot(previous_kit_slot)
 
 
-func _switch_element(new_element: String) -> void:
-	if new_element == active_element or not ELEMENT_COLORS.has(new_element):
+func switch_kit_slot(slot_index: int) -> void:
+	var target: int = clampi(slot_index, 1, 4)
+	if not _is_morphing and target == active_kit_slot:
 		return
-	previous_element = active_element
-	active_element = new_element
+	if _is_morphing and target == _pending_morph_slot:
+		return
+
+	# Kyle Form-Switch Morph Delay (0.22s, -30% with Surge Tempo, Dash-cancellable!)
+	if character_id == "kyle":
+		_cancel_charge()
+		_cancel_active_swing()
+		var has_surge: bool = _blessing_fx != null and _blessing_fx.has_b("surge_tempo")
+		var morph_dur: float = KYLE_MORPH_DURATION * (0.70 if has_surge else 1.0)
+		_is_morphing = true
+		_morph_timer = morph_dur
+		_pending_morph_slot = target
+
+		var target_kit: Dictionary = CharacterKitData.get_slot("kyle", target)
+		var accent: Color = target_kit.get("accent_color", Color("#38b6ff"))
+		_play_kyle_morph_visual(accent, morph_dur)
+
+		var audio: Node = get_node_or_null("/root/AudioManager")
+		if audio != null and audio.has_method("play"):
+			audio.play("sfx_aura_cast", 1.18)
+
+		kit_morph_started.emit(target, morph_dur)
+		var bus: Node = get_node_or_null("/root/EventBus")
+		if bus != null and bus.has_signal("kit_morph_started"):
+			bus.kit_morph_started.emit(target, morph_dur)
+		return
+
+	_commit_kit_slot(target)
+
+
+func _play_kyle_morph_visual(accent: Color, duration: float) -> void:
+	var played_anim: bool = false
+	if is_instance_valid(_custom_body_sprite) and _custom_body_sprite.sprite_frames != null:
+		var suffix: String = "s"
+		if is_instance_valid(_custom_body_visual) and _custom_body_visual.has_method("direction_suffix"):
+			suffix = String(_custom_body_visual.direction_suffix(Vector2.from_angle(_aim_angle)))
+		var anim_name: String = "form_switch_%s" % suffix
+		if _custom_body_sprite.sprite_frames.has_animation(anim_name):
+			if is_instance_valid(_custom_body_visual) and _custom_body_visual.has_method("play_action"):
+				_custom_body_visual.play_action("form_switch", duration)
+			else:
+				_custom_body_sprite.play(anim_name)
+			played_anim = true
+
+	if not played_anim:
+		_apply_body_squash(Vector2(0.88, 1.14), duration)
+	# Keep unshaded azure-flame forearm burst visible in Eclipse Fog of War
+	KitVfx.spawn_kyle_morph_burst(_get_projectiles_parent(), global_position, _aim_angle, accent, duration)
+
+
+func _commit_kit_slot(slot_index: int) -> void:
+	var target: int = clampi(slot_index, 1, 4)
+	if target != active_kit_slot:
+		previous_kit_slot = active_kit_slot
+		active_kit_slot = target
+
+	var kit_data: Dictionary = get_active_kit_data()
+	active_kit_id = String(kit_data.get("id", "fire"))
+
+	# Keep element_changed emitting cleanly for legacy HUD compatibility while strictly restricting
+	# Fire/Ice/Wind/Lightning combat behaviors to Frey.
+	const LEGACY_SLOTS: Array[String] = ["fire", "ice", "wind", "lightning"]
+	active_element = active_kit_id if character_id == "frey" else LEGACY_SLOTS[active_kit_slot - 1]
+	previous_element = String(CharacterKitData.get_slot("frey", previous_kit_slot)["id"]) if character_id == "frey" else LEGACY_SLOTS[previous_kit_slot - 1]
+
 	_apply_element_visuals()
+	recalculate_stats()
 	element_changed.emit(active_element, previous_element)
+	kit_slot_changed.emit(active_kit_slot, kit_data)
+	var bus: Node = get_node_or_null("/root/EventBus")
+	if bus != null and bus.has_signal("kit_slot_changed"):
+		bus.kit_slot_changed.emit(active_kit_slot, kit_data)
 
 
 func _apply_element_visuals() -> void:
-	var col: Color = ELEMENT_COLORS.get(active_element, Color("#ff6b2b"))
+	var kit_data: Dictionary = get_active_kit_data()
+	var col: Color = kit_data.get("accent_color", Color("#ff6b2b"))
 	_default_weapon_color = col
 	if is_instance_valid(weapon_visual):
 		weapon_visual.color = col
@@ -720,7 +1053,8 @@ func _apply_element_visuals() -> void:
 
 
 func _handle_skill_inputs() -> void:
-	if Input.is_action_just_pressed("skill_dash") and dash_cd_left <= 0.0 and not _is_dashing:
+	if _buffer_dash > 0.0 and dash_cd_left <= 0.0 and not _is_dashing:
+		_buffer_dash = 0.0
 		_start_dash()
 
 	if Input.is_action_just_pressed("skill_q") and q_cd_left <= 0.0:
@@ -731,7 +1065,15 @@ func _handle_skill_inputs() -> void:
 
 
 func _start_dash() -> void:
+	# Dash-Cancel Safety for Kyle's morph delay: immediately cancel lock & finish form switch!
+	if _is_morphing:
+		_is_morphing = false
+		_morph_timer = 0.0
+		_commit_kit_slot(_pending_morph_slot)
+	if is_instance_valid(_custom_body_visual) and _custom_body_visual.get("_special") == "form_switch":
+		_custom_body_visual.set("_special", "")
 	_cancel_charge()
+	_cancel_active_swing()
 	_end_block_and_parry(true)
 
 	var dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -749,6 +1091,14 @@ func _start_dash() -> void:
 	_tackle_hit_bodies.clear()
 	_frey_dash_volley_fired = false
 
+	var audio: Node = get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("play"):
+		audio.play("sfx_dash_whoosh")
+	var feel: Node = get_node_or_null("/root/CombatFeel")
+	if feel != null and feel.has_method("shake_directional"):
+		feel.shake_directional(_dash_dir, 3.2, 0.09)
+	_apply_body_squash(Vector2(1.12, 0.90), 0.10)
+
 	if character_id == "kyle":
 		# Iron Tackle
 		_dash_speed = 580.0
@@ -765,6 +1115,9 @@ func _start_dash() -> void:
 	_spawn_dash_afterimage()
 	_afterimages_left -= 1
 	_afterimage_timer = _dash_timer / 3.0
+	if _blessing_fx != null:
+		_blessing_fx.on_dash(_dash_dir)
+		recalculate_stats()
 	_emit_skills_updated()
 
 
@@ -902,15 +1255,20 @@ func _activate_ultimate() -> void:
 	ult_aoe_timer = 0.25
 	_ult_aoe_element_index = 0
 	_spawn_ult_aura_flash()
+	var feel_ult: Node = get_node_or_null("/root/CombatFeel")
+	if feel_ult != null:
+		feel_ult.hitstop_heavy()
+		feel_ult.shake_radial(9.0, 0.18)
+	var audio_ult: Node = get_node_or_null("/root/AudioManager")
+	if audio_ult != null and audio_ult.has_method("play"):
+		audio_ult.play("sfx_aura_cast", 0.76, 2.0)
 
 	if character_id == "kyle":
 		# Guillotine Tempest (5.0s)
 		ult_active_left = MENTOR_ULT_DURATION
 		_tempest_hit_timer = 0.0
 		_cancel_charge()
-		if _swing_tween and _swing_tween.is_valid():
-			_swing_tween.kill()
-		_is_attacking = false
+		_cancel_active_swing()
 		_set_weapon_mode("melee")
 
 		var tempest_scale: Vector2 = Vector2.ONE * _slash_scale * 2.2
@@ -1190,9 +1548,9 @@ func _handle_movement() -> void:
 	var current_speed: float = move_speed
 	if is_blocking and not is_parrying:
 		current_speed *= _block_speed_multiplier
-	elif _is_charging():
+	elif _is_charging() and (_blessing_fx == null or not _blessing_fx.ignores_attack_move_slow()):
 		current_speed *= CHARGE_SPEED_MULTIPLIER
-	velocity = input_dir * current_speed
+	velocity = (input_dir * current_speed) + _lunge_velocity + _recoil_velocity
 	move_and_slide()
 
 
@@ -1220,25 +1578,35 @@ func _set_weapon_mode(mode: String) -> void:
 		sword_node.visible = false
 		bow_node.visible = true
 	else:
-		sword_node.visible = true
+		sword_node.visible = not bool(sword_node.get_meta("swing_only_visual", false))
 		bow_node.visible = false
 
 
 func _handle_combat_input(delta: float) -> void:
-	if is_blocking or is_parrying or _is_mentor_tempest_active():
+	if _is_morphing or is_blocking or is_parrying or _is_mentor_tempest_active():
 		return
 
-	# Melee input (Left-Click)
-	if Input.is_action_just_pressed("attack") and not _is_attacking and not _charging_ranged:
+	var can_start_new_action: bool = (not _is_attacking) or (_swing_phase == SwingPhase.RECOVERY and _attack_cooldown <= 0.0)
+
+	# Melee input (Left-Click — supports 0.12s input buffering and immediate recovery cancel)
+	if _buffer_attack > 0.0 and can_start_new_action and not _charging_ranged and not _charging_melee:
+		_buffer_attack = 0.0
+		if _swing_phase == SwingPhase.RECOVERY:
+			_cancel_active_swing()
 		_set_weapon_mode("melee")
-		_charging_melee = true
-		_melee_charge_time = 0.0
-		_charge_ready_flashed = false
+		if Input.is_action_pressed("attack"):
+			_charging_melee = true
+			_melee_charge_time = 0.0
+			_charge_ready_flashed = false
+		elif _attack_cooldown <= 0.0:
+			_start_swing(false)
+			return
 
 	if _charging_melee:
+		var melee_threshold: float = MELEE_CHARGE_THRESHOLD / maxf(draw_speed_multiplier, 0.5)
 		if Input.is_action_pressed("attack"):
 			_melee_charge_time += delta
-			var ratio: float = clampf(_melee_charge_time / MELEE_CHARGE_THRESHOLD, 0.0, 1.0)
+			var ratio: float = clampf(_melee_charge_time / melee_threshold, 0.0, 1.0)
 			if _melee_charge_time >= CHARGE_BAR_SHOW_DELAY:
 				charge_bar.visible = true
 				charge_bar.value = ratio
@@ -1251,21 +1619,30 @@ func _handle_combat_input(delta: float) -> void:
 				_charge_ready_flashed = true
 				_flash_charge_ready(_get_active_sword_node(), Color.WHITE if is_instance_valid(_custom_sword_visual) else _default_weapon_color)
 		else:
-			var is_heavy: bool = _melee_charge_time >= MELEE_CHARGE_THRESHOLD
+			var is_heavy: bool = _melee_charge_time >= melee_threshold
 			_cancel_charge()
 			if is_heavy or _attack_cooldown <= 0.0:
 				_start_swing(is_heavy)
+			else:
+				_buffer_attack = INPUT_BUFFER_WINDOW
 		return
 
-	# Ranged input (Right-Click)
-	if Input.is_action_just_pressed("attack_ranged") and not _is_attacking and not _charging_melee:
+	# Ranged input (Right-Click — supports 0.12s input buffering)
+	if _buffer_ranged > 0.0 and can_start_new_action and not _charging_melee and not _charging_ranged:
+		_buffer_ranged = 0.0
+		if _swing_phase == SwingPhase.RECOVERY:
+			_cancel_active_swing()
 		_set_weapon_mode("ranged")
-		_charging_ranged = true
-		_ranged_charge_time = 0.0
-		_charge_ready_flashed = false
+		if Input.is_action_pressed("attack_ranged"):
+			_charging_ranged = true
+			_ranged_charge_time = 0.0
+			_charge_ready_flashed = false
+		elif _ranged_cooldown <= 0.0:
+			_fire_ranged_attack(false)
+			return
 
 	if _charging_ranged:
-		var ranged_threshold: float = RANGED_CHARGE_THRESHOLD * (0.80 if get_upgrade_rank("quiver_of_echoes") > 0 else 1.0)
+		var ranged_threshold: float = (RANGED_CHARGE_THRESHOLD * (0.80 if get_upgrade_rank("quiver_of_echoes") > 0 else 1.0)) / maxf(draw_speed_multiplier, 0.5)
 		if Input.is_action_pressed("attack_ranged"):
 			_ranged_charge_time += delta
 			var ratio: float = clampf(_ranged_charge_time / ranged_threshold, 0.0, 1.0)
@@ -1284,6 +1661,8 @@ func _handle_combat_input(delta: float) -> void:
 			_cancel_charge()
 			if is_charged or _ranged_cooldown <= 0.0:
 				_fire_ranged_attack(is_charged)
+			else:
+				_buffer_ranged = INPUT_BUFFER_WINDOW
 
 
 func _cancel_charge() -> void:
@@ -1321,8 +1700,49 @@ func _flash_charge_ready(target_node: CanvasItem, restore_color: Color) -> void:
 
 
 func _get_base_slash_color() -> Color:
-	var col: Color = ELEMENT_COLORS.get(active_element, COLOR_SLASH_DEFAULT)
+	var col: Color = get_active_kit_data().get("accent_color", COLOR_SLASH_DEFAULT)
 	return Color(col.r, col.g, col.b, 0.78)
+
+
+func _apply_body_squash(target_scale: Vector2, return_duration: float = 0.09) -> void:
+	var visual: Node2D = _custom_body_visual if is_instance_valid(_custom_body_visual) else body_visual
+	if not is_instance_valid(visual):
+		return
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+	visual.scale = target_scale
+	if return_duration > 0.0:
+		_squash_tween = create_tween()
+		_squash_tween.tween_property(visual, "scale", Vector2.ONE, return_duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _cancel_active_swing() -> void:
+	if _swing_tween and _swing_tween.is_valid():
+		_swing_tween.kill()
+	if not _is_mentor_tempest_active():
+		slash_collision.set_deferred("disabled", true)
+		slash_visual.visible = false
+		if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+			_custom_sword_visual.visible = false
+	if _swing_phase == SwingPhase.ACTIVE or _swing_phase == SwingPhase.RECOVERY:
+		_swing_dir *= -1
+	_swing_phase = SwingPhase.NONE
+	_swing_phase_timer = 0.0
+	_is_attacking = false
+
+
+func _update_swing_phase(delta: float) -> void:
+	if _swing_phase == SwingPhase.ANTICIPATION:
+		_swing_phase_timer -= delta
+		if _swing_phase_timer <= 0.0:
+			_execute_swing_active_snap()
+	elif _swing_phase == SwingPhase.ACTIVE:
+		_sweep_melee_arc()
+	elif _swing_phase == SwingPhase.RECOVERY:
+		_swing_phase_timer -= delta
+		if _swing_phase_timer <= 0.0:
+			_swing_phase = SwingPhase.NONE
+			_is_attacking = false
 
 
 func _start_swing(is_heavy: bool = false) -> void:
@@ -1331,7 +1751,7 @@ func _start_swing(is_heavy: bool = false) -> void:
 	_hit_bodies.clear()
 	swing_counter += 1
 	_current_swing_is_heavy = is_heavy
-	_current_swing_element = active_element
+	_current_swing_element = active_kit_id if character_id == "frey" else ""
 	_storm_triggered_this_swing = false
 	_current_swing_triggers_storm = get_upgrade_rank("storm_conduit") > 0 and (is_heavy or swing_counter % 3 == 0)
 
@@ -1342,12 +1762,14 @@ func _start_swing(is_heavy: bool = false) -> void:
 		is_vengeful = true
 		var v_rank: int = maxi(1, get_upgrade_rank("vengeful_edge"))
 		vengeful_mult = VENGEFUL_MULT_TABLE[mini(v_rank - 1, VENGEFUL_MULT_TABLE.size() - 1)]
+	_current_swing_is_vengeful = is_vengeful
 
 	var heavy_dmg_mult: float = 2.2 if is_heavy else 1.0
-	var heavy_kb_mult: float = 2.0 if is_heavy else 1.0
+	var heavy_kb_mult: float = 1.24 if is_heavy else 1.0 # 340 normal -> ~420 heavy melee cleave impulse
 	var heavy_scale_mult: float = 1.5 if is_heavy else 1.0
 	var vengeful_scale_mult: float = 1.4 if is_vengeful else 1.0
 
+	var w_id: String = String(primary_weapon.get("id", ""))
 	var w_dmg_mult: float = float(primary_weapon.get("damage_mult", 1.0))
 	var w_spd_mult: float = float(primary_weapon.get("speed_mult", 1.0))
 	var w_scale_mult: float = float(primary_weapon.get("scale_mult", 1.0))
@@ -1360,34 +1782,87 @@ func _start_swing(is_heavy: bool = false) -> void:
 	if get_upgrade_rank("inscribed_pike") > 0:
 		sig_melee_mult *= 1.22
 
-	_current_swing_damage = attack_damage * w_dmg_mult * sig_melee_mult * heavy_dmg_mult * vengeful_mult
+	var kit_melee_dmg: float = 1.18 if (character_id == "frey" and active_kit_id == "fire") else 1.0
+	_current_swing_damage = attack_damage * w_dmg_mult * sig_melee_mult * heavy_dmg_mult * vengeful_mult * kit_melee_dmg
 	_current_swing_knockback = BASE_KNOCKBACK * _knockback_mult * w_kb_mult * heavy_kb_mult
 
 	var total_scale: float = _slash_scale * w_scale_mult * heavy_scale_mult * vengeful_scale_mult
-	slash_area.scale = Vector2.ONE * total_scale
-
 	var slash_color: Color = _get_base_slash_color()
 	if is_vengeful:
 		slash_color = COLOR_SLASH_VENGEFUL
 	elif is_heavy:
 		slash_color = slash_color.lerp(Color.WHITE, 0.25)
 
-	slash_visual.color = slash_color
-
 	var eff_attack_speed: float = maxf(attack_speed * w_spd_mult, 0.1)
 	var attack_interval: float = 1.0 / eff_attack_speed
-	var swing_duration: float = clampf(attack_interval * (0.36 if is_heavy else 0.28), 0.09, 0.28)
-	_attack_cooldown = attack_interval * (0.85 if is_heavy else 1.0)
+	var is_heavy_profile: bool = is_heavy or (w_id in HEAVY_MELEE_WEAPONS)
+	var anticipation_dur: float = 0.08 if is_heavy_profile else 0.052
+	var active_dur: float = clampf(attack_interval * (0.28 if is_heavy_profile else 0.20), 0.07, 0.20)
+	_attack_cooldown = attack_interval * (0.85 if is_heavy else 0.92)
 
-	var half_deg: float = maxf(120.0, w_half_deg * 1.4) if is_heavy else w_half_deg # 240° sweep for Heavy Cleave
-	var start_angle: float = deg_to_rad(half_deg * float(_swing_dir))
-	var end_angle: float = -start_angle
-	_swing_offset = start_angle
+	_pending_swing_heavy = is_heavy
+	_pending_swing_vengeful = is_vengeful
+	_pending_swing_vengeful_mult = vengeful_mult
+	_pending_swing_scale = total_scale
+	_pending_swing_half_deg = maxf(120.0, w_half_deg * 1.4) if is_heavy else w_half_deg
+	_pending_swing_duration = active_dur
+	_pending_swing_color = slash_color
+
+	# Phase 1: Crisp Anticipation (0.05-0.085s wind-up squash-stretch + 4-8px step/lunge toward aim)
+	_swing_phase = SwingPhase.ANTICIPATION
+	_swing_phase_timer = anticipation_dur
+	_swing_offset = deg_to_rad(_pending_swing_half_deg * float(_swing_dir))
 	weapon_pivot.rotation = _aim_angle + _swing_offset
+	_apply_body_squash(Vector2(0.92, 1.08), 0.0)
+	var aim_dir: Vector2 = Vector2.from_angle(_aim_angle)
+	_lunge_velocity = aim_dir * (175.0 if is_heavy_profile else 120.0)
 
+
+func _execute_swing_active_snap() -> void:
+	if _swing_phase != SwingPhase.ANTICIPATION:
+		return
+	_swing_phase = SwingPhase.ACTIVE
+	var is_heavy: bool = _pending_swing_heavy
+	var is_vengeful: bool = _pending_swing_vengeful
+	var vengeful_mult: float = _pending_swing_vengeful_mult
+	var vengeful_scale_mult: float = 1.4 if is_vengeful else 1.0
+	var total_scale: float = _pending_swing_scale
+	var half_deg: float = _pending_swing_half_deg
+	var slash_color: Color = _pending_swing_color
+
+	slash_area.scale = Vector2.ONE * total_scale
+	slash_visual.color = slash_color
 	slash_visual.scale.y = -float(_swing_dir)
 	slash_visual.visible = true
 	slash_collision.set_deferred("disabled", false)
+	if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+		_custom_sword_visual.visible = true
+
+	# Instant 1-frame snap smear aligned to aim angle (character-themed & Unshaded)
+	var el_tint: Color = get_active_kit_data().get("accent_color", Color.WHITE)
+	SlashSmear.spawn(
+		_get_projectiles_parent(),
+		global_position,
+		_aim_angle,
+		character_id,
+		_swing_dir,
+		total_scale,
+		is_heavy,
+		is_vengeful,
+		el_tint
+	)
+	_apply_body_squash(Vector2(1.08, 0.94), 0.08)
+
+	# Layered swing SFX
+	var audio: Node = get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("play"):
+		var w_id: String = String(primary_weapon.get("id", ""))
+		if character_id == "kyle" and not is_heavy and w_id != "aura_greatsword":
+			audio.play("sfx_aura_cast")
+		elif is_heavy or (w_id in HEAVY_MELEE_WEAPONS):
+			audio.play("sfx_swing_heavy")
+		else:
+			audio.play("sfx_swing_light")
 
 	if is_heavy:
 		_flash_heavy_burst()
@@ -1396,10 +1871,24 @@ func _start_swing(is_heavy: bool = false) -> void:
 	if is_heavy and String(primary_weapon.get("id", "")) == "spear_javelin":
 		_spawn_echo_wave(_current_swing_damage * 0.75, 0.9, 180.0 * _knockback_mult, Color("#6effb8"), 680.0)
 
-	# Wind enchantment: melee slashes launch a fast translucent emerald wind-wave forward
-	if active_element == "wind":
+	# Wind enchantment (Frey ONLY): melee slashes launch a fast translucent emerald wind-wave forward
+	if character_id == "frey" and active_kit_id == "wind":
 		var wind_dmg: float = attack_damage * 0.65 * vengeful_mult
 		_spawn_echo_wave(wind_dmg, 0.95 * vengeful_scale_mult, 140.0 * _knockback_mult, Color(0.431373, 1.0, 0.721569, 0.78), 620.0)
+
+	# Kyle Azure Aura Form melee manifestations
+	if character_id == "kyle":
+		var pool_k := PlayerProjectilePool.get_or_create(get_tree())
+		if pool_k != null:
+			var aim_vec: Vector2 = Vector2.from_angle(_aim_angle)
+			if active_kit_id == "rend":
+				var rp: Dictionary = _blessing_fx.build_pooled_shot_params("wave", _current_swing_damage * 0.65, 560.0, 220.0 * _knockback_mult, false, is_vengeful, "", Color("#38b6ff"))
+				rp["clears_bullets"] = true
+				rp["pierce_left"] = int(rp["pierce_left"]) + 2
+				pool_k.spawn_volley(global_position, aim_vec, _blessing_fx.get_total_volley_count(1), 10.0, rp, _blessing_fx.has_b("split_fan"))
+			elif active_kit_id == "overdrive":
+				var op: Dictionary = _blessing_fx.build_pooled_shot_params("vortex", attack_damage * 0.72, 540.0, 175.0 * _knockback_mult, false, is_vengeful, "", Color("#5ce8ff"))
+				pool_k.spawn_radial_burst(global_position, 4, op, _aim_angle)
 
 	# Echo Crescent (every 2nd swing)
 	var echo_rank: int = get_upgrade_rank("echo_crescent")
@@ -1421,22 +1910,69 @@ func _start_swing(is_heavy: bool = false) -> void:
 	# Phantom Feathers (every 2nd melee swing or arrow shot)
 	_try_trigger_phantom_feathers(Vector2.from_angle(_aim_angle))
 
+	if _blessing_fx != null:
+		_blessing_fx.on_attack_performed(Vector2.from_angle(_aim_angle), true, _current_swing_damage, is_heavy, is_vengeful, el_tint)
+
+	var end_angle: float = -deg_to_rad(half_deg * float(_swing_dir))
 	if _swing_tween and _swing_tween.is_valid():
 		_swing_tween.kill()
 
 	_swing_tween = create_tween()
 	_swing_tween.set_trans(Tween.TRANS_CUBIC)
 	_swing_tween.set_ease(Tween.EASE_OUT)
-	_swing_tween.tween_property(self, "_swing_offset", end_angle, swing_duration)
+	_swing_tween.tween_property(self, "_swing_offset", end_angle, _pending_swing_duration)
 	_swing_tween.finished.connect(_on_swing_finished)
+
+	# Immediately sweep enemies in the melee arc so swings NEVER skip enemies on Frame 1
+	_sweep_melee_arc()
+
+
+func _sweep_melee_arc() -> void:
+	if _swing_phase != SwingPhase.ACTIVE or _is_mentor_tempest_active():
+		return
+	var total_scale: float = maxf(_pending_swing_scale, 0.75)
+	var reach: float = 82.0 * total_scale
+	var point_blank_r: float = 40.0 * clampf(total_scale, 1.0, 1.8)
+	var half_rad: float = deg_to_rad(_pending_swing_half_deg + 16.0)
+	var aim_vec: Vector2 = Vector2.from_angle(_aim_angle)
+
+	for n in get_tree().get_nodes_in_group("enemies"):
+		var e := n as EnemyBase
+		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
+			continue
+		if e in _hit_bodies:
+			continue
+		var wr: Rect2 = e.get_hurt_world_rect()
+		var closest_pt: Vector2 = Vector2(
+			clampf(global_position.x, wr.position.x, wr.position.x + wr.size.x),
+			clampf(global_position.y, wr.position.y, wr.position.y + wr.size.y)
+		)
+		var to_pt: Vector2 = closest_pt - global_position
+		var dist: float = to_pt.length()
+		if dist <= point_blank_r:
+			_on_slash_area_body_entered(e)
+			continue
+		if dist <= reach:
+			var center_vec: Vector2 = e.get_hurt_center_global() - global_position
+			var angle_diff_pt: float = absf(aim_vec.angle_to(to_pt))
+			var angle_diff_center: float = absf(aim_vec.angle_to(center_vec)) if center_vec.length_squared() > 1.0 else 0.0
+			if minf(angle_diff_pt, angle_diff_center) <= half_rad:
+				_on_slash_area_body_entered(e)
 
 
 func _on_swing_finished() -> void:
 	if not _is_mentor_tempest_active():
 		slash_collision.set_deferred("disabled", true)
 		slash_visual.visible = false
+		if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
+			_custom_sword_visual.visible = false
 	_swing_dir *= -1
-	_is_attacking = false
+	# Phase 3: Brief Cancellable Recovery (shorter on Frey Wind & Sleight of Steel)
+	_swing_phase = SwingPhase.RECOVERY
+	var rec_mult: float = 0.72 if (character_id == "frey" and active_kit_id == "wind") else 1.0
+	if _blessing_fx != null:
+		rec_mult *= _blessing_fx.get_recovery_multiplier()
+	_swing_phase_timer = 0.075 * rec_mult
 
 
 func _fire_ranged_attack(is_charged: bool) -> void:
@@ -1463,11 +1999,14 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 		_aegis_resonance_timer = 4.0
 		recalculate_stats()
 
-	# Shirou Deployable Tactical Kits (Volatile Flask / Scroll of Warding)
-	if sec_kind == "deployable":
+	# Shirou Tactical Alchemy Formulas (RMB deploys active formula: Acid / Flare / Shrapnel / Ward)
+	if character_id == "shirou" or sec_kind == "deployable":
 		_deploy_sanctum_kit(mouse_pos, is_charged, vengeful_mult)
 		_try_trigger_phantom_feathers(aim_dir)
-		_ranged_cooldown = (0.75 if is_charged else 0.90) / maxf(attack_speed * w_spd_mult, 0.1)
+		var audio_kit: Node = get_node_or_null("/root/AudioManager")
+		if audio_kit != null and audio_kit.has_method("play"):
+			audio_kit.play("sfx_aura_cast" if active_kit_id == "ward" else "sfx_flask_shatter")
+		_ranged_cooldown = (0.68 if is_charged else 0.82) / maxf(attack_speed * w_spd_mult, 0.1)
 		return
 
 	# Aegis Buckler restores +10 Guard on cast
@@ -1492,36 +2031,88 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 
 	var shot_speed: float = float(secondary_weapon.get("charged_proj_speed" if is_charged else "proj_speed", 520.0))
 	var shot_pierce: int = int(secondary_weapon.get("charged_pierce" if is_charged else "pierce", 0)) + undertow_pierce_bonus
-	var shot_kb: float = 120.0 * float(secondary_weapon.get("knockback_mult", 1.0)) * _knockback_mult
+	var sec_id_kb: String = String(secondary_weapon.get("id", ""))
+	var is_heavy_ranged_shot: bool = is_charged or (sec_id_kb in HEAVY_RANGED_WEAPONS) or (character_id == "frey" and active_kit_id == "fire") or (character_id == "kyle" and active_kit_id == "bulwark")
+	var base_ranged_kb: float = 350.0 if is_heavy_ranged_shot else 190.0
+	var shot_kb: float = base_ranged_kb * float(secondary_weapon.get("knockback_mult", 1.0)) * knockback_force_multiplier
 	var is_wave: bool = bool(secondary_weapon.get("is_spectral_wave", false))
+	var extra_kit_params: Dictionary = {}
 
-	# Wind enchantment: +20% arrow speed, +2 pierce on quick shots, +4 extra pierce on charged shots
-	if active_element == "wind":
-		shot_speed *= 1.2
-		shot_pierce += 4 if is_charged else 2
+	# Strictly Character-Exclusive RMB Kit Rules:
+	if character_id == "frey":
+		match active_kit_id:
+			"fire":
+				shot_speed *= 0.82 # Slower explosive arrow — explodes on contact, NEVER pierces
+				shot_pierce = 0
+				extra_kit_params["detonate_on_contact"] = true
+				extra_kit_params["aoe_blast_type"] = "fire"
+				extra_kit_params["aoe_blast_radius"] = (118.0 if is_charged else 84.0) * aoe_size_multiplier
+			"ice":
+				shot_speed *= 0.88 # Leaves freezing frost trails + shatters in freeze blast on contact, NEVER pierces
+				shot_pierce = 0
+				extra_kit_params["detonate_on_contact"] = true
+				extra_kit_params["leaves_frost_trail"] = true
+				extra_kit_params["aoe_blast_type"] = "ice"
+				extra_kit_params["aoe_blast_radius"] = (118.0 if is_charged else 84.0) * aoe_size_multiplier
+			"wind":
+				shot_speed *= 1.32 # Noticeably faster + ONLY Frey element that pierces through enemies
+				shot_pierce += 4 if is_charged else 3
+			"lightning":
+				shot_speed *= 1.26 # Nearly same speed as Wind + electric burst & Chain Lightning on contact, NEVER pierces
+				shot_pierce = 0
+				extra_kit_params["detonate_on_contact"] = true
+				extra_kit_params["aoe_blast_type"] = "lightning"
+				extra_kit_params["aoe_blast_radius"] = (96.0 if is_charged else 64.0) * aoe_size_multiplier
+	elif character_id == "kyle":
+		match active_kit_id:
+			"rend":
+				is_wave = true
+				extra_kit_params["clears_bullets"] = true
+			"bulwark":
+				is_wave = true
+				shot_kb *= 1.35
+			"breaker":
+				is_wave = false
+				shot_speed *= 1.38
+				shot_pierce += 4
+				extra_kit_params["boss_dmg_mult"] = 1.28
+			"overdrive":
+				shot_speed *= 1.15
+				base_count += 2
 
-	for i in range(base_count):
-		var angle_offset_deg: float = 0.0
-		if base_count > 1:
-			var total_span: float = spread_deg * float(base_count - 1)
-			angle_offset_deg = lerpf(-total_span * 0.5, total_span * 0.5, float(i) / float(base_count - 1))
-		var shot_dir: Vector2 = aim_dir.rotated(deg_to_rad(angle_offset_deg))
+	# Fire through 210-slot PlayerProjectilePool (supports Multi-Shot, Split Fan, Echo Barrage, Fusillade, Pierce, Ricochet, Prism)
+	var elem_col: Color = get_active_kit_data().get("accent_color", Color("#ffd95a"))
+	var bolt_dmg: float = attack_damage * w_dmg_mult * undertow_dmg_mult * charge_dmg_mult * vengeful_mult
+	var active_elem_tag: String = active_kit_id if character_id == "frey" else ""
+	if _blessing_fx != null:
+		extra_kit_params["bonus_pierce_override"] = shot_pierce
+		_blessing_fx.fire_pooled_ranged_volley(
+			aim_dir, base_count, spread_deg, bolt_dmg, shot_speed, shot_kb, is_charged, is_vengeful, is_wave, active_elem_tag, elem_col, extra_kit_params
+		)
+		_blessing_fx.on_attack_performed(aim_dir, false, bolt_dmg, is_charged, is_vengeful, elem_col)
+	else:
+		for i in range(base_count):
+			var angle_offset_deg: float = 0.0
+			if base_count > 1:
+				var total_span: float = spread_deg * float(base_count - 1)
+				angle_offset_deg = lerpf(-total_span * 0.5, total_span * 0.5, float(i) / float(base_count - 1))
+			var shot_dir: Vector2 = aim_dir.rotated(deg_to_rad(angle_offset_deg))
 
-		var proj := PLAYER_ARROW_SCENE.instantiate() as PlayerArrow
-		if proj == null:
-			continue
-		proj.global_position = global_position + shot_dir * 26.0
-		proj.direction = shot_dir
-		proj.element_type = active_element
-		proj.is_charged = is_charged
-		proj.is_spectral_wave = is_wave
-		proj.is_vengeful_crit = is_vengeful
-		proj.speed = shot_speed
-		proj.damage = attack_damage * w_dmg_mult * undertow_dmg_mult * charge_dmg_mult * vengeful_mult
-		proj.pierce_left = shot_pierce
-		proj.knockback_force = shot_kb
-		proj.owner_player = self
-		proj_parent.add_child(proj)
+			var proj := PLAYER_ARROW_SCENE.instantiate() as PlayerArrow
+			if proj == null:
+				continue
+			proj.global_position = global_position + shot_dir * 26.0
+			proj.direction = shot_dir
+			proj.element_type = active_element
+			proj.is_charged = is_charged
+			proj.is_spectral_wave = is_wave
+			proj.is_vengeful_crit = is_vengeful
+			proj.speed = shot_speed
+			proj.damage = bolt_dmg
+			proj.pierce_left = shot_pierce
+			proj.knockback_force = shot_kb
+			proj.owner_player = self
+			proj_parent.add_child(proj)
 
 	# Kyle 3/3 Awakening: Spectral Echo mimics RMB at 70% power
 	if character_id == "kyle" and signature_awakened and is_instance_valid(_spectral_echo):
@@ -1529,6 +2120,21 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 
 	# Phantom Feathers (every 2nd melee swing or arrow shot)
 	_try_trigger_phantom_feathers(aim_dir)
+
+	# Ranged release SFX + micro-recoil ONLY on heavy charged shots (Obsidian Warbow, Soul Lance, charged RMB)
+	var sec_id: String = String(secondary_weapon.get("id", ""))
+	var audio_r: Node = get_node_or_null("/root/AudioManager")
+	if audio_r != null and audio_r.has_method("play"):
+		if character_id == "kyle" or is_wave:
+			audio_r.play("sfx_aura_cast")
+		else:
+			audio_r.play("sfx_bow_release", 0.86 if is_charged else -1.0)
+	if is_charged or (sec_id in HEAVY_RANGED_WEAPONS):
+		_recoil_velocity = -aim_dir * (145.0 if is_charged else 85.0)
+		_apply_body_squash(Vector2(0.92, 1.06), 0.08)
+		var feel_r: Node = get_node_or_null("/root/CombatFeel")
+		if feel_r != null and feel_r.has_method("shake_directional"):
+			feel_r.shake_directional(-aim_dir, 5.2 if is_charged else 2.8, 0.10)
 
 	_ranged_cooldown = (0.34 if is_charged else 0.42) / maxf(attack_speed * w_spd_mult, 0.1)
 
@@ -1545,17 +2151,37 @@ func _deploy_sanctum_kit(target_pos: Vector2, is_charged: bool, vengeful_mult: f
 
 	var has_phosphor: bool = get_upgrade_rank("phosphor_reagent") > 0
 	var has_pike: bool = get_upgrade_rank("inscribed_pike") > 0
-	var base_radius: float = float(secondary_weapon.get("charged_radius" if is_charged else "radius", 85.0))
+	var formula: String = active_kit_id if character_id == "shirou" else String(secondary_weapon.get("deploy_type", "acid"))
+	var base_radius: float = float(secondary_weapon.get("charged_radius" if is_charged else "radius", 90.0)) * aoe_size_multiplier
 	var base_duration: float = float(secondary_weapon.get("duration", 6.0))
+	if _blessing_fx != null and _blessing_fx.has_b("inscribed_scroll") and formula == "ward":
+		base_radius *= 1.30
+		base_duration += 3.0
+		_refund_guard(15.0)
+	if _blessing_fx != null and _blessing_fx.has_b("concentrated_vial") and formula == "acid":
+		base_radius *= 1.25
+
+	# Enforce Ward active turret cap (default max 2, expandable via blessings)
+	if formula == "ward":
+		var max_wards: int = 2
+		if _blessing_fx != null and _blessing_fx.has_b("inscribed_scroll"):
+			max_wards += 1
+		if _blessing_fx != null and _blessing_fx.has_b("luminous_leylines"):
+			max_wards += 1
+		var existing_wards: Array[Node] = get_tree().get_nodes_in_group("shirou_wards")
+		while existing_wards.size() >= max_wards:
+			var oldest: Node = existing_wards.pop_front()
+			if is_instance_valid(oldest):
+				oldest.queue_free()
 
 	var deploy := SanctumDeployable.new()
 	deploy.global_position = global_position + offset
-	deploy.deploy_type = String(secondary_weapon.get("deploy_type", "flask"))
+	deploy.deploy_type = formula
 	deploy.radius = base_radius * (1.25 if has_phosphor else 1.0)
 	deploy.duration = base_duration + (2.0 if has_phosphor else 0.0)
 	deploy.light_scale = 1.35 if has_phosphor else 1.0
 	deploy.is_charged = is_charged
-	deploy.tick_damage = attack_damage * float(secondary_weapon.get("damage_mult", 0.6)) * (1.35 if is_charged else 1.0) * (1.25 if has_pike else 1.0) * vengeful_mult
+	deploy.tick_damage = attack_damage * float(secondary_weapon.get("damage_mult", 0.65)) * (1.35 if is_charged else 1.0) * (1.25 if has_pike else 1.0) * vengeful_mult
 	deploy.owner_player = self
 	fx_parent.add_child(deploy)
 
@@ -1592,12 +2218,12 @@ func _trigger_frey_awakening_volley() -> void:
 			continue
 		proj.global_position = global_position + shot_dir * 26.0
 		proj.direction = shot_dir
-		proj.element_type = active_element
+		proj.element_type = active_kit_id if character_id == "frey" else ""
 		proj.is_charged = false
 		proj.is_vengeful_crit = true
 		proj.speed = 680.0
 		proj.damage = attack_damage * 1.15
-		proj.pierce_left = 2
+		proj.pierce_left = 2 if (character_id != "frey" or active_kit_id == "wind") else 0
 		proj.knockback_force = 120.0 * _knockback_mult
 		proj.owner_player = self
 		proj_parent.call_deferred("add_child", proj)
@@ -1640,11 +2266,32 @@ func _on_slash_area_body_entered(body: Node2D) -> void:
 	_flash_hit()
 
 	body.set_meta("last_hit_by", "player")
+	var kb_dir: Vector2 = (body.global_position - global_position).normalized()
+	var w_id: String = String(primary_weapon.get("id", ""))
+	var is_heavy_hit: bool = _current_swing_is_heavy or (w_id in HEAVY_MELEE_WEAPONS)
+	var is_crit_hit: bool = _current_swing_is_vengeful or (signature_awakened and _current_swing_is_heavy)
+	var melee_dmg: float = _current_swing_damage * (_blessing_fx.get_melee_damage_multiplier() if _blessing_fx != null else 1.0)
+	var super_crit: bool = false
+	if _blessing_fx != null:
+		var resolved: Dictionary = _blessing_fx.compute_hit_payload(body, melee_dmg, is_crit_hit)
+		melee_dmg = float(resolved.get("damage", melee_dmg))
+		is_crit_hit = bool(resolved.get("is_crit", is_crit_hit))
+		super_crit = bool(resolved.get("super_crit", false))
 	if body is EnemyBase:
-		var kb_dir: Vector2 = (body.global_position - global_position).normalized()
-		body.take_damage(_current_swing_damage, kb_dir, _current_swing_knockback)
+		body.take_damage(melee_dmg, kb_dir, _current_swing_knockback, is_crit_hit)
 	elif body.has_method("take_damage"):
-		body.take_damage(_current_swing_damage)
+		body.take_damage(melee_dmg)
+	if _blessing_fx != null:
+		_blessing_fx.on_hit_landed(body, kb_dir, melee_dmg, is_crit_hit, super_crit)
+
+	var feel_hit: Node = get_node_or_null("/root/CombatFeel")
+	if feel_hit != null:
+		if is_crit_hit or is_heavy_hit:
+			feel_hit.hitstop_heavy()
+			feel_hit.shake_directional(kb_dir, 6.2 if is_crit_hit else 4.8, 0.11)
+		else:
+			feel_hit.hitstop_light()
+			feel_hit.shake_directional(kb_dir, 2.8, 0.09)
 
 	add_ult_energy(2.0)
 
@@ -1676,6 +2323,9 @@ func _on_slash_area_area_entered(area: Area2D) -> void:
 	# Normal/Heavy melee slash slices enemy projectiles out of the air (no reflect, no Parry Ult energy)
 	_spawn_slice_spark(area.global_position)
 	area.consume()
+	if _blessing_fx != null:
+		_blessing_fx.on_bullet_sliced()
+		recalculate_stats()
 
 
 func _spawn_slice_spark(world_pos: Vector2) -> void:
@@ -1702,15 +2352,31 @@ func apply_on_hit_buffs(target: Node2D, trigger_storm: bool = false, weapon_elem
 		return
 
 	# Kyle Passive also triggers on RMB Aura Projection hits
-	if character_id == "kyle" and not weapon_element.is_empty() and _active_weapon_mode == "ranged":
+	if character_id == "kyle" and _active_weapon_mode == "ranged":
 		_on_kyle_aura_hit()
 
 	var flame_rank: int = get_upgrade_rank("seraphim_flame")
 	var frost_rank: int = get_upgrade_rank("frost_sigil")
 	var storm_rank: int = get_upgrade_rank("storm_conduit")
 
-	# Active weapon enchantment effects (Fire / Ice / Lightning)
-	if weapon_element == "fire":
+	# Character-Exclusive On-Hit Kit Effects:
+	# - Kyle: Rend armor shred (+20% taken), Bulwark bonus Guard (+4..+6) + palm slam shockwave
+	if character_id == "kyle":
+		if active_kit_id == "rend":
+			target.set_meta("armor_shred_until", Time.get_ticks_usec() + 4_000_000)
+			target.set_meta("armor_shred_mult", 1.20)
+		elif active_kit_id == "bulwark":
+			_refund_guard(6.0 if (_blessing_fx != null and _blessing_fx.has_b("iron_stance")) else 4.0)
+			_trigger_kyle_bulwark_slam(target)
+	# - Shirou: Acid armor shred accent on LMB hits when Acid formula active
+	elif character_id == "shirou":
+		if active_kit_id == "acid":
+			target.set_meta("armor_shred_until", Time.get_ticks_usec() + 3_000_000)
+			target.set_meta("armor_shred_mult", 1.25)
+
+	# - Frey ONLY: Seraphim Elemental Veil (Fire / Ice / Wind / Lightning)
+	var effective_element: String = weapon_element if character_id == "frey" else ""
+	if effective_element == "fire":
 		var bonus_burn: float = FLAME_DAMAGE_TABLE[mini(flame_rank - 1, FLAME_DAMAGE_TABLE.size() - 1)] if flame_rank > 0 else 0.0
 		if target.has_method("apply_burn"):
 			target.apply_burn(12.0 + bonus_burn, 3.0)
@@ -1720,23 +2386,56 @@ func apply_on_hit_buffs(target: Node2D, trigger_storm: bool = false, weapon_elem
 		var burn_dmg: float = FLAME_DAMAGE_TABLE[mini(flame_rank - 1, FLAME_DAMAGE_TABLE.size() - 1)]
 		target.apply_burn(burn_dmg, 3.0)
 
-	if weapon_element == "ice":
+	if effective_element == "ice":
 		var slow_pct: float = minf(0.70, 0.35 + 0.06 * float(frost_rank))
 		if target.has_method("apply_frost"):
 			target.apply_frost(slow_pct, 2.5)
+		if target.has_method("apply_freeze"):
+			var freeze_chance: float = 0.28 + 0.06 * float(frost_rank) + (0.15 if (_blessing_fx != null and _blessing_fx.has_b("flash_freeze")) else 0.0)
+			target.apply_freeze(2.0, clampf(freeze_chance, 0.0, 0.85))
 	elif frost_rank > 0 and target.has_method("apply_frost"):
 		var slow_pct: float = FROST_SLOW_TABLE[mini(frost_rank - 1, FROST_SLOW_TABLE.size() - 1)]
 		target.apply_frost(slow_pct, 2.5)
+		if target.has_method("apply_freeze"):
+			target.apply_freeze(1.6, 0.14 + 0.04 * float(frost_rank))
 
-	if weapon_element == "lightning":
+	if effective_element == "lightning":
 		if randf() < 0.30 and target.has_method("apply_stun"):
 			target.apply_stun(0.45)
-		var chain_count: int = 2 + storm_rank
+		var chain_count: int = 2 + storm_rank + (2 if (_blessing_fx != null and _blessing_fx.has_b("arc_conduit")) else 0)
 		var chain_mult: float = 0.55 + 0.05 * float(storm_rank)
 		_trigger_lightning_chain(target, chain_count, attack_damage * chain_mult, Color("#ffe853"))
 	elif storm_rank > 0 and trigger_storm:
 		var max_targets: int = STORM_TARGETS_TABLE[mini(storm_rank - 1, STORM_TARGETS_TABLE.size() - 1)]
 		_trigger_lightning_chain(target, max_targets, attack_damage * 0.70, Color(0.55, 0.92, 1.0, 1.0))
+
+
+func _trigger_kyle_bulwark_slam(primary_target: Node2D) -> void:
+	var now_usec: int = Time.get_ticks_usec()
+	if now_usec - _last_bulwark_slam_usec < 220_000:
+		return
+	_last_bulwark_slam_usec = now_usec
+
+	var center: Vector2 = primary_target.global_position
+	var slam_radius: float = 100.0
+	var slam_radius_sq: float = slam_radius * slam_radius
+	var slam_dmg: float = attack_damage * 0.45
+	var slam_kb: float = 380.0 * knockback_force_multiplier
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and node != primary_target and is_instance_valid(node) and not node.is_queued_for_deletion():
+			if node.global_position.distance_squared_to(center) <= slam_radius_sq:
+				node.set_meta("last_hit_by", "player")
+				var push: Vector2 = (node.global_position - center).normalized()
+				if push.length_squared() < 0.01:
+					push = (node.global_position - global_position).normalized()
+				if node is EnemyBase:
+					node.take_damage(slam_dmg, push, slam_kb)
+				elif node.has_method("take_damage"):
+					node.take_damage(slam_dmg)
+
+	var fx_parent: Node = _get_projectiles_parent()
+	if fx_parent != null:
+		KitVfx.spawn_circular_blast(fx_parent, center, slam_radius, Color("#78c8ff"))
 
 
 func _trigger_fire_enchant_splash(primary_target: Node2D, splash_damage: float, burn_dmg: float) -> void:
@@ -1805,6 +2504,9 @@ func on_enemy_killed(enemy: Node2D) -> void:
 		return
 	var is_companion_kill: bool = is_instance_valid(enemy) and enemy.get_meta("last_hit_by", "player") == "companion"
 	add_ult_energy(1.0 if is_companion_kill else 4.0)
+	if _blessing_fx != null:
+		_blessing_fx.on_enemy_killed(enemy)
+		recalculate_stats()
 
 	var siphon_rank: int = get_upgrade_rank("soul_siphon")
 	if siphon_rank <= 0:
@@ -1845,6 +2547,7 @@ func _handle_parry_and_block_input() -> void:
 
 	if Input.is_action_just_pressed("parry"):
 		_cancel_charge() # Defensive reflexes always take priority
+		_cancel_active_swing()
 		if parry_cd_left <= 0.0 and not is_guard_broken and current_guard > 0.0:
 			_start_parry()
 	elif Input.is_action_just_released("parry") or (is_blocking and not Input.is_action_pressed("parry")):
@@ -1964,7 +2667,7 @@ func _on_parry_shield_body_entered(body: Node2D) -> void:
 		_parry_melee_enemy(body)
 
 
-func _on_perfect_parry_effects() -> void:
+func _on_perfect_parry_effects(impact_dir: Vector2 = Vector2.ZERO) -> void:
 	landed_parry_this_window = true
 	parry_cd_left = 0.0
 	_refund_guard(PARRY_GUARD_REFUND)
@@ -1972,7 +2675,25 @@ func _on_perfect_parry_effects() -> void:
 	parry_succeeded.emit()
 	_emit_skills_updated()
 	_flash_parry_shield()
-	_trigger_hitstop(PARRY_HITSTOP_DURATION)
+
+	var parry_dir: Vector2 = impact_dir.normalized() if impact_dir.length_squared() > 0.001 else Vector2.from_angle(_aim_angle)
+	var feel: Node = get_node_or_null("/root/CombatFeel")
+	if feel != null:
+		feel.hitstop_parry()
+		feel.shake_directional(parry_dir, 10.5, 0.14)
+	else:
+		_trigger_hitstop(PARRY_HITSTOP_DURATION)
+
+	var audio: Node = get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("play"):
+		audio.play("sfx_parry_clang")
+
+	# Crisp antique-gold parry spark burst + subtle defensive micro-recoil
+	CombatVfx.spawn_hit_sparks(get_tree(), global_position + parry_dir * 26.0, parry_dir, Color("#ffd95a"), true)
+	_recoil_velocity = -parry_dir * 95.0
+	_apply_body_squash(Vector2(1.12, 0.90), 0.10)
+	if _blessing_fx != null:
+		_blessing_fx.on_perfect_parry(parry_dir)
 
 	# Vengeful Edge upgrade
 	if get_upgrade_rank("vengeful_edge") > 0:
@@ -2016,7 +2737,7 @@ func _parry_melee_enemy(enemy: Node2D) -> void:
 	_parried_bodies.append(enemy)
 
 	enemy.on_parried(global_position, 1.0)
-	_on_perfect_parry_effects()
+	_on_perfect_parry_effects((enemy.global_position - global_position).normalized())
 	print("[Player] PERFECT PARRY (melee '%s')! Guard: %.0f/%.0f" % [enemy.name, current_guard, max_guard])
 
 
@@ -2031,12 +2752,28 @@ func gain_xp(amount: int) -> void:
 	if is_dead or amount <= 0:
 		return
 
-	current_xp += amount
+	# Rising-pitch pickup SFX streak (resets after 0.35s of no pickups)
+	var now_usec: int = Time.get_ticks_usec()
+	if _xp_streak_last_usec > 0 and float(now_usec - _xp_streak_last_usec) / 1_000_000.0 <= XP_STREAK_RESET_SEC:
+		_xp_streak_index = mini(_xp_streak_index + 1, XP_STREAK_PITCHES.size() - 1)
+	else:
+		_xp_streak_index = 0
+	_xp_streak_last_usec = now_usec
+
+	var audio: Node = get_node_or_null("/root/AudioManager")
+	if audio != null and audio.has_method("play"):
+		audio.play("sfx_xp_pickup", XP_STREAK_PITCHES[_xp_streak_index])
+
+	var xp_mult: float = _blessing_fx.get_xp_gain_multiplier() if _blessing_fx != null else 1.0
+	current_xp += maxi(1, roundi(float(amount) * xp_mult))
 	while current_xp >= xp_to_next_level:
 		current_xp -= xp_to_next_level
 		level += 1
-		xp_to_next_level = int(round(float(xp_to_next_level) * XP_LEVEL_SCALING))
-		print("[Player] LEVEL UP! Level %d (next: %d XP)" % [level, xp_to_next_level])
+		GameState.current_level = level
+		xp_to_next_level = calculate_xp_for_level(level)
+		if _blessing_fx != null:
+			_blessing_fx.on_level_up()
+		print("[Player] LEVEL UP! LV %d (next: %d XP)" % [level, xp_to_next_level])
 		leveled_up.emit(level)
 
 	xp_changed.emit(current_xp, xp_to_next_level, level)
@@ -2059,8 +2796,9 @@ func grant_free_level_ups(count: int) -> void:
 		return
 	for _i in range(count):
 		level += 1
-		xp_to_next_level = int(round(float(xp_to_next_level) * XP_LEVEL_SCALING))
-		print("[Player] BONUS LEVEL UP! Level %d" % level)
+		GameState.current_level = level
+		xp_to_next_level = calculate_xp_for_level(level)
+		print("[Player] BONUS LEVEL UP! LV %d" % level)
 		leveled_up.emit(level)
 	xp_changed.emit(current_xp, xp_to_next_level, level)
 
@@ -2102,7 +2840,7 @@ func receive_projectile(proj: Projectile) -> void:
 		else:
 			proj.reflect(reflect_dir)
 
-		_on_perfect_parry_effects()
+		_on_perfect_parry_effects(reflect_dir)
 		print("[Player] PERFECT PARRY! Guard: %.0f/%.0f" % [current_guard, max_guard])
 		return
 
@@ -2113,6 +2851,11 @@ func receive_projectile(proj: Projectile) -> void:
 		return
 
 	if _is_invulnerable:
+		return
+
+	if _blessing_fx != null and _blessing_fx.try_consume_aegis_barrier():
+		proj.consume()
+		_start_invulnerability(0.35)
 		return
 
 	var dmg: float = proj.damage
@@ -2137,6 +2880,10 @@ func take_damage(amount: float, source: Node2D = null, can_parry: bool = true) -
 		return
 
 	if _is_invulnerable:
+		return
+
+	if _blessing_fx != null and _blessing_fx.try_consume_aegis_barrier():
+		_start_invulnerability(0.35)
 		return
 
 	current_hp = maxf(0.0, current_hp - amount)
@@ -2220,6 +2967,7 @@ func _die() -> void:
 		return
 	is_dead = true
 	_cancel_charge()
+	_cancel_active_swing()
 	_end_dash()
 	_end_block_and_parry(true)
 	if _is_mentor_tempest_active():

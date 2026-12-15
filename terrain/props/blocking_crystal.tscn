@@ -1,0 +1,36 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://terrain/scripts/blocking_crystal.gd" id="1_blocking_crystal"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_base"]
+radius = 18.0
+height = 54.0
+
+[node name="BlockingCrystal" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_blocking_crystal")
+
+[node name="ShadowSprite" type="Sprite2D" parent="."]
+z_index = -1
+texture_filter = 2
+position = Vector2(0, 10)
+scale = Vector2(0.72, 0.54)
+
+[node name="BaseCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, 5)
+rotation = 1.5708
+shape = SubResource("CapsuleShape2D_base")
+
+[node name="CrystalVisual" type="Node2D" parent="."]
+texture_filter = 1
+
+[node name="GlowHalo" type="Sprite2D" parent="."]
+texture_filter = 2
+position = Vector2(0, -22)
+
+[node name="CrystalLight" type="PointLight2D" parent="."]
+position = Vector2(0, -24)
+color = Color(0.219608, 0.74902, 0.65098, 1)
+energy = 0.52
+texture_scale = 1.45

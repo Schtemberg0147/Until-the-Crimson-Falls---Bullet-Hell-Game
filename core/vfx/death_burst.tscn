@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/vfx/death_burst.gd" id="1_death"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_unshaded"]
+light_mode = 1
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_death"]
+particle_flag_disable_z = true
+direction = Vector3(1, 0, 0)
+spread = 90.0
+initial_velocity_min = 90.0
+initial_velocity_max = 250.0
+gravity = Vector3(0, 60, 0)
+damping_min = 260.0
+damping_max = 420.0
+scale_min = 0.85
+scale_max = 1.75
+
+[node name="DeathBurst" type="GPUParticles2D"]
+z_index = 8
+material = SubResource("CanvasItemMaterial_unshaded")
+emitting = false
+amount = 18
+process_material = SubResource("ParticleProcessMaterial_death")
+lifetime = 0.34
+one_shot = true
+explosiveness = 0.96
+script = ExtResource("1_death")

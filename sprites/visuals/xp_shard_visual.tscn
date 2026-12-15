@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://sprites/vfx/pickups/xp_shard.png" id="texture"]
+
+[node name="XpShardVisual" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture_filter = 1
+texture = ExtResource("texture")
+offset = Vector2(0, 0)
+hframes = 3

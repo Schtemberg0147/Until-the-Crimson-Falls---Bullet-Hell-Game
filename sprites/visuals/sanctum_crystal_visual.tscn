@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://sprites/props/sanctum_crystal/sanctum_crystal_intact.png" id="intact"]
+[ext_resource type="Texture2D" path="res://sprites/props/sanctum_crystal/sanctum_crystal_shattered.png" id="shattered"]
+
+[sub_resource type="AtlasTexture" id="intact_0"]
+atlas = ExtResource("intact")
+region = Rect2(0, 0, 128, 128)
+
+[sub_resource type="AtlasTexture" id="shattered_0"]
+atlas = ExtResource("shattered")
+region = Rect2(0, 0, 128, 128)
+
+[sub_resource type="SpriteFrames" id="frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("intact_0")
+}],
+"loop": true,
+"name": &"intact",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("shattered_0")
+}],
+"loop": true,
+"name": &"shattered",
+"speed": 5.0
+}]
+
+[node name="SanctumCrystalVisual" type="Node2D"]
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+texture_filter = 1
+sprite_frames = SubResource("frames")
+animation = &"intact"
+autoplay = "intact"
+offset = Vector2(0, -26)

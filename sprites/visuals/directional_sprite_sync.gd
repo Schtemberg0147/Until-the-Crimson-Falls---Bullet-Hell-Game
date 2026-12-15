@@ -1,0 +1,259 @@
+extends Node2D
+## Plays idle / walk / attack animations on the child "Sprite" to match the parent body.
+## core/ calls play() and flip_h on the same sprite every tick, so this node keeps its own clock
+## and has the last word each physics frame (children tick after their parent).
+
+## Same order as the spritesheet rows, starting at north and going clockwise.
+const DIRS: PackedStringArray = ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
+const MOVE_THRESHOLD: float = 10.0
+## Frame where each attack lands. core/ deals damage on release, so attacks start here;
+## the wind-up frames before it are shown while the player holds a charge.
+const STRIKE_FRAME: Dictionary = {"sword1": 4, "sword2": 7, "sword3": 4, "bow1": 7, "bow2": 11, "bow3": 9}
+const MIN_ATTACK_TIME: float = 0.4
+## Fully drawn shot: the last wind-up frames repeat so the orb and sparkles keep moving while it is held.
+const BOW_HOLD_COUNT: int = 3
+const BOW_HOLD_FPS: float = 12.0
+
+## Frey keeps moving while he attacks, so each attack has a "_move" strip with the run cycle's
+## stride in it, plus a head-first "dash" strip. Both are derived from his other frames by
+## adult_mc/source/gen_motion.py and registered here rather than baked into the visual scene.
+const DERIVED_ROOT: String = "res://sprites/characters/adult_mc/"
+const DERIVED_FRAME: int = 256
+const DASH_FPS: float = 22.0
+## Charge sheets hold one wind-up pose per row and one stride phase per column: while a charge
+## is held the pose is pinned to the charge level, so the legs need a clock of their own.
+const CHARGE_POSES: PackedStringArray = ["sword3", "bow3"]
+const CHARGE_PHASES: int = 4
+const STRIDE_FPS: float = 12.0
+const MOVE_STRIPS: Dictionary = {
+	"sword1": "attacks/sword/strips/sword1_twin_crescent",
+	"sword2": "attacks/sword/strips/sword2_earthsplitter",
+	"sword3": "attacks/sword/strips/sword3_piercing_tempest",
+	"bow1": "attacks/bow/strips/bow1_normal_shot",
+	"bow2": "attacks/bow/strips/bow2_spin_slide_volley",
+	"bow3": "attacks/bow/strips/bow3_charged_heavy_shot",
+}
+
+## Characters whose attacks are cut differently from Frey's override this in their visual scene.
+@export var strike_frame: Dictionary = STRIKE_FRAME
+
+var _time: float = 0.0
+var _action: String = "idle"
+var _dir: String = "s"
+var _attack: String = ""
+var _attack_time: float = 0.0
+var _attack_length: float = 0.0
+var _swings: int = 0
+var _shots: int = 0
+var _shot_cooldown: float = 0.0
+var _charge_was_ready: bool = false
+var _hold_time: float = 0.0
+var _dash_time: float = 0.0
+var _stride_time: float = 0.0
+var _was_dashing: bool = false
+var _special: String = ""
+var _special_time: float = 0.0
+var _special_length: float = 0.0
+var _was_morphing: bool = false
+var _last_pos: Vector2 = Vector2.ZERO
+var _pos: Vector2 = Vector2.ZERO
+
+@onready var _sprite: AnimatedSprite2D = $Sprite
+@onready var _body: CharacterBody2D = get_parent() as CharacterBody2D
+@onready var _rest_position: Vector2 = _sprite.position
+
+
+static func direction_suffix(dir: Vector2) -> String:
+	return DIRS[wrapi(roundi(rad_to_deg(dir.angle()) / 45.0) + 2, 0, 8)]
+
+
+func _ready() -> void:
+	_sprite.speed_scale = 0.0
+	_add_derived_animations()
+
+
+## Only Frey has derived strips; the other characters and mobs share this script.
+func _add_derived_animations() -> void:
+	var frames: SpriteFrames = _sprite.sprite_frames
+	if frames == null or not frames.has_animation("sword1_s") or frames.has_animation("dash_s"):
+		return
+	for dir in DIRS:
+		_add_sheet(frames, "dash_%s" % dir, DERIVED_ROOT + "strips/dash_%s.png" % dir, DASH_FPS)
+		for attack in MOVE_STRIPS:
+			_add_sheet(frames, "%s_move_%s" % [attack, dir],
+				DERIVED_ROOT + "%s_move_%s.png" % [MOVE_STRIPS[attack], dir],
+				frames.get_animation_speed("%s_%s" % [attack, dir]))
+		for pose in CHARGE_POSES:
+			_add_sheet(frames, "%s_charge_%s" % [pose, dir],
+				DERIVED_ROOT + "%s_charge_%s.png" % [MOVE_STRIPS[pose], dir], STRIDE_FPS)
+
+
+## Frames read left to right, then top to bottom; only the charge sheets have more than one row.
+func _add_sheet(frames: SpriteFrames, anim: String, path: String, fps: float) -> void:
+	if frames.has_animation(anim) or not ResourceLoader.exists(path):
+		return
+	var sheet: Texture2D = load(path)
+	frames.add_animation(anim)
+	frames.set_animation_speed(anim, fps)
+	frames.set_animation_loop(anim, false)
+	for row in sheet.get_height() / DERIVED_FRAME:
+		for col in sheet.get_width() / DERIVED_FRAME:
+			var atlas: AtlasTexture = AtlasTexture.new()
+			atlas.atlas = sheet
+			atlas.region = Rect2(col * DERIVED_FRAME, row * DERIVED_FRAME, DERIVED_FRAME, DERIVED_FRAME)
+			frames.add_frame(anim, atlas)
+
+
+## Bodies move in physics ticks but the camera moves every rendered frame, which makes the sprite shake.
+## Draw it between the last two ticks instead.
+func _process(_delta: float) -> void:
+	var behind: float = 1.0 - Engine.get_physics_interpolation_fraction()
+	_sprite.global_position = to_global(_rest_position) + (_last_pos - _pos) * behind
+
+
+func _physics_process(delta: float) -> void:
+	_last_pos = _pos
+	_pos = global_position
+	if _last_pos.distance_to(_pos) > 100.0: # spawned or teleported
+		_last_pos = _pos
+
+	# core/ stops the sprite on death: hold that frame.
+	if _body == null or _sprite.sprite_frames == null or not _sprite.is_playing():
+		return
+
+	# Knockback pushes a body without turning it around.
+	var knockback: Variant = _body.get("_knockback_velocity")
+	var move: Vector2 = _body.velocity - (knockback if knockback is Vector2 else Vector2.ZERO)
+	var moving: bool = move.length() > MOVE_THRESHOLD
+
+	var armed: bool = _sprite.sprite_frames.has_animation("sword_idle_s")
+	var charge: float = -1.0
+	if armed:
+		_body.weapon_visual.visible = false # the weapon is drawn in the sprites
+		_body.bow_visual.visible = false
+		_track_attacks(delta)
+		if _body.charge_bar.visible:
+			charge = _body.charge_bar.value
+
+	var facing: Vector2 = _get_aim()
+	if _attack.is_empty() and charge < 0.0:
+		if moving:
+			facing = move
+		elif armed and not (_body.is_blocking or _body.is_parrying):
+			facing = Vector2.ZERO # a resting player keeps the last direction; mobs keep watching the player
+	if not facing.is_zero_approx():
+		_dir = direction_suffix(facing)
+
+	# A dash outranks every other pose: head-first, leaning towards where it goes.
+	var dashing: bool = _body.get("_is_dashing") == true
+	_dash_time = _dash_time + delta if dashing and _was_dashing else 0.0
+	_was_dashing = dashing
+	if dashing:
+		var dash_dir: Variant = _body.get("_dash_dir")
+		if dash_dir is Vector2 and not (dash_dir as Vector2).is_zero_approx():
+			_dir = direction_suffix(dash_dir)
+		var dash_key: String = "dash_%s" % _dir
+		if _sprite.sprite_frames.has_animation(dash_key):
+			_show("dash", mini(int(_dash_time * DASH_FPS), _sprite.sprite_frames.get_frame_count(dash_key) - 1))
+			return
+
+	# Kyle's form switch: core/ sets _is_morphing for the morph delay and clears it early on a dash.
+	var morphing: bool = _body.get("_is_morphing") == true
+	if morphing and not _was_morphing:
+		var morph_time: Variant = _body.get("_morph_timer")
+		play_action("form_switch", morph_time if morph_time is float else 0.22)
+	elif not morphing and _special == "form_switch":
+		_special = ""
+	_was_morphing = morphing
+	if not _special.is_empty():
+		_special_time += delta
+		var special_key: String = "%s_%s" % [_special, _dir]
+		if _special_time < _special_length and _sprite.sprite_frames.has_animation(special_key):
+			var count: int = _sprite.sprite_frames.get_frame_count(special_key)
+			_show(_special, mini(int(_special_time / _special_length * count), count - 1))
+			return
+		_special = ""
+
+	if charge >= 0.0:
+		var pose: String = "bow3" if _body._charging_ranged else "sword3"
+		var wind_up: int
+		if pose == "bow3" and _body._charge_ready_flashed:
+			_hold_time += delta
+			wind_up = strike_frame[pose] - BOW_HOLD_COUNT + int(_hold_time * BOW_HOLD_FPS) % BOW_HOLD_COUNT
+		else:
+			_hold_time = 0.0
+			wind_up = int(charge * (strike_frame[pose] - 1))
+		_stride_time = _stride_time + delta if moving else 0.0
+		if moving and _sprite.sprite_frames.has_animation("%s_charge_%s" % [pose, _dir]):
+			_show(pose + "_charge",
+				wind_up * CHARGE_PHASES + int(_stride_time * STRIDE_FPS) % CHARGE_PHASES)
+		else:
+			_show(pose, wind_up)
+		return
+	if not _attack.is_empty():
+		var strip: String = _with_stride(_attack, moving)
+		var first: int = strike_frame[_attack]
+		var count: int = _sprite.sprite_frames.get_frame_count("%s_%s" % [strip, _dir]) - first
+		_show(strip, first + mini(int(_attack_time / _attack_length * count), count - 1))
+		return
+
+	var action: String = "walk" if moving else "idle"
+	if action != _action:
+		_action = action
+		_time = 0.0
+	_time += delta
+	var anim: String = action
+	if armed:
+		anim = ("bow_" if _body._active_weapon_mode == "ranged" else "sword_") + action
+	var key: String = "%s_%s" % [anim, _dir]
+	if _sprite.sprite_frames.has_animation(key): # otherwise leave core's walk/idle + flip_h in charge
+		_show(anim, int(_time * _sprite.sprite_frames.get_animation_speed(key)) % _sprite.sprite_frames.get_frame_count(key))
+
+
+## Plays "<action>_<dir>" once, stretched over duration seconds, until it ends or a dash cuts in.
+func play_action(action: String, duration: float) -> void:
+	_special = action
+	_special_time = 0.0
+	_special_length = maxf(duration, 0.05)
+
+
+## While the feet are carrying him, swap in the strip that strides instead of standing planted.
+func _with_stride(anim: String, moving: bool) -> String:
+	return anim + "_move" if moving and _sprite.sprite_frames.has_animation("%s_move_%s" % [anim, _dir]) else anim
+
+
+## Taps alternate patterns 1 and 2; a full charge plays pattern 3.
+func _track_attacks(delta: float) -> void:
+	_attack_time += delta
+	if _attack_time >= _attack_length:
+		_attack = ""
+	if _body.swing_counter != _swings:
+		_swings = _body.swing_counter
+		_start_attack("sword3" if _body._current_swing_is_heavy else ("sword1" if _swings % 2 == 1 else "sword2"), _body._attack_cooldown)
+	if _body._ranged_cooldown > _shot_cooldown: # it only goes up when a shot is fired
+		_shots += 1
+		_start_attack("bow3" if _charge_was_ready else ("bow1" if _shots % 2 == 1 else "bow2"), _body._ranged_cooldown)
+	_shot_cooldown = _body._ranged_cooldown
+	_charge_was_ready = _body._charge_ready_flashed
+
+
+func _start_attack(attack: String, length: float) -> void:
+	_attack = attack
+	_attack_time = 0.0
+	_attack_length = maxf(length, MIN_ATTACK_TIME)
+
+
+func _get_aim() -> Vector2:
+	var aim_angle: Variant = _body.get("_aim_angle")
+	if aim_angle is float:
+		return Vector2.from_angle(aim_angle)
+	var target: Variant = _body.get("target_player")
+	if is_instance_valid(target) and target is Node2D:
+		return (target as Node2D).global_position - _body.global_position
+	return Vector2.ZERO
+
+
+func _show(anim: String, frame: int) -> void:
+	_sprite.flip_h = false
+	_sprite.animation = "%s_%s" % [anim, _dir]
+	_sprite.frame = frame

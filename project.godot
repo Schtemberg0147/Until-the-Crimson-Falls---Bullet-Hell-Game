@@ -20,6 +20,8 @@ config/icon="res://icon.svg"
 GameState="*res://autoload/game_state.gd"
 EventBus="*res://autoload/event_bus.gd"
 ChronicleManager="*res://autoload/chronicle_manager.gd"
+AudioManager="*res://autoload/audio_manager.gd"
+CombatFeel="*res://autoload/combat_feel.gd"
 
 [display]
 

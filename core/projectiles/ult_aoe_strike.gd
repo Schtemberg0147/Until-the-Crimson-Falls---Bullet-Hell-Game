@@ -118,6 +118,8 @@ func _apply_strike_to_enemy(target: Node2D) -> void:
 			_deal_damage(target, damage * 1.6, outward, 90.0)
 			if target.has_method("apply_frost"):
 				target.apply_frost(0.65, 3.0)
+			if target.has_method("apply_freeze"):
+				target.apply_freeze(2.2, 0.55)
 		"wind":
 			_deal_damage(target, damage * 1.6, outward, 420.0)
 		"iron":

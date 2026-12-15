@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://core/game_arena.gd" id="1_arena"]
 [ext_resource type="PackedScene" path="res://core/player/player.tscn" id="2_player"]
-[ext_resource type="Script" path="res://core/wave_spawner.gd" id="3_spawner"]
+[ext_resource type="Script" path="res://core/systems/wave_director.gd" id="3_spawner"]
 [ext_resource type="Script" path="res://core/debug_level_up_modal.gd" id="4_modal"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
@@ -12,9 +12,11 @@ size = Vector2(2464, 32)
 size = Vector2(32, 2400)
 
 [node name="GameArena" type="Node2D"]
+y_sort_enabled = true
 script = ExtResource("1_arena")
 
 [node name="TerrainSlot" type="Node2D" parent="."]
+y_sort_enabled = true
 
 [node name="ArenaPlaceholder" type="Node2D" parent="TerrainSlot"]
 
@@ -89,10 +91,12 @@ color = Color(0.08, 0.09, 0.12, 1)
 [node name="Player" parent="." instance=ExtResource("2_player")]
 
 [node name="EnemiesContainer" type="Node2D" parent="." groups=["enemies_container"]]
+y_sort_enabled = true
 
 [node name="ProjectilesContainer" type="Node2D" parent="." groups=["projectiles_container"]]
 
 [node name="PickupsContainer" type="Node2D" parent="." groups=["pickups_container"]]
+y_sort_enabled = true
 
 [node name="WaveSpawner" type="Node" parent="."]
 script = ExtResource("3_spawner")

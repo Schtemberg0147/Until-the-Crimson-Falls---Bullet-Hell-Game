@@ -51,6 +51,8 @@ func _configure_visuals() -> void:
 		visual_scale *= 1.38
 	if is_vengeful_crit:
 		visual_scale *= 1.4
+	if is_instance_valid(owner_player) and "aoe_size_multiplier" in owner_player:
+		visual_scale *= float(owner_player.aoe_size_multiplier)
 
 	var elem_color: Color = ELEMENT_COLORS.get(element_type, Color("#ff6b2b"))
 	var core_color: Color = Color(1.0, 1.0, 1.0, 1.0) if is_charged else elem_color.lerp(Color.WHITE, 0.65)
@@ -80,10 +82,29 @@ func _physics_process(delta: float) -> void:
 	if _consumed:
 		return
 
+	var prev_pos: Vector2 = global_position
 	global_position += direction * speed * delta
+	_sweep_enemies_segment(prev_pos, global_position)
+	if _consumed:
+		return
 	_time_alive += delta
 	if _time_alive >= lifetime:
 		_consume()
+
+
+func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
+	var proj_r: float = (18.0 if is_spectral_wave else 11.0) * scale.x
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if _consumed:
+			break
+		var e := n as EnemyBase
+		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
+			continue
+		if e in _hit_bodies:
+			continue
+		var wr: Rect2 = e.get_hurt_world_rect().grow(proj_r)
+		if PooledProjectile._segment_intersects_rect_t(from_pos, to_pos, wr) >= 0.0:
+			_on_body_entered(e)
 
 
 func _on_area_entered(area: Area2D) -> void:
@@ -111,7 +132,7 @@ func _on_body_entered(body: Node2D) -> void:
 		_hit_bodies.append(body)
 		body.set_meta("last_hit_by", "player")
 		if body is EnemyBase:
-			body.take_damage(damage, direction, knockback_force)
+			body.take_damage(damage, direction, knockback_force, is_vengeful_crit)
 		elif body.has_method("take_damage"):
 			body.take_damage(damage)
 
@@ -120,6 +141,11 @@ func _on_body_entered(body: Node2D) -> void:
 				owner_player.apply_on_hit_buffs(body, is_charged, element_type)
 			if owner_player.has_method("add_ult_energy"):
 				owner_player.add_ult_energy(2.0)
+
+		# Frey Fire / Ice / Lightning arrows explode/discharge on first enemy contact — only Wind pierces
+		if element_type in ["fire", "ice", "lightning"]:
+			_consume()
+			return
 
 		pierce_left -= 1
 		if pierce_left < 0:

@@ -1,0 +1,68 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://world/props/seraphim_pod.gd" id="1_seraphim_pod"]
+[ext_resource type="Script" path="res://world/props/seraphim_pod_hitbox.gd" id="2_pod_hitbox"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_base"]
+radius = 18.0
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_hitbox"]
+radius = 24.0
+height = 58.0
+
+[node name="SeraphimPod" type="StaticBody2D"]
+collision_layer = 5
+collision_mask = 0
+script = ExtResource("1_seraphim_pod")
+
+[node name="ShadowSprite" type="Sprite2D" parent="."]
+z_index = -1
+texture_filter = 2
+position = Vector2(0, 10)
+scale = Vector2(0.68, 0.52)
+
+[node name="BaseCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, 4)
+shape = SubResource("CircleShape2D_base")
+
+[node name="PodHitbox" type="StaticBody2D" parent="."]
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("2_pod_hitbox")
+
+[node name="HitboxCollision" type="CollisionShape2D" parent="PodHitbox"]
+position = Vector2(0, -14)
+shape = SubResource("CapsuleShape2D_hitbox")
+
+[node name="IntactVisual" type="Node2D" parent="."]
+texture_filter = 1
+
+[node name="BrokenVisual" type="Node2D" parent="."]
+visible = false
+texture_filter = 1
+
+[node name="BeaconHalo" type="Sprite2D" parent="."]
+texture_filter = 2
+position = Vector2(0, -24)
+
+[node name="BeaconLight" type="PointLight2D" parent="."]
+position = Vector2(0, -24)
+color = Color(1, 0.890196, 0.580392, 1)
+energy = 0.82
+texture_scale = 1.65
+
+[node name="SparkleParticles" type="GPUParticles2D" parent="."]
+texture_filter = 2
+position = Vector2(0, -24)
+amount = 12
+lifetime = 1.8
+preprocess = 1.0
+
+[node name="ShatterParticles" type="GPUParticles2D" parent="."]
+texture_filter = 2
+position = Vector2(0, -22)
+emitting = false
+amount = 26
+lifetime = 0.65
+one_shot = true
+explosiveness = 0.95

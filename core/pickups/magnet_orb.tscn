@@ -1,0 +1,37 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/pickups/magnet_orb.gd" id="1_magnet"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_magnet_orb"]
+radius = 16.0
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_unshaded"]
+light_mode = 1
+
+[node name="MagnetOrb" type="Area2D"]
+collision_layer = 32
+collision_mask = 2
+script = ExtResource("1_magnet")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_magnet_orb")
+
+[node name="HaloRing" type="Polygon2D" parent="."]
+material = SubResource("CanvasItemMaterial_unshaded")
+color = Color(0.84, 0.74, 1, 0.45)
+polygon = PackedVector2Array(0, -18, 13, -13, 18, 0, 13, 13, 0, 18, -13, 13, -18, 0, -13, -13)
+
+[node name="OrbBody" type="Polygon2D" parent="."]
+material = SubResource("CanvasItemMaterial_unshaded")
+color = Color(0.95, 0.84, 0.46, 1)
+polygon = PackedVector2Array(0, -11, 8, -8, 11, 0, 8, 8, 0, 11, -8, 8, -11, 0, -8, -8)
+
+[node name="OrbCore" type="Polygon2D" parent="."]
+material = SubResource("CanvasItemMaterial_unshaded")
+color = Color(0.98, 0.94, 1, 1)
+polygon = PackedVector2Array(0, -6, 6, 0, 0, 6, -6, 0)
+
+[node name="OrbLight" type="PointLight2D" parent="."]
+color = Color(0.88, 0.78, 1, 1)
+energy = 1.0
+texture_scale = 1.4
