@@ -519,13 +519,13 @@ func get_active_kit_data() -> Dictionary:
 static func calculate_xp_for_level(lvl: int) -> int:
 	var safe_lvl: int = maxi(1, lvl)
 	if safe_lvl <= 10:
-		# Fast early ramp so builds come online before the 03:00 Briar Stalker
-		return 12 + safe_lvl * 8
+		# Deliberate early ramp (~2.7x previous curve so level-ups feel earned)
+		return 55 + (safe_lvl - 1) * 30
 	if safe_lvl <= 25:
-		# Steady mid-run progression
-		return 92 + (safe_lvl - 10) * 18
+		# Steady mid-run progression (Lv 11 = 380, Lv 25 = 1150)
+		return 325 + (safe_lvl - 10) * 55
 	# Smooth uncapped endless ramp (Levels 26+)
-	return 362 + (safe_lvl - 25) * 32 + int(pow(float(safe_lvl - 25), 1.35) * 2.0)
+	return 1150 + (safe_lvl - 25) * 90 + int(pow(float(safe_lvl - 25), 1.45) * 6.0)
 
 
 func _ensure_unique_magnet_shape() -> void:
