@@ -1,0 +1,30 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/vfx/hit_sparks.gd" id="1_sparks"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_unshaded"]
+light_mode = 1
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_sparks"]
+particle_flag_align_y = true
+particle_flag_disable_z = true
+direction = Vector3(1, 0, 0)
+spread = 28.0
+initial_velocity_min = 160.0
+initial_velocity_max = 330.0
+gravity = Vector3(0, 120, 0)
+damping_min = 420.0
+damping_max = 650.0
+scale_min = 0.75
+scale_max = 1.45
+
+[node name="HitSparks" type="GPUParticles2D"]
+z_index = 9
+material = SubResource("CanvasItemMaterial_unshaded")
+emitting = false
+amount = 12
+process_material = SubResource("ParticleProcessMaterial_sparks")
+lifetime = 0.22
+one_shot = true
+explosiveness = 0.94
+script = ExtResource("1_sparks")
