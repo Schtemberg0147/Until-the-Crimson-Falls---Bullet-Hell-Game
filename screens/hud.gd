@@ -490,16 +490,18 @@ func _draw_weapons() -> void:
 	var colors: Array = KIT_COLORS.get(_kit_character, KIT_COLORS["frey"])
 	for i in range(4):
 		var element: String = ELEMENTS[i]
-		var active := element == _active_element or names[i].to_lower().replace(" ", "_") == _active_element
+		var slot_name: String = str(names[i])
+		var slot_color: Color = colors[i]
+		var active: bool = element == _active_element or slot_name.to_lower().replace(" ", "_") == _active_element
 		var x := i * 93.0
 		var center := Vector2(x + 42, 55)
 		var rect := Rect2(center - Vector2(34, 25), Vector2(68, 50))
-		_plate(c, rect, 21, IRON if active else PANEL, colors[i] if active else BRASS.darkened(0.32))
-		_icon(c, element, center - Vector2(0, 3), colors[i] if active else MUTED, 0.76)
+		_plate(c, rect, 21, IRON if active else PANEL, slot_color if active else BRASS.darkened(0.32))
+		_icon(c, element, center - Vector2(0, 3), slot_color if active else MUTED, 0.76)
 		if active and _kit_character == "kyle" and _kit_flash > 0.0:
-			c.draw_arc(center, 24.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 24, colors[i], 2.0, true)
+			c.draw_arc(center, 24.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 24, slot_color, 2.0, true)
 		_text(c, str(i + 1), center + Vector2(-20, 7), 11, 40, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, names[i], Vector2(x, 82), 12, 84, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, slot_name, Vector2(x, 82), 12, 84, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		if active:
 			_text(c, "ACTIVE", Vector2(x, 100), 10, 84, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
