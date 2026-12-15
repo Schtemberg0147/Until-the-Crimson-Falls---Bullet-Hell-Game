@@ -1,0 +1,18 @@
+[gd_resource type="AnimationLibrary" format=3]
+
+[sub_resource type="Animation" id="idle"]
+resource_name = "idle"
+length = 1.0
+tracks/0/type = "value"
+tracks/0/path = NodePath(".:rotation")
+tracks/0/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+
+[sub_resource type="Animation" id="leap_to_castle"]
+resource_name = "leap_to_castle"
+length = 0.7
+tracks/0/type = "value"
+tracks/0/path = NodePath(".:rotation")
+tracks/0/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+
+[resource]
+_data = {&"idle": SubResource("idle"), &"leap_to_castle": SubResource("leap_to_castle")}
