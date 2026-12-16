@@ -162,7 +162,7 @@ jobs:
           VERSION="${VERSION#v}"
           ./butler push ./build/web "${ITCH_TARGET}:html5" --userversion "$VERSION" --if-changed
           ./butler push ./build/windows "${ITCH_TARGET}:windows" --userversion "$VERSION" --if-changed
-          ./butler push ./build/android "${ITCH_TARGET}:android" --userversion "$VERSION" --if-changed
+          ./butler push ./build/android/UntilTheCrimsonFalls.apk "${ITCH_TARGET}:android-apk" --userversion "$VERSION" --if-changed
           ./butler status "${ITCH_TARGET}"
 
   deploy-pwa-pages:
