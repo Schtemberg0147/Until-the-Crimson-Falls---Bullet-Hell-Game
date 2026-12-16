@@ -207,6 +207,64 @@ static func draw_hex_button_poly(rect: Rect2, tip: float) -> PackedVector2Array:
 	])
 
 
+## The line icon on each character's 1-4 kit chip (HUD and touch bar): Frey's elements, Kyle's aura forms,
+## Shirou's alchemy formulas. Each is a list of polylines in a 20 px box round the chip's centre.
+const KIT_ICONS := {
+	"frey": ["fire", "ice", "wind", "lightning"],
+	"kyle": ["rend", "bulwark", "breaker", "overdrive"],
+	"shirou": ["acid", "flare", "shrapnel", "ward"],
+}
+
+
+static func kit_icon_paths(kind: String) -> Array:
+	match kind:
+		"fire":
+			return [[Vector2(-8, 4), Vector2(-7, -2), Vector2(-2, 0), Vector2(2, -10),
+				Vector2(8, -1), Vector2(8, 5), Vector2(4, 9), Vector2(-4, 9), Vector2(-8, 4)]]
+		"ice":
+			return [[Vector2(0, -10), Vector2(0, 10)], [Vector2(-9, -5), Vector2(9, 5)],
+				[Vector2(-9, 5), Vector2(9, -5)]]
+		"wind":
+			return [[Vector2(-10, -4), Vector2(3, -4), Vector2(7, -7), Vector2(4, -10)],
+				[Vector2(-10, 1), Vector2(8, 1), Vector2(11, -2)],
+				[Vector2(-7, 6), Vector2(3, 6), Vector2(6, 9)]]
+		"lightning":
+			return [[Vector2(2, -10), Vector2(-7, 1), Vector2(1, 1), Vector2(-2, 10), Vector2(8, -2), Vector2(1, -2), Vector2(2, -10)]]
+		"rend": # three claw marks raked across
+			return [[Vector2(-9, -9), Vector2(-6, -2), Vector2(-5, 9)], [Vector2(-3, -10), Vector2(0, -2), Vector2(1, 9)],
+				[Vector2(3, -9), Vector2(6, -2), Vector2(7, 8)]]
+		"bulwark": # a guard shield with a raised spine
+			return [[Vector2(0, -10), Vector2(9, -6), Vector2(8, 3), Vector2(0, 10), Vector2(-8, 3), Vector2(-9, -6), Vector2(0, -10)],
+				[Vector2(0, -6), Vector2(0, 6)], [Vector2(-4, -2), Vector2(4, -2)]]
+		"breaker": # a rail lance punching through a crack
+			return [[Vector2(-10, 9), Vector2(8, -9)], [Vector2(3, -10), Vector2(9, -10), Vector2(9, -4)],
+				[Vector2(-7, -5), Vector2(-3, -3), Vector2(-5, 0), Vector2(-1, 2)], [Vector2(2, 4), Vector2(6, 3), Vector2(5, 7)]]
+		"overdrive": # a vortex spiralling in
+			return [[Vector2(9, 0), Vector2(6, 7), Vector2(-2, 9), Vector2(-8, 3), Vector2(-7, -5), Vector2(0, -8),
+				Vector2(6, -4), Vector2(5, 2), Vector2(0, 4), Vector2(-3, 1), Vector2(-1, -2)]]
+		"acid": # a flask, its liquid line and a drip
+			return [[Vector2(-4, -10), Vector2(4, -10)],
+				[Vector2(-2, -10), Vector2(-2, -4), Vector2(-8, 5), Vector2(-6, 8), Vector2(6, 8), Vector2(8, 5), Vector2(2, -4), Vector2(2, -10)],
+				[Vector2(-6, 2), Vector2(6, 2)], [Vector2(0, 10), Vector2(0, 11)]]
+		"flare": # a blinding burst: rays round a bright core
+			return [[Vector2(0, -10), Vector2(0, -5)], [Vector2(0, 5), Vector2(0, 10)], [Vector2(-10, 0), Vector2(-5, 0)],
+				[Vector2(5, 0), Vector2(10, 0)], [Vector2(-7, -7), Vector2(-4, -4)], [Vector2(4, 4), Vector2(7, 7)],
+				[Vector2(-7, 7), Vector2(-4, 4)], [Vector2(4, -4), Vector2(7, -7)],
+				[Vector2(0, -2), Vector2(2, 0), Vector2(0, 2), Vector2(-2, 0), Vector2(0, -2)]]
+		"shrapnel": # shell splinters flying apart
+			return [[Vector2(-9, -8), Vector2(-3, -6), Vector2(-6, -2), Vector2(-9, -8)],
+				[Vector2(3, -9), Vector2(9, -5), Vector2(4, -4), Vector2(3, -9)],
+				[Vector2(-9, 4), Vector2(-4, 3), Vector2(-6, 9), Vector2(-9, 4)],
+				[Vector2(4, 3), Vector2(9, 6), Vector2(5, 9), Vector2(4, 3)],
+				[Vector2(-1, -1), Vector2(1, -1), Vector2(0, 1), Vector2(-1, -1)]]
+		"ward": # a warding sigil: a ring round a diamond
+			var ring: Array = []
+			for i in range(13):
+				ring.append(Vector2.from_angle(TAU * float(i) / 12.0) * 9.0)
+			return [ring, [Vector2(0, -5), Vector2(5, 0), Vector2(0, 5), Vector2(-5, 0), Vector2(0, -5)]]
+	return []
+
+
 static func draw_diamond(canvas: CanvasItem, center: Vector2, radius: float, fill: Color, border: Color = Color.TRANSPARENT) -> void:
 	var pts := PackedVector2Array([
 		center + Vector2(0, -radius),
