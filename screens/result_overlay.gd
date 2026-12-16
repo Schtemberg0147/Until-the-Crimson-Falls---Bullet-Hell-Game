@@ -251,14 +251,14 @@ func _retry() -> void:
 func _menu() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://screens/main_menu.tscn")
+	get_tree().change_scene_to_file("res://screens/main_menu_diorama.tscn")
 
 
 func _loadout() -> void:
 	UI.open_loadout_on_menu = true
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://screens/main_menu.tscn")
+	get_tree().change_scene_to_file("res://screens/main_menu_diorama.tscn")
 
 
 func _endless() -> void:

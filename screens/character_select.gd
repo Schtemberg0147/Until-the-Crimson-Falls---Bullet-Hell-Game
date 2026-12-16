@@ -76,7 +76,7 @@ func _input(event: InputEvent) -> void:
 
 func _back() -> void:
 	UI.return_to_endless = UI.select_endless
-	UI.switch_scene(get_tree(), "res://screens/main_menu.tscn")
+	UI.switch_scene(get_tree(), "res://screens/main_menu_diorama.tscn")
 
 
 func _start() -> void:
