@@ -31,6 +31,8 @@ static var target_path: String = ARENA
 var _t: float = 0.0
 var _alpha: float = 0.0 # content fade; the dark backdrop always stays opaque
 var _progress: float = 0.0
+var _loaded_scene: PackedScene = null
+var _load_started: bool = false
 var _done: bool = false
 var _tip: String = ""
 
@@ -41,42 +43,33 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip = TIPS[randi() % TIPS.size()]
 	create_tween().tween_property(self, "_alpha", 1.0, FADE_IN_SEC)
-	if ResourceLoader.load_threaded_request(target_path, "PackedScene") != OK:
-		_fallback()
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if not _done:
-		var prog: Array = []
-		var status := ResourceLoader.load_threaded_get_status(target_path, prog)
-		if not prog.is_empty():
-			_progress = maxf(_progress, float(prog[0]))
-		if status == ResourceLoader.THREAD_LOAD_LOADED:
+		# Load on the main thread once the screen has faded in so nested GDScript preloads
+		# never hit Godot 4's worker-thread preload race (and Web single-threaded builds match Desktop).
+		if not _load_started and _t >= FADE_IN_SEC:
+			_load_started = true
+			_loaded_scene = ResourceLoader.load(target_path) as PackedScene
+		var target_prog: float = clampf(_t / MIN_SHOW_SEC, 0.0, 1.0)
+		_progress = maxf(_progress, target_prog)
+		if _load_started and _t >= MIN_SHOW_SEC:
 			_progress = 1.0
-			if _t >= MIN_SHOW_SEC:
-				_finish()
-		elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			_fallback()
+			_finish()
 	queue_redraw()
 
 
 func _finish() -> void:
 	_done = true
-	var scene := ResourceLoader.load_threaded_get(target_path) as PackedScene
 	var tw := create_tween()
 	tw.tween_property(self, "_alpha", 0.0, FADE_OUT_SEC)
 	await tw.finished
-	if scene != null:
-		get_tree().change_scene_to_packed(scene)
+	if _loaded_scene != null:
+		get_tree().change_scene_to_packed(_loaded_scene)
 	else:
 		get_tree().change_scene_to_file(target_path)
-
-
-func _fallback() -> void:
-	# Threaded load unavailable or failed: load the plain blocking way rather than hang here
-	_done = true
-	get_tree().change_scene_to_file.call_deferred(target_path)
 
 
 func _draw() -> void:

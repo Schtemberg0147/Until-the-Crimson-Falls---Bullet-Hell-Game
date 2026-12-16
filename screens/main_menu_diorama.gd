@@ -11,8 +11,10 @@ const CHAR_DB = preload("res://core/data/weapons/character_database.gd")
 const WEAPON_DB = preload("res://core/data/weapons/weapon_database.gd")
 
 const ARENA := "res://core/game_arena.tscn"
-const CLICK_SFX: AudioStream = preload("res://assets/audio/Items/shovel_dig.wav")
-const START_SFX: AudioStream = preload("res://assets/audio/sound pack/WAV Files/SFX/Doors Gates and Chests/Chest Open 1.wav")
+const LOADING_SCENE := "res://screens/loading_screen.tscn"
+const LOADING = preload("res://screens/loading_screen.gd")
+const CLICK_SFX_PATH := "res://assets/audio/Items/shovel_dig.wav"
+const START_SFX_PATH := "res://assets/audio/sound pack/WAV Files/SFX/Doors Gates and Chests/Chest Open 1.wav"
 const DIORAMA_DIR := "res://assets/ui/menu/diorama/"
 const TITLE_GRAD_SHADER := preload("res://assets/ui/menu/diorama/shaders/title_bevel_gradient.gdshader")
 
@@ -973,13 +975,15 @@ func _build_title_view() -> void:
 	_settings_btn = OrnateGothicButton.new("SETTINGS", _open_settings, "standard", 17)
 	_exit_btn = OrnateGothicButton.new("EXIT", _open_confirm_exit, "standard", 17)
 	# Click sound on the main lobby buttons only (not modal or close buttons)
-	var click := AudioStreamPlayer.new()
-	click.stream = CLICK_SFX
-	click.bus = &"SFX"
-	click.volume_db = -6.0
-	add_child(click)
-	for b in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
-		b.pressed.connect(click.play)
+	var click_stream: AudioStream = load(CLICK_SFX_PATH) as AudioStream if ResourceLoader.exists(CLICK_SFX_PATH) else null
+	if click_stream != null:
+		var click := AudioStreamPlayer.new()
+		click.stream = click_stream
+		click.bus = &"SFX"
+		click.volume_db = -6.0
+		add_child(click)
+		for b in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
+			b.pressed.connect(click.play)
 
 	for btn in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
 		btn.on_focused_cb = _move_menu_embers_to
@@ -1300,7 +1304,9 @@ func _start() -> void:
 	if launching or _active_modal != null:
 		return
 	launching = true
-	AudioManager.play_stream(START_SFX, -3.0)
+	var start_stream: AudioStream = load(START_SFX_PATH) as AudioStream if ResourceLoader.exists(START_SFX_PATH) else null
+	if start_stream != null:
+		AudioManager.play_stream(start_stream, -3.0)
 	AudioManager.stop_music(0.9) # menu music fades to silence over the launch, before the arena loads
 	_set_hero_facing("castle", false)
 	GothicUI.set_subtree_interactive(left_column, false)
@@ -1338,7 +1344,8 @@ func _start() -> void:
 	await launch_tw.finished
 
 	GameState.reset_run_stats()
-	UI.switch_scene(get_tree(), ARENA)
+	LOADING.target_path = ARENA
+	UI.switch_scene(get_tree(), LOADING_SCENE)
 
 
 func _animate_view_enter(view: Control) -> void:
