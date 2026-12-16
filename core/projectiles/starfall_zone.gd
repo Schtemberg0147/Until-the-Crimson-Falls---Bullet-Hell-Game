@@ -199,7 +199,8 @@ func _trigger_finale() -> void:
 
 	var fx_parent: Node = get_parent()
 	if fx_parent != null:
-		KitVfx.spawn_circular_blast(fx_parent, global_position, radius, _elem_color)
+		var burst_look: String = "fire_arrow_charged" if element_type == "fire" else element_type
+		ElementVfx.spawn_hit(fx_parent, global_position, burst_look, 0.0, radius)
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
@@ -228,8 +229,8 @@ func _trigger_finale() -> void:
 		"ice":
 			if fx_parent != null:
 				for i in range(3):
-					var offset: Vector2 = Vector2.from_angle(TAU * float(i) / 3.0) * (radius * 0.55)
-					KitVfx.spawn_frost_trail_patch(fx_parent, global_position + offset, 44.0, 0.45, 3.0)
+					var dir: Vector2 = Vector2.from_angle(TAU * float(i) / 3.0)
+					KitVfx.spawn_frost_trail_patch(fx_parent, global_position + dir * 16.0, global_position + dir * (radius * 0.95), 44.0, 0.45, 3.0)
 		"wind":
 			var pool := PlayerProjectilePool.get_or_create(get_tree())
 			if pool != null:
@@ -276,6 +277,7 @@ func _spawn_falling_streaks() -> void:
 	var mat := CanvasItemMaterial.new()
 	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	var streak_col: Color = _elem_color.lerp(Color.WHITE, 0.35)
+	var fx_parent: Node = get_parent()
 	for _i in range(4):
 		var angle: float = randf() * TAU
 		var dist: float = sqrt(randf()) * maxf(16.0, radius - 10.0)
@@ -292,3 +294,6 @@ func _spawn_falling_streaks() -> void:
 		var tw := streak.create_tween()
 		tw.tween_property(streak, "modulate:a", 0.0, 0.18)
 		tw.tween_callback(streak.queue_free)
+
+		if fx_parent != null:
+			ElementVfx.spawn_hit(fx_parent, global_position + impact, element_type, randf() * TAU, 34.0)

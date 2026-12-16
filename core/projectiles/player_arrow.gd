@@ -32,6 +32,7 @@ var owner_player: Node2D = null
 @onready var arrow_visual: Polygon2D = $ArrowVisual
 @onready var arrow_core: Polygon2D = $ArrowCore
 @onready var spectral_wave_visual: Polygon2D = $SpectralWaveVisual
+@onready var element_visual: ElementVfx = get_node_or_null("ElementVisual") as ElementVfx
 
 var _time_alive: float = 0.0
 var _hit_bodies: Array[Node2D] = []
@@ -60,6 +61,8 @@ func _configure_visuals() -> void:
 		elem_color = elem_color.lerp(Color("#ffd95a"), 0.5)
 
 	if is_spectral_wave:
+		if is_instance_valid(element_visual):
+			element_visual.visible = false
 		arrow_visual.visible = false
 		arrow_core.visible = false
 		spectral_wave_visual.visible = true
@@ -69,13 +72,23 @@ func _configure_visuals() -> void:
 		wave_shape.height = 52.0
 		collision_shape.shape = wave_shape
 	else:
-		arrow_visual.visible = true
-		arrow_core.visible = true
 		spectral_wave_visual.visible = false
+		var look: String = _vfx_look()
+		var has_elem_vfx: bool = is_instance_valid(element_visual) and ElementVfx.ORB.has(look)
+		if is_instance_valid(element_visual):
+			element_visual.visible = has_elem_vfx
+			if has_elem_vfx:
+				element_visual.setup(look + "_charged" if is_charged and ElementVfx.ORB.has(look + "_charged") else look)
+		arrow_visual.visible = not has_elem_vfx
+		arrow_core.visible = not has_elem_vfx
 		arrow_visual.color = elem_color
 		arrow_core.color = core_color
 
 	scale = Vector2.ONE * visual_scale
+
+
+func _vfx_look() -> String:
+	return "fire_arrow" if element_type == "fire" else element_type
 
 
 func _physics_process(delta: float) -> void:
@@ -142,7 +155,8 @@ func _on_body_entered(body: Node2D) -> void:
 			if owner_player.has_method("add_ult_energy"):
 				owner_player.add_ult_energy(2.0)
 
-		ElementVfx.spawn_hit(get_parent(), body.global_position, element_type, direction.angle())
+		var hit_look: String = ("fire_arrow_charged" if is_charged else "fire_arrow") if element_type == "fire" else element_type
+		ElementVfx.spawn_hit(get_parent(), body.global_position, hit_look, direction.angle())
 
 		# Frey Fire / Ice / Lightning arrows explode/discharge on first enemy contact — only Wind pierces
 		if element_type in ["fire", "ice", "lightning"]:

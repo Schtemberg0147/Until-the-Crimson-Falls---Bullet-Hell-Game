@@ -55,6 +55,15 @@ var _land: int = 8
 var _loop: int = 6
 var _t: float = 0.0
 
+static var _unshaded_mat: CanvasItemMaterial = null
+
+
+static func _get_unshaded_mat() -> CanvasItemMaterial:
+	if _unshaded_mat == null:
+		_unshaded_mat = CanvasItemMaterial.new()
+		_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _unshaded_mat
+
 
 static func key_of(formula: String) -> String:
 	return ELEMENT_OF.get(formula, formula if AURA.has(formula) else "fire")
@@ -67,6 +76,7 @@ static func throw(parent: Node, from: Vector2, to: Vector2, formula: String, cha
 	s.texture = SHEETS[key_of(formula) + ("_charged" if charged else "")]
 	s.hframes = FLASK_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.material = _get_unshaded_mat()
 	s.z_index = 5
 	parent.add_child(s)
 	s.global_position = from
@@ -80,7 +90,8 @@ static func throw(parent: Node, from: Vector2, to: Vector2, formula: String, cha
 			s.rotation = vel.angle()
 		s.frame = int(t * time * 18.0) % FLASK_FRAMES
 	var land := func() -> void:
-		on_land.call()
+		if on_land.is_valid():
+			on_land.call()
 		s.queue_free()
 	var tw := s.create_tween()
 	tw.tween_method(fly, 0.0, 1.0, time)
@@ -97,6 +108,7 @@ static func attach(host: Node2D, formula: String, radius: float, charged: bool =
 	s.hframes = s._land + s._loop
 	s._fps = FPS[key]
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.material = _get_unshaded_mat()
 	s.scale = Vector2.ONE * (radius / float(REACH[key]))
 	host.add_child(s)
 
@@ -112,6 +124,7 @@ static func charge_aura(host: Node2D, formula: String, ratio: float) -> void:
 		s._loop = AURA_FRAMES
 		s._fps = 14.0
 		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		s.material = _get_unshaded_mat()
 		s.z_index = 1
 		host.add_child(s)
 	s.texture = AURA[key_of(formula)] # follows an element switch mid-charge

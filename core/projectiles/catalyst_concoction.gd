@@ -2,10 +2,10 @@ class_name CatalystConcoction
 extends Node2D
 
 const FORMULA_COLORS: Dictionary = {
-	"acid": Color("#6be85a"),
-	"flare": Color("#ffd24c"),
-	"shrapnel": Color("#e0a85c"),
-	"ward": Color("#4ce8b4"),
+	"acid": Color("#ff6b2b"),
+	"flare": Color("#5ce1ff"),
+	"shrapnel": Color("#6effb8"),
+	"ward": Color("#ffe853"),
 }
 
 var start_pos: Vector2 = Vector2.ZERO
@@ -19,6 +19,7 @@ var owner_player: Node2D = null
 var _elapsed: float = 0.0
 var _detonated: bool = false
 var _flask_node: Node2D
+var _flask_sprite: Sprite2D
 var _reticle_ring: Line2D
 var _trail_line: Line2D
 var _trail_points: PackedVector2Array = PackedVector2Array()
@@ -52,25 +53,17 @@ func _ready() -> void:
 	_flask_node.global_position = start_pos
 	add_child(_flask_node)
 
-	var flask_poly := Polygon2D.new()
-	flask_poly.material = mat
-	flask_poly.color = col
-	flask_poly.polygon = PackedVector2Array([
-		Vector2(-4, -12), Vector2(4, -12), Vector2(5, -5),
-		Vector2(10, 2), Vector2(8, 10), Vector2(-8, 10),
-		Vector2(-10, 2), Vector2(-5, -5),
-	])
-	_flask_node.add_child(flask_poly)
-
-	var core_poly := Polygon2D.new()
-	core_poly.material = mat
-	core_poly.color = col.lerp(Color.WHITE, 0.65)
-	core_poly.polygon = PackedVector2Array([
-		Vector2(-4, 0), Vector2(4, 0), Vector2(5, 7), Vector2(-5, 7),
-	])
-	_flask_node.add_child(core_poly)
+	var flask_key: String = FormulaVfx.key_of(formula) + "_charged"
+	_flask_sprite = Sprite2D.new()
+	_flask_sprite.texture = FormulaVfx.SHEETS[flask_key]
+	_flask_sprite.hframes = FormulaVfx.FLASK_FRAMES
+	_flask_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_flask_sprite.material = mat
+	_flask_node.add_child(_flask_sprite)
 
 	_trail_points.append(start_pos)
+	if get_parent() != null:
+		ElementVfx.spawn_hit(get_parent(), start_pos, FormulaVfx.key_of(formula), (target_pos - start_pos).angle(), 28.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -80,8 +73,12 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	var t: float = clampf(_elapsed / maxf(flight_duration, 0.01), 0.0, 1.0)
 	var pos: Vector2 = start_pos.lerp(target_pos, t) + Vector2(0.0, -sin(t * PI) * 64.0)
+	var vel: Vector2 = (target_pos - start_pos) + Vector2(0.0, -cos(t * PI) * PI * 64.0)
 	_flask_node.global_position = pos
-	_flask_node.rotation += 14.0 * delta
+	if not vel.is_zero_approx():
+		_flask_node.rotation = vel.angle()
+	if is_instance_valid(_flask_sprite):
+		_flask_sprite.frame = int(_elapsed * 18.0) % FormulaVfx.FLASK_FRAMES
 
 	_trail_points.append(pos)
 	if _trail_points.size() > 10:
@@ -112,12 +109,13 @@ func _detonate() -> void:
 	var has_leylines: bool = _has_blessing("luminous_leylines")
 	var has_needle_storm: bool = _has_blessing("needle_storm")
 
+	var elem_key: String = FormulaVfx.key_of(formula)
 	var ult_gained: float = 0.0
 	match formula:
 		"acid":
 			var r: float = 145.0 * aoe_mult * (1.25 if has_phosphor else 1.0) * (1.25 if has_conc else 1.0)
 			if fx_parent != null:
-				KitVfx.spawn_circular_blast(fx_parent, target_pos, r, col)
+				ElementVfx.spawn_hit(fx_parent, target_pos, elem_key, 0.0, r)
 			ult_gained += _splash_enemies(target_pos, r, base_damage * 1.6, 160.0, 0.0, true, 1.35, 5_000_000)
 			if fx_parent != null:
 				var pool := SanctumDeployable.new()
@@ -133,9 +131,9 @@ func _detonate() -> void:
 		"flare":
 			var r: float = 185.0 * aoe_mult * (1.25 if has_phosphor else 1.0)
 			if fx_parent != null:
-				KitVfx.spawn_circular_blast(fx_parent, target_pos, r, col)
+				ElementVfx.spawn_hit(fx_parent, target_pos, elem_key, 0.0, r)
 			_erase_bullets_in_radius(target_pos, r)
-			ult_gained += _splash_enemies(target_pos, r, base_damage * 2.4, 320.0, 1.5, false, 1.0, 0)
+			ult_gained += _splash_enemies(target_pos, r, base_damage * 2.4, 320.0, 1.5, false, 1.0, 0, 1.1)
 			if fx_parent != null:
 				var lantern := SanctumDeployable.new()
 				lantern.global_position = target_pos
@@ -151,8 +149,18 @@ func _detonate() -> void:
 		"shrapnel":
 			var r: float = 120.0 * aoe_mult
 			if fx_parent != null:
-				KitVfx.spawn_circular_blast(fx_parent, target_pos, r, col)
+				ElementVfx.spawn_hit(fx_parent, target_pos, elem_key, 0.0, r)
 			ult_gained += _splash_enemies(target_pos, r, base_damage * 1.8, 340.0, 0.0, false, 1.0, 0)
+			if fx_parent != null:
+				var tornado := SanctumDeployable.new()
+				tornado.global_position = target_pos
+				tornado.deploy_type = "shrapnel"
+				tornado.skip_initial_detonation = true
+				tornado.is_charged = true
+				tornado.radius = r
+				tornado.tick_damage = base_damage
+				tornado.owner_player = owner_player
+				fx_parent.add_child(tornado)
 			var proj_pool := PlayerProjectilePool.get_or_create(get_tree())
 			if proj_pool != null:
 				var fx: Variant = owner_player.get("_blessing_fx") if is_instance_valid(owner_player) else null
@@ -173,6 +181,7 @@ func _detonate() -> void:
 					"lifetime": 1.45,
 					"is_charged": true,
 					"is_crit": true,
+					"element_type": "wind",
 					"color": col,
 					"owner_player": owner_player,
 				}
@@ -180,7 +189,7 @@ func _detonate() -> void:
 		_: # "ward"
 			var r: float = 155.0 * aoe_mult * (1.30 if has_inscribed else 1.0)
 			if fx_parent != null:
-				KitVfx.spawn_circular_blast(fx_parent, target_pos, r, col)
+				ElementVfx.spawn_hit(fx_parent, target_pos, elem_key, 0.0, r)
 			_erase_bullets_in_radius(target_pos, r)
 			ult_gained += _splash_enemies(target_pos, r, base_damage * 1.4, 320.0, 0.0, false, 1.0, 0)
 			if is_instance_valid(owner_player) and owner_player.has_method("_refund_guard"):
@@ -217,7 +226,8 @@ func _splash_enemies(
 	stun_dur: float,
 	apply_shred: bool,
 	shred_mult: float,
-	shred_usec: int
+	shred_usec: int,
+	freeze_dur: float = 0.0
 ) -> float:
 	var r_sq: float = r * r
 	var ult_sum: float = 0.0
@@ -243,11 +253,15 @@ func _splash_enemies(
 			push = Vector2.RIGHT
 		if e is EnemyBase:
 			e.take_damage(final_dmg, push, kb, is_crit)
-			if stun_dur > 0.0 and not e.is_boss:
+			if freeze_dur > 0.0:
+				e.apply_freeze(freeze_dur)
+			elif stun_dur > 0.0 and not e.is_boss:
 				e.apply_stun(stun_dur)
 		elif e.has_method("take_damage"):
 			e.take_damage(final_dmg)
-			if stun_dur > 0.0 and not bool(e.get("is_boss")) and e.has_method("apply_stun"):
+			if freeze_dur > 0.0 and e.has_method("apply_freeze"):
+				e.apply_freeze(freeze_dur)
+			elif stun_dur > 0.0 and not bool(e.get("is_boss")) and e.has_method("apply_stun"):
 				e.apply_stun(stun_dur)
 		ult_sum += 3.0
 	return minf(15.0, ult_sum)

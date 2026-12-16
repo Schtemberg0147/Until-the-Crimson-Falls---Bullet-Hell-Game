@@ -1171,8 +1171,8 @@ func _spawn_dash_afterimage() -> void:
 	if fx_parent == null or not is_instance_valid(body_visual):
 		return
 
-	# Frey's ghost takes the active element's colour.
-	var col: Color = get_active_kit_data().get("accent_color", Color(0.68, 0.35, 1.0)) if character_id == "frey" else Color(1.0, 0.72, 0.35)
+	# Frey & Shirou ghosts take the active element's colour; Kyle keeps his Azure Aura tint.
+	var col: Color = get_active_kit_data().get("accent_color", Color(0.68, 0.35, 1.0)) if character_id in ["frey", "shirou"] else Color("#38b6ff")
 	col.a = 0.55
 	var ghost: Node2D
 	var spr: AnimatedSprite2D = _custom_body_visual.get_node_or_null("Sprite") as AnimatedSprite2D if is_instance_valid(_custom_body_visual) else null
@@ -1285,7 +1285,7 @@ func _activate_q_skill() -> void:
 			if offset.length() > max_throw:
 				offset = offset.normalized() * max_throw
 			var flask := CatalystConcoction.new()
-			flask.start_pos = global_position
+			flask.start_pos = global_position + Vector2(0.0, -40.0)
 			flask.target_pos = global_position + offset
 			flask.formula = active_kit_id
 			flask.base_damage = attack_damage
@@ -1294,6 +1294,8 @@ func _activate_q_skill() -> void:
 			var fx_parent: Node = _get_projectiles_parent()
 			if fx_parent != null:
 				fx_parent.add_child(flask)
+			if is_instance_valid(_custom_body_visual) and _custom_body_visual.has_method("play_action"):
+				_custom_body_visual.play_action("bow3", 0.45)
 			if get_upgrade_rank("aegis_resonance") > 0:
 				_refund_guard(12.0)
 				_aegis_resonance_timer = 4.0
@@ -1397,7 +1399,7 @@ func _activate_ultimate() -> void:
 							child.consume()
 			var fx_parent: Node = _get_projectiles_parent()
 			if fx_parent != null:
-				KitVfx.spawn_circular_blast(fx_parent, global_position, clear_r, Color("#ffd95a"))
+				ElementVfx.spawn_hit(fx_parent, global_position, active_kit_id, 0.0, clear_r)
 
 			if is_instance_valid(_frey_convergence_aura):
 				_frey_convergence_aura.queue_free()
@@ -2633,19 +2635,7 @@ func _trigger_fire_enchant_splash(primary_target: Node2D, splash_damage: float, 
 
 	var fx_parent: Node = _get_projectiles_parent()
 	if fx_parent != null:
-		var ring := Polygon2D.new()
-		ring.global_position = center
-		ring.color = Color(1.0, 0.42, 0.17, 0.45)
-		var pts := PackedVector2Array()
-		for i in range(16):
-			pts.append(Vector2.from_angle(TAU * float(i) / 16.0) * FIRE_ENCHANT_SPLASH_RADIUS)
-		ring.polygon = pts
-		ring.scale = Vector2(0.25, 0.25)
-		fx_parent.add_child(ring)
-		var tw := ring.create_tween().set_parallel(true)
-		tw.tween_property(ring, "scale", Vector2.ONE, 0.15)
-		tw.tween_property(ring, "modulate:a", 0.0, 0.16)
-		tw.chain().tween_callback(ring.queue_free)
+		ElementVfx.spawn_hit(fx_parent, center, "fire", 0.0, FIRE_ENCHANT_SPLASH_RADIUS)
 
 
 func _trigger_lightning_chain(origin_enemy: Node2D, max_targets: int, chain_damage: float, bolt_color: Color) -> void:

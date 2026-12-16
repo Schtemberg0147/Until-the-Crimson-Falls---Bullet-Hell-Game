@@ -3,12 +3,8 @@ extends Node2D
 
 const COLOR_OUTER: Color = Color("#ffd95a")
 const COLOR_INNER: Color = Color("#b996ff")
-const SIGIL_COLORS: Array[Color] = [
-	Color("#ff6b2b"), # Fire
-	Color("#ffe853"), # Lightning
-	Color("#5ce1ff"), # Ice
-	Color("#6effb8"), # Wind
-]
+const ELEMENT_ORB_VISUAL_SCENE: PackedScene = preload("res://sprites/visuals/element_orb_visual.tscn")
+const ORB_ELEMENTS: PackedStringArray = ["fire", "lightning", "ice", "wind"]
 
 var _outer_ring: Line2D
 var _inner_ring: Line2D
@@ -47,14 +43,13 @@ func _ready() -> void:
 	add_child(_sigils_pivot)
 	for i in range(4):
 		var a: float = TAU * float(i) / 4.0
-		var sigil := Polygon2D.new()
-		sigil.material = mat
-		sigil.color = SIGIL_COLORS[i]
-		sigil.polygon = PackedVector2Array([
-			Vector2(0, -8), Vector2(8, 0), Vector2(0, 8), Vector2(-8, 0),
-		])
-		sigil.position = Vector2.from_angle(a) * 48.0
-		_sigils_pivot.add_child(sigil)
+		var orb_vis := ELEMENT_ORB_VISUAL_SCENE.instantiate() as ElementVfx
+		if orb_vis != null:
+			orb_vis.position = Vector2.from_angle(a) * 48.0
+			orb_vis.rotation = a + PI * 0.5
+			orb_vis.scale = Vector2(0.50, 0.50)
+			_sigils_pivot.add_child(orb_vis)
+			orb_vis.setup(ORB_ELEMENTS[i])
 
 	_aura_light = PointLight2D.new()
 	_aura_light.texture = SanctumDeployable.create_radial_light_texture(256)

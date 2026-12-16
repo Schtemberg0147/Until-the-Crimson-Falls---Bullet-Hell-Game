@@ -4,7 +4,7 @@ extends Node2D
 const TETHER_INTERVAL: float = 0.45
 const RAIN_INTERVAL: float = 0.65
 const ULT_AOE_STRIKE_SCENE: PackedScene = preload("res://core/projectiles/ult_aoe_strike.tscn")
-const ALCHEMY_CYCLE: Array[String] = ["alchemy_acid", "alchemy_flare", "alchemy_shrapnel"]
+const ALCHEMY_CYCLE: Array[String] = ["alchemy_acid", "alchemy_flare", "alchemy_shrapnel", "alchemy_ward"]
 const COLOR_GOLD: Color = Color("#ffd24c")
 const COLOR_EMERALD: Color = Color("#4ce8b4")
 
@@ -258,6 +258,8 @@ func _drop_alchemical_strike() -> void:
 	strike.damage = base_dmg
 	strike.radius = 100.0 * aoe_mult
 	strike.owner_player = owner_player
+	var drop_origin: Vector2 = chosen.global_position + Vector2(randf_range(-40.0, 40.0), -130.0)
+	FormulaVfx.throw(host, drop_origin, chosen.global_position, strike.element_type.trim_prefix("alchemy_"), false, Callable())
 	host.add_child(strike)
 
 

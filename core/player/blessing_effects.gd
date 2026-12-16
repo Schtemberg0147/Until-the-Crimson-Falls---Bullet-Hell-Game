@@ -267,6 +267,15 @@ func get_ricochet_count() -> int:
 	return r
 
 
+func _active_projectile_element() -> String:
+	if not is_instance_valid(owner_player):
+		return ""
+	var cid: String = String(owner_player.get("character_id"))
+	if cid == "frey" or cid == "shirou":
+		return String(owner_player.get("active_element"))
+	return ""
+
+
 func build_pooled_shot_params(
 	kind: String,
 	base_damage: float,
@@ -278,7 +287,7 @@ func build_pooled_shot_params(
 	color: Color
 ) -> Dictionary:
 	var size_m: float = get_size_multiplier() * (1.35 if is_charged else 1.0)
-	var is_non_piercing_frey_elem: bool = element_type in ["fire", "ice", "lightning"]
+	var is_non_piercing_frey_elem: bool = is_instance_valid(owner_player) and String(owner_player.get("character_id")) == "frey" and element_type in ["fire", "ice", "lightning"]
 	return {
 		"kind": kind,
 		"damage": base_damage * get_volley_damage_mult(),
@@ -349,7 +358,7 @@ func tick(delta: float, is_actively_attacking: bool) -> void:
 			if pool != null:
 				var dmg: float = float(owner_player.get("attack_damage")) * 0.72
 				var params: Dictionary = build_pooled_shot_params(
-					"vortex", dmg, 460.0, 150.0, false, false, String(owner_player.get("active_element")), Color("#7df2ff")
+					"vortex", dmg, 460.0, 150.0, false, false, _active_projectile_element(), Color("#7df2ff")
 				)
 				params["lifetime"] = 1.25
 				pool.spawn_radial_burst(owner_player.global_position, 4, params, vortex_angle)
@@ -414,7 +423,7 @@ func on_attack_performed(aim_dir: Vector2, is_melee: bool, base_dmg: float, is_h
 	if pool == null:
 		return
 
-	var elem: String = String(owner_player.get("active_element"))
+	var elem: String = _active_projectile_element()
 	var kb_mult: float = float(owner_player.get("knockback_force_multiplier"))
 
 	# LMB emitted waves: Crescent Gale / Azure Cleave / Barbed Scatter scale with Multi-Shot, Size, Pierce, Ricochet & Prism!
@@ -500,7 +509,7 @@ func on_dash(dash_dir: Vector2) -> void:
 		if pool != null:
 			var dmg: float = float(owner_player.get("attack_damage")) * 0.85
 			var bolt_n: int = 12 if has_b("vortex_choir") else 10
-			var params: Dictionary = build_pooled_shot_params("bolt", dmg, 620.0, 210.0, false, false, String(owner_player.get("active_element")), Color("#56e8c8"))
+			var params: Dictionary = build_pooled_shot_params("bolt", dmg, 620.0, 210.0, false, false, _active_projectile_element(), Color("#56e8c8"))
 			params["pierce_left"] = int(params["pierce_left"]) + 2
 			pool.spawn_radial_burst(owner_player.global_position, bolt_n, params, dash_dir.angle())
 
@@ -514,10 +523,10 @@ func on_perfect_parry(parry_dir: Vector2) -> void:
 	if has_b("veil_reprisal") and pool != null:
 		if owner_player.has_method("_refund_guard"):
 			owner_player._refund_guard(30.0)
-		var rp: Dictionary = build_pooled_shot_params("bolt", dmg * 2.5, 680.0, 320.0, true, true, String(owner_player.get("active_element")), Color("#ffd95a"))
+		var rp: Dictionary = build_pooled_shot_params("bolt", dmg * 2.5, 680.0, 320.0, true, true, _active_projectile_element(), Color("#ffd95a"))
 		pool.spawn_volley(owner_player.global_position, parry_dir, 5, 12.0, rp)
 	if has_b("celestial_choir") and pool != null:
-		var cp: Dictionary = build_pooled_shot_params("bolt", dmg * 0.85, 580.0, 200.0, false, true, String(owner_player.get("active_element")), Color("#ffe299"))
+		var cp: Dictionary = build_pooled_shot_params("bolt", dmg * 0.85, 580.0, 200.0, false, true, _active_projectile_element(), Color("#ffe299"))
 		pool.spawn_radial_burst(owner_player.global_position, 8, cp, parry_dir.angle())
 	if has_b("storm_stride"):
 		_zap_nearby_enemies(4, dmg * 1.15)
@@ -626,7 +635,7 @@ func on_enemy_killed(enemy: Node2D) -> void:
 	# Splinter Burst: killed enemies explode into 6 radial piercing shards (+3 Ricochet with Shrapnel Ricochet synergy)
 	if (has_b("splinter_burst") or has_b("shatter_burst")) and pool != null:
 		var shard_col: Color = Color("#5ce1ff") if has_b("shatter_burst") else Color("#ffd07a")
-		var sp: Dictionary = build_pooled_shot_params("shard", base_dmg * 0.60, 560.0, 170.0, false, false, String(owner_player.get("active_element")), shard_col)
+		var sp: Dictionary = build_pooled_shot_params("shard", base_dmg * 0.60, 560.0, 170.0, false, false, _active_projectile_element(), shard_col)
 		sp["pierce_left"] = maxi(1, int(sp["pierce_left"]))
 		if has_b("shrapnel_ricochet"):
 			sp["ricochet_left"] = int(sp["ricochet_left"]) + 3
@@ -639,7 +648,7 @@ func on_enemy_killed(enemy: Node2D) -> void:
 		var rad: float = 110.0 * (1.45 if has_b("supernova_cascade") else 1.0)
 		_emit_clearing_shockwave(rad, base_dmg * 0.90, 260.0, Color("#ff5b73"), death_pos, false, true)
 		if has_b("chain_supernova") and pool != null:
-			var csp: Dictionary = build_pooled_shot_params("shard", base_dmg * 0.65, 580.0, 180.0, false, false, String(owner_player.get("active_element")), Color("#ff5b73"))
+			var csp: Dictionary = build_pooled_shot_params("shard", base_dmg * 0.65, 580.0, 180.0, false, false, _active_projectile_element(), Color("#ff5b73"))
 			pool.spawn_radial_burst(death_pos, 8, csp, randf() * TAU)
 
 	# Supernova Cascade: every 5th kill triggers bullet-erasing detonation
@@ -667,7 +676,7 @@ func _spawn_seeker_wisps(aim_dir: Vector2, count: int, dmg: float, col: Color, o
 	if pool == null:
 		return
 	var origin: Vector2 = origin_override if origin_override != Vector2.INF else owner_player.global_position
-	var p: Dictionary = build_pooled_shot_params("wisp", dmg, 500.0, 140.0, false, false, String(owner_player.get("active_element")), col.lerp(Color("#8e9eff"), 0.5))
+	var p: Dictionary = build_pooled_shot_params("wisp", dmg, 500.0, 140.0, false, false, _active_projectile_element(), col.lerp(Color("#8e9eff"), 0.5))
 	p["homing_turn_speed"] = 10.5
 	p["pierce_left"] = int(p["pierce_left"]) + (1 if has_b("homing_salvo") else 0) + (2 if has_b("homing_prism") else 0)
 	pool.spawn_volley(origin, aim_dir, count, 22.0, p)
@@ -694,6 +703,8 @@ func _trigger_starfall_spears() -> void:
 
 func _zap_nearby_enemies(max_targets: int, dmg: float) -> void:
 	var hits: int = 0
+	var host: Node = owner_player.get_tree().get_first_node_in_group("projectiles_container")
+	var arc_points: Array[Vector2] = [owner_player.global_position]
 	for n in owner_player.get_tree().get_nodes_in_group("enemies"):
 		if hits >= max_targets:
 			break
@@ -701,7 +712,12 @@ func _zap_nearby_enemies(max_targets: int, dmg: float) -> void:
 		if e != null and is_instance_valid(e) and e.global_position.distance_to(owner_player.global_position) <= 320.0:
 			if e is EnemyBase:
 				e.take_damage(dmg, (e.global_position - owner_player.global_position).normalized(), 120.0, false)
+			if host != null:
+				ElementVfx.spawn_hit(host, e.global_position, "lightning", 0.0, 32.0)
+				arc_points.append(e.global_position)
 			hits += 1
+	if host != null and arc_points.size() >= 2:
+		LightningBolt.spawn_arc(host, arc_points, Color("#ffe853"))
 
 
 func _emit_clearing_shockwave(

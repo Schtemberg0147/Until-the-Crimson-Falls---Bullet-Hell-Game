@@ -7,9 +7,10 @@ const COLOR_ICE: Color = Color("#5ce1ff")
 const COLOR_WIND: Color = Color("#6effb8")
 const COLOR_IRON: Color = Color("#ffd95a")
 const COLOR_AZURE_AURA: Color = Color("#38b6ff")
-const COLOR_ALCHEMY_ACID: Color = Color("#6be85a")
-const COLOR_ALCHEMY_FLARE: Color = Color("#ffd24c")
-const COLOR_ALCHEMY_SHRAPNEL: Color = Color("#e0a85c")
+const COLOR_ALCHEMY_ACID: Color = Color("#ff6b2b")
+const COLOR_ALCHEMY_FLARE: Color = Color("#5ce1ff")
+const COLOR_ALCHEMY_SHRAPNEL: Color = Color("#6effb8")
+const COLOR_ALCHEMY_WARD: Color = Color("#ffe853")
 
 @export var element_type: String = "fire" # "fire", "lightning", "ice", "wind", "iron", "azure_aura", "alchemy_acid", "alchemy_flare", "alchemy_shrapnel"
 @export var damage: float = 16.0
@@ -77,8 +78,28 @@ func _get_element_color() -> Color:
 			return COLOR_ALCHEMY_FLARE
 		"alchemy_shrapnel":
 			return COLOR_ALCHEMY_SHRAPNEL
+		"alchemy_ward":
+			return COLOR_ALCHEMY_WARD
 		_:
 			return COLOR_FIRE
+
+
+func _resolve_element_vfx_key() -> String:
+	match element_type:
+		"fire":
+			return "fire_arrow_charged"
+		"ice", "wind", "lightning":
+			return element_type
+		"alchemy_acid":
+			return "fire"
+		"alchemy_flare":
+			return "ice"
+		"alchemy_shrapnel":
+			return "wind"
+		"alchemy_ward":
+			return "lightning"
+		_:
+			return ""
 
 
 func _physics_process(delta: float) -> void:
@@ -98,10 +119,16 @@ func _detonate() -> void:
 	_detonated = true
 	warning_ring.visible = false
 	warning_fill.visible = false
-	burst_ring.visible = true
-	burst_outline.visible = true
-	burst_ring.scale = Vector2(0.3, 0.3)
-	burst_outline.scale = Vector2(0.3, 0.3)
+	var vfx_key: String = _resolve_element_vfx_key()
+	if not vfx_key.is_empty():
+		burst_ring.visible = false
+		burst_outline.visible = false
+		ElementVfx.spawn_hit(get_parent(), global_position, vfx_key, 0.0, radius)
+	else:
+		burst_ring.visible = true
+		burst_outline.visible = true
+		burst_ring.scale = Vector2(0.3, 0.3)
+		burst_outline.scale = Vector2(0.3, 0.3)
 
 	# Delete enemy projectiles inside radius for iron / azure_aura / alchemy_flare
 	if element_type in ["iron", "azure_aura", "alchemy_flare"]:
@@ -160,6 +187,7 @@ func _spawn_shrapnel_burst() -> void:
 		"pierce_left": 2,
 		"ricochet_left": 0,
 		"lifetime": 1.2,
+		"element_type": "wind",
 		"color": COLOR_ALCHEMY_SHRAPNEL,
 		"owner_player": owner_player,
 	}
@@ -205,10 +233,16 @@ func _apply_strike_to_enemy(target: Node2D) -> void:
 			target.set_meta("armor_shred_mult", 1.30)
 		"alchemy_flare":
 			_deal_damage(target, damage * 2.1, outward, 200.0)
-			if not target.get("is_boss") and target.has_method("apply_stun"):
+			if target.has_method("apply_freeze"):
+				target.apply_freeze(0.85)
+			elif not target.get("is_boss") and target.has_method("apply_stun"):
 				target.apply_stun(0.7)
 		"alchemy_shrapnel":
 			_deal_damage(target, damage * 1.9, outward, 220.0)
+		"alchemy_ward":
+			_deal_damage(target, damage * 1.9, outward, 160.0)
+			if not target.get("is_boss") and target.has_method("apply_stun"):
+				target.apply_stun(0.45)
 		_:
 			_deal_damage(target, damage * 1.8, outward, 120.0)
 

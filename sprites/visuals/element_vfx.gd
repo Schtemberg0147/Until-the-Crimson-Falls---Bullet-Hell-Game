@@ -62,6 +62,20 @@ var _fps: float = 14.0
 var _t: float = 0.0
 @onready var _sprite: Sprite2D = $Sprite
 
+static var _unshaded_mat: CanvasItemMaterial = null
+
+
+static func _get_unshaded_mat() -> CanvasItemMaterial:
+	if _unshaded_mat == null:
+		_unshaded_mat = CanvasItemMaterial.new()
+		_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _unshaded_mat
+
+
+func _ready() -> void:
+	if is_instance_valid(_sprite):
+		_sprite.material = _get_unshaded_mat()
+
 
 func setup(element: String) -> void:
 	var key: String = element if ORB.has(element) else "fire"
@@ -84,6 +98,7 @@ static func spawn_hit(parent: Node, pos: Vector2, element: String, angle: float 
 	s.texture = HIT[element]
 	s.hframes = HIT_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.material = _get_unshaded_mat()
 	s.modulate.a = 0.9 # keeps enemies readable under the burst
 	if radius > 0.0:
 		s.scale = Vector2.ONE * (radius / float(HIT_REACH[element]))
@@ -107,6 +122,7 @@ static func spawn_dash(parent: Node, from: Vector2, to: Vector2, element: String
 	s.texture = DASH[element]
 	s.hframes = DASH_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.material = _get_unshaded_mat()
 	s.z_index = -1 # under the player and the mobs
 	s.modulate.a = 0.9
 	s.scale = Vector2(from.distance_to(to) / DASH_LENGTH, 1.0)
@@ -126,6 +142,7 @@ static func attach_fire_spin(host: Node2D, duration: float) -> void:
 	s.texture = FIRE_SPIN
 	s.hframes = DASH_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.material = _get_unshaded_mat()
 	s.z_index = 1 # over the character, so the front of the ring reads; its back half is drawn thinner
 	s.modulate.a = 0.9
 	host.add_child(s)
@@ -142,6 +159,7 @@ static func make_blade_sprite() -> Sprite2D:
 	s.hframes = BLADE_FRAMES
 	s.texture = BLADE["fire"]
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.material = _get_unshaded_mat()
 	s.z_index = 1
 	return s
 
@@ -154,6 +172,7 @@ static func spawn_slash(parent: Node, pos: Vector2, aim: float, element: String,
 	s.texture = SLASH[element]
 	s.hframes = SLASH_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.material = _get_unshaded_mat()
 	s.z_index = 7
 	s.scale = Vector2(size, size * float(swing_dir))
 	parent.add_child(s)
