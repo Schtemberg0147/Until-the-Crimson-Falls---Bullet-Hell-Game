@@ -39,6 +39,7 @@ var kill_counter: int = 0
 
 # Internal cooldowns (anti-cascade / anti-AFK)
 var _splinter_icd: float = 0.0
+var _supernova_icd: float = 0.0
 var _chain_rupture_icd: float = 0.0
 var _heartseeker_icd: float = 0.0
 var _kill_wisp_icd: float = 0.0
@@ -467,6 +468,8 @@ func tick(delta: float, is_actively_attacking: bool) -> void:
 
 	if _splinter_icd > 0.0:
 		_splinter_icd = maxf(0.0, _splinter_icd - delta)
+	if _supernova_icd > 0.0:
+		_supernova_icd = maxf(0.0, _supernova_icd - delta)
 	if _chain_rupture_icd > 0.0:
 		_chain_rupture_icd = maxf(0.0, _chain_rupture_icd - delta)
 	if _heartseeker_icd > 0.0:
@@ -815,8 +818,10 @@ func on_enemy_killed(enemy: Node2D) -> void:
 	var pool := PlayerProjectilePool.get_or_create(owner_player.get_tree())
 	var base_dmg: float = float(owner_player.get("attack_damage"))
 
-	# Splinter Burst: direct kills burst 4 shards at 45% dmg (0.35s ICD, proc_depth=1, no re-chain)
-	if kill_proc_depth == 0 and _splinter_icd <= 0.0 and (has_b("splinter_burst") or has_b("shatter_burst")) and pool != null:
+	# Splinter Burst: a 35% chance on a direct kill to burst 4 shards at 45% dmg (0.35s ICD, proc_depth=1, no re-chain).
+	# Shatter Burst keeps its guaranteed splinters.
+	var splinter_roll: bool = has_b("shatter_burst") or randf() < 0.35
+	if kill_proc_depth == 0 and _splinter_icd <= 0.0 and splinter_roll and (has_b("splinter_burst") or has_b("shatter_burst")) and pool != null:
 		_splinter_icd = 0.35
 		var shard_col: Color = Color("#5ce1ff") if has_b("shatter_burst") else Color("#ffd07a")
 		var shard_dmg_mult: float = 0.45 * (0.85 if has_b("shrapnel_ricochet") else 1.0)
@@ -845,8 +850,10 @@ func on_enemy_killed(enemy: Node2D) -> void:
 			csp["can_refract"] = false
 			pool.spawn_radial_burst(death_pos, 4, csp, randf() * TAU)
 
-	# Supernova Cascade: every 8th direct/active kill triggers bullet-erasing detonation
-	if (kill_proc_depth == 0 or is_active_combat) and has_b("supernova_cascade") and kill_counter % 8 == 0:
+	# Supernova Cascade: a 12% chance on a direct kill (1.5s CD). Kills made by its own blast or other procs never
+	# trigger it, so one kill can't set off a chain that clears the screen on its own.
+	if kill_proc_depth == 0 and _supernova_icd <= 0.0 and has_b("supernova_cascade") and randf() < 0.12:
+		_supernova_icd = 1.5
 		_emit_clearing_shockwave(180.0, base_dmg * 1.00, 320.0, Color("#ffd95a"), death_pos, true, false)
 
 	# Seraphim Barrage: 15% chance on active combat kill (0.60s ICD) to spawn an extra homing wisp
