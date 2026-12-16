@@ -22,18 +22,7 @@ const GUARD_GOLD: Color = Color("#C89D4C")
 const XP_VIOLET: Color = Color("#8669B8")
 
 const ELEMENTS := ["fire", "ice", "wind", "lightning"]
-const KIT_NAMES := {
-	"frey": ["Fire", "Ice", "Wind", "Volt"],
-	"kyle": ["Rend", "Guard", "Break", "Surge"],
-	"shirou": ["Acid", "Flare", "Shard", "Ward"],
-}
-const KIT_COLORS := {
-	"frey": [Color("#d46b45"), Color("#82cbd1"), Color("#73ad91"), Color("#d9b65d")],
-	"kyle": [Color("#83a9bf"), Color("#6e9cc0"), Color("#a8bcc6"), Color("#8bbbd2")],
-	"shirou": [Color("#73b699"), Color("#d4b968"), Color("#a98d5c"), Color("#e0dac0")],
-}
 const SKILL_KEYS := ["SHIFT", "SPACE", "F", "E"]
-const SKILL_NAMES := ["Dash", "Parry", "Skill", "Ult"]
 const WAVE_STARTS := [0, 90, 150, 300, 450, 570, 720]
 const PARRY_COOLDOWN := 0.9
 const LOW_HP_RATIO := 0.25
@@ -70,6 +59,9 @@ var _sword_active := true
 var _active_element := ""
 var _previous_element := ""
 var _kit_character := "frey"
+var _kit_slots: Array[Dictionary] = []
+var _kit_icons: Array[Texture2D] = []
+var _skill_names: Array[String] = ["Dash", "Parry", "Skill", "Ult"]
 var _kit_flash := 0.0
 var _kit_tween: Tween
 var _vengeful_swings := 0
@@ -114,6 +106,14 @@ func _bind_sources() -> void:
 	_bound = true
 	_endless = GameState.is_endless
 	_kit_character = GameState.get_canonical_character_id()
+	_kit_slots = _player.get_kit_slots() if _player.has_method("get_kit_slots") else CharacterKitData.get_slots_for_character(_kit_character)
+	_kit_icons.clear()
+	for slot: Dictionary in _kit_slots:
+		var icon_path := String(slot.get("icon_path", ""))
+		_kit_icons.append(load(icon_path) as Texture2D if ResourceLoader.exists(icon_path) else null)
+	var character_data: Dictionary = CharacterDatabase.get_character(_kit_character)
+	_skill_names[2] = String(character_data.get("f_skill_short", "Skill"))
+	_skill_names[3] = String(character_data.get("e_skill_short", "Ult"))
 	_load_weapon_icons()
 
 	_player.connect("hp_changed", _on_hp_changed)
@@ -306,7 +306,14 @@ func _on_xp_changed(current: int, target: int, level: int) -> void:
 
 
 func _on_element_changed(active: String, previous: String) -> void:
-	if _kit_character == "kyle" and active != _active_element:
+	var active_id := active
+	var previous_id := previous
+	if _kit_character != "frey" and is_instance_valid(_player):
+		active_id = String(_player.get("active_kit_id"))
+		var previous_slot := int(_player.get("previous_kit_slot")) - 1
+		if previous_slot >= 0 and previous_slot < _kit_slots.size():
+			previous_id = String(_kit_slots[previous_slot].get("id", previous))
+	if _kit_character == "kyle" and active_id != _active_element:
 		_kit_flash = 1.0
 		if _kit_tween and _kit_tween.is_valid():
 			_kit_tween.kill()
@@ -315,8 +322,8 @@ func _on_element_changed(active: String, previous: String) -> void:
 			_kit_flash = value
 			_weapons.queue_redraw()
 		, 1.0, 0.0, 0.22)
-	_active_element = active
-	_previous_element = previous
+	_active_element = active_id
+	_previous_element = previous_id
 	_weapons.queue_redraw()
 
 
@@ -350,7 +357,8 @@ func _on_skills_updated(dash: float, dash_max: float, parry: float, tactical: fl
 	if active:
 		_set_skill(3, _cooldown_text(active_left), _ratio(active_left, _overdrive_max), false)
 	else:
-		_set_skill(3, "%d%%" % clampi(int(energy), 0, 100), 1.0 - _ratio(energy, 100.0), energy >= 100.0)
+		_set_skill(3, "READY" if energy >= 100.0 else "%d%%" % clampi(int(energy), 0, 100),
+			1.0 - _ratio(energy, 100.0), energy >= 100.0)
 
 
 func _set_skill(index: int, value: String, sweep: float, ready: bool) -> void:
@@ -445,9 +453,9 @@ func _draw_survival() -> void:
 	if _vengeful_swings > 0:
 		buffs.append("VENGEFUL ×%d" % _vengeful_swings)
 	if not warnings.is_empty():
-		_text(c, " / ".join(warnings), Vector2(68, 4), 11, 290, Color("#F39389"))
-	elif not buffs.is_empty():
-		_text(c, " / ".join(buffs), Vector2(68, 4), 11, 290, GOLD)
+		_text(c, " / ".join(warnings), Vector2(68, 1), 11, 290, Color("#F39389"))
+	if not buffs.is_empty():
+		_text(c, " / ".join(buffs), Vector2(68, 13 if not warnings.is_empty() else 4), 11, 290, GOLD)
 
 	# Outer chamfered obsidian-gold housing frame
 	var housing := _bevel(Rect2(6, 24, 356, 84), 12)
@@ -464,27 +472,27 @@ func _draw_survival() -> void:
 			uv.append((pt - crest_rect.position) / crest_rect.size)
 		c.draw_polygon(crest_poly, PackedColorArray([Color.WHITE]), uv, _portrait)
 	_outline(c, crest_poly, GOLD, 1.5)
-	_plate(c, Rect2(16, 76, 48, 22), 6, PANEL, BRASS)
-	_text(c, "LV %d" % _level, Vector2(16, 80), 11, 48, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_plate(c, Rect2(12, 76, 56, 22), 6, PANEL, BRASS)
+	_text(c, "LV %d" % _level, Vector2(12, 80), 11, 56, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 	# HP Bar (Pointed Gothic Bevel)
 	var bx := 78.0
 	var bw := 274.0
 	_text(c, "HP", Vector2(bx, 31), 11, 56, INK)
-	_text(c, "%.0f / %.0f" % [_hp, _max_hp], Vector2(bx + 120, 31), 11, bw - 120, INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	_pointed_bar(c, Rect2(bx, 46, bw, 13), _ratio(_hp, _max_hp), CRIMSON.lerp(Color("#FF9A91"), _hp_flash * 0.8), _ghost_ratio)
+	_text(c, "%.0f / %.0f" % [_hp, _max_hp], Vector2(bx + 100, 31), 11, bw - 100, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_pointed_bar(c, Rect2(bx, 45, bw, 13), _ratio(_hp, _max_hp), CRIMSON.lerp(Color("#FF9A91"), _hp_flash * 0.8), _ghost_ratio)
 
 	# Guard Bar
-	_text(c, "GUARD", Vector2(bx, 63), 11, 70, Color("#F39389") if _guard_broken else MUTED)
-	_text(c, "%.0f / %.0f" % [_guard, _max_guard], Vector2(bx + 120, 63), 11, bw - 120, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
-	_pointed_bar(c, Rect2(bx, 78, bw, 9), _ratio(_guard, _max_guard), CRIMSON if _guard_broken else GUARD_GOLD, 0.0)
+	_text(c, "GUARD", Vector2(bx, 64), 11, 70, Color("#F39389") if _guard_broken else MUTED)
+	_text(c, "%.0f / %.0f" % [_guard, _max_guard], Vector2(bx + 100, 64), 11, bw - 100, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	_pointed_bar(c, Rect2(bx, 79, bw, 9), _ratio(_guard, _max_guard), CRIMSON if _guard_broken else GUARD_GOLD, 0.0)
 
 	# Integrated XP Progress Strip along bottom lip
-	var xp_rect := Rect2(bx, 94, bw, 4)
+	var xp_rect := Rect2(bx, 91, bw, 7)
 	c.draw_rect(xp_rect, Color("#0A0D13"))
 	var xp_f := _ratio(_xp, _xp_target)
 	if xp_f > 0.0:
-		c.draw_rect(Rect2(xp_rect.position, Vector2(bw * xp_f, 4)), XP_VIOLET)
+		c.draw_rect(Rect2(xp_rect.position, Vector2(bw * xp_f, xp_rect.size.y)), XP_VIOLET)
 	c.draw_rect(xp_rect, BRASS.darkened(0.45), false, 1.0)
 
 
@@ -570,7 +578,7 @@ func _draw_counters() -> void:
 	c.draw_colored_polygon(plaque, Color(PANEL.r, PANEL.g, PANEL.b, 0.88))
 	_outline(c, plaque, BRASS.darkened(0.25), 1.2)
 	_text(c, "FOES SLAIN", Vector2(26, 12), 11, 84, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
-	_text(c, GothicUI.format_number(_kills), Vector2(96, 10), 14, 70, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(c, GothicUI.format_number(_kills), Vector2(116, 10), 14, 50, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 # =============================================================================
@@ -581,24 +589,33 @@ func _draw_weapons() -> void:
 	_fit(c, Vector2(468, 78), Vector2(1.0, 1.0))
 
 	# Left half: 4 compact Kit Slots [1]..[4] + [Q] Prev indicator
-	var names: Array = KIT_NAMES.get(_kit_character, KIT_NAMES["frey"])
-	var colors: Array = KIT_COLORS.get(_kit_character, KIT_COLORS["frey"])
-	for i in range(4):
-		var element: String = ELEMENTS[i]
-		var slot_name: String = str(names[i])
-		var slot_color: Color = colors[i]
-		var active: bool = element == _active_element or slot_name.to_lower().replace(" ", "_") == _active_element
+	for i in range(mini(4, _kit_slots.size())):
+		var slot: Dictionary = _kit_slots[i]
+		var slot_id := String(slot.get("id", ELEMENTS[i]))
+		var slot_name := String(slot.get("label", slot_id)).capitalize()
+		var slot_color: Color = slot.get("accent_color", GOLD)
+		var active: bool = slot_id == _active_element
 		var x := i * 68.0
 		var chip := Rect2(x, 12, 62, 54)
 		_plate(c, chip, 10, IRON if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.90), slot_color if active else BRASS.darkened(0.4))
-		_icon(c, element, Vector2(x + 31, 31), slot_color if active else MUTED, 0.65)
+		var icon: Texture2D = _kit_icons[i] if i < _kit_icons.size() else null
+		if icon:
+			c.draw_texture_rect(icon, Rect2(x + 19, 20, 24, 24), false, Color.WHITE if active else Color(0.63, 0.61, 0.58, 0.8))
+		else:
+			_icon(c, slot_id if _kit_character == "kyle" else ELEMENTS[i], Vector2(x + 31, 31), slot_color if active else MUTED, 0.65)
 		if active and _kit_character == "kyle" and _kit_flash > 0.0:
 			c.draw_arc(Vector2(x + 31, 31), 20.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 20, slot_color, 2.0, true)
-		_text(c, str(i + 1), Vector2(x + 4, 15), 10, 20, GOLD if active else MUTED)
+		_text(c, "[%d]" % (i + 1), Vector2(x + 4, 15), 10, 22, GOLD if active else MUTED)
 		_text(c, slot_name, Vector2(x, 49), 10, 62, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 
 	if not _previous_element.is_empty():
-		_text(c, "[Q] %s" % _previous_element.capitalize(), Vector2(276, 30), 10, 62, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		var previous_label := _previous_element.capitalize()
+		for slot: Dictionary in _kit_slots:
+			if String(slot.get("id", "")) == _previous_element:
+				previous_label = String(slot.get("label", previous_label)).capitalize()
+				break
+		_text(c, "[Q]", Vector2(276, 21), 10, 62, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, previous_label, Vector2(276, 40), 10, 62, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 
 	# Right corner: 2 Chamfered Weapon Icon Slots (Primary LMB & Secondary RMB)
 	for i in range(2):
@@ -620,14 +637,14 @@ func _draw_weapons() -> void:
 # =============================================================================
 func _draw_skills() -> void:
 	var c := _skills
-	_fit(c, Vector2(360, 68), Vector2(1.0, 1.0))
+	_fit(c, Vector2(400, 68), Vector2(1.0, 1.0))
 	for i in range(4):
-		var x := i * 90.0
+		var x := i * 100.0
 		var locked := i == 1 and (_guard_broken or _guard <= 0.0)
 		var ready := _skill_ready[i] and not locked
 		var flash: float = _skill_flashes[i]
 		var accent := READY_GOLD if i == 1 or i == 3 else INK
-		var tile := Rect2(x + 8, 2, 74, 48)
+		var tile := Rect2(x + 7, 2, 86, 48)
 		var points := _bevel(tile, 11)
 		c.draw_colored_polygon(points, Color(IRON.r, IRON.g, IRON.b, 0.94))
 		var sweep := 1.0 if locked else _skill_sweeps[i]
@@ -642,9 +659,9 @@ func _draw_skills() -> void:
 		var value_color := INK if ready else MUTED
 		if ready and i == 1:
 			value_color = GOLD.lerp(accent, flash)
-		_text(c, _skill_values[i] if not locked else "LOCKED", Vector2(x + 8, 12), 11, 74, value_color, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, "[%s]" % SKILL_KEYS[i], Vector2(x + 8, 30), 10, 74, GOLD if ready else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, SKILL_NAMES[i], Vector2(x + 8, 52), 11, 74, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, _skill_values[i] if not locked else "LOCKED", Vector2(x + 7, 12), 11, 86, value_color, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, "[%s]" % SKILL_KEYS[i], Vector2(x + 7, 30), 10, 86, GOLD if ready else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(c, _skill_names[i], Vector2(x + 7, 52), 11, 86, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _fit(c: Control, design: Vector2, align: Vector2) -> void:
@@ -706,6 +723,14 @@ func _icon(c: Control, kind: String, center: Vector2, color: Color, scale: float
 				[Vector2(-7, 6), Vector2(3, 6), Vector2(6, 9)]]
 		"lightning":
 			paths = [[Vector2(2, -10), Vector2(-7, 1), Vector2(1, 1), Vector2(-2, 10), Vector2(8, -2), Vector2(1, -2), Vector2(2, -10)]]
+		"rend":
+			paths = [[Vector2(-9, -8), Vector2(-4, 8)], [Vector2(-2, -10), Vector2(3, 8)], [Vector2(5, -8), Vector2(10, 6)]]
+		"bulwark":
+			paths = [[Vector2(-9, -8), Vector2(9, -8), Vector2(8, 3), Vector2(0, 10), Vector2(-8, 3), Vector2(-9, -8)], [Vector2(0, -6), Vector2(0, 5)]]
+		"breaker":
+			paths = [[Vector2(-10, 6), Vector2(-3, -2), Vector2(2, 2), Vector2(9, -8)], [Vector2(-8, 9), Vector2(8, 9)]]
+		"overdrive":
+			paths = [[Vector2(-8, 7), Vector2(-4, -8), Vector2(0, 2), Vector2(4, -8), Vector2(8, 7)], [Vector2(-6, 9), Vector2(6, 9)]]
 	for path: Array in paths:
 		var line := PackedVector2Array()
 		for point: Vector2 in path:
