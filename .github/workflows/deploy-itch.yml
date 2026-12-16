@@ -1,0 +1,90 @@
+name: Deploy to itch.io
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version string (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_RELEASE: "4.8-stable"
+  BUTLER_VERSION: "15.32.0"
+  BUTLER_SHA256: "5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3"
+
+jobs:
+  export-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.8 and export templates
+        run: |
+          set -euo pipefail
+          curl -fL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_RELEASE}_linux.x86_64" /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          godot --version
+
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          curl -fL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q templates.tpz -d templates_tmp
+          mv templates_tmp/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+          rm -rf godot.zip templates.tpz templates_tmp
+
+      - name: Import project resources
+        run: godot --headless --path . --import --quit
+
+      - name: Export Web (HTML5) and Windows Desktop release builds
+        run: |
+          set -euo pipefail
+          mkdir -p build/web build/windows
+          godot --headless --path . --export-release "Web" build/web/index.html
+          godot --headless --path . --export-release "Windows Desktop" build/windows/UntilTheCrimsonFalls.exe
+          test -f build/web/index.html
+          test -f build/windows/UntilTheCrimsonFalls.exe
+          ls -lh build/web build/windows
+
+      - name: Install pinned butler CLI
+        run: |
+          set -euo pipefail
+          curl -fL -o butler.zip "https://github.com/itchio/butler/releases/download/v${BUTLER_VERSION}/butler-linux-amd64.zip"
+          printf '%s  %s\n' "$BUTLER_SHA256" butler.zip | sha256sum -c -
+          unzip -jq butler.zip
+          chmod +x butler
+          ./butler -V
+
+      - name: Validate build folders offline
+        run: |
+          ./butler validate ./build/web
+          ./butler validate ./build/windows
+
+      - name: Push builds to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BUTLER_API_KEY}" ]; then
+            echo "Error: BUTLER_API_KEY repository secret is not set." >&2
+            exit 1
+          fi
+          if [ -z "${ITCH_TARGET}" ]; then
+            echo "Error: ITCH_TARGET repository variable is not set (expected <user>/<game>)." >&2
+            exit 1
+          fi
+          VERSION="${{ github.event.inputs.version || github.ref_name }}"
+          VERSION="${VERSION#v}"
+          ./butler push ./build/web "${ITCH_TARGET}:html5" --userversion "$VERSION" --if-changed
+          ./butler push ./build/windows "${ITCH_TARGET}:windows" --userversion "$VERSION" --if-changed
+          ./butler status "${ITCH_TARGET}"

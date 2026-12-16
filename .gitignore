@@ -2,7 +2,7 @@
 .godot/
 *.tmp
 *.log
-export_presets.cfg
+build/
 android/
 
 # IDE specific ignores
