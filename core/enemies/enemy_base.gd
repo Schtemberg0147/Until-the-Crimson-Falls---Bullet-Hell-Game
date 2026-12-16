@@ -45,6 +45,10 @@ const SQUASH_DURATION: float = 0.08
 @export var max_hp: float = 35.0
 @export var move_speed: float = 95.0
 @export var contact_damage: float = 10.0
+## Melee mobs stop this far from the player's centre and strike from there instead of walking into them.
+@export var engage_range: float = 38.0
+## How far a regular mob's strike reaches; kept a little past engage_range so it lands from beside the player.
+@export var attack_reach: float = 46.0
 @export var xp_drop: int = 10
 ## Most of max HP one hit can take from an untouched enemy (1.0 = can be one-shot). Tougher types and elites resist burst.
 @export_range(0.1, 1.0) var max_hit_fraction: float = 1.0
@@ -75,6 +79,7 @@ var _ai_slot: int = 0
 var _kb_stagger_timer: float = 0.0
 var _stun_timer: float = 0.0
 var _contact_cooldown: float = 0.0
+var _circle_side: float = 1.0 if randf() < 0.5 else -1.0 # which way it drifts round the player while holding
 var _is_dead: bool = false
 var _default_body_color: Color = Color.WHITE
 var _hit_flash_tween: Tween
@@ -774,8 +779,22 @@ func _update_ai(_delta: float) -> void:
 	if not is_instance_valid(target_player):
 		_move_velocity = Vector2.ZERO
 		return
-	var dir: Vector2 = (target_player.global_position - global_position).normalized()
-	_move_velocity = dir * move_speed
+	var to_player: Vector2 = target_player.global_position - global_position
+	_move_velocity = _melee_approach_velocity(to_player)
+
+
+## Close in, then hold at engage_range beside the player: ease to a stop at the ring, back off if pushed inside it,
+## and drift slowly sideways so a crowd spreads round the player instead of stacking on one spot.
+func _melee_approach_velocity(to_player: Vector2) -> Vector2:
+	var dist: float = to_player.length()
+	if dist < 0.001:
+		return Vector2.ZERO
+	var dir: Vector2 = to_player / dist
+	if dist > engage_range:
+		return dir * move_speed * clampf((dist - engage_range) / 14.0, 0.3, 1.0)
+	if dist < engage_range * 0.8:
+		return -dir * move_speed * 0.6
+	return dir.orthogonal() * (move_speed * 0.22 * _circle_side)
 
 
 func _process_contact_damage() -> void:
@@ -784,7 +803,7 @@ func _process_contact_damage() -> void:
 	if not is_boss:
 		if not is_instance_valid(target_player):
 			return
-		var hit_r: float = 36.0 if visual_id == "weaver" else 28.0
+		var hit_r: float = attack_reach
 		if global_position.distance_squared_to(target_player.global_position) <= hit_r * hit_r and target_player.has_method("take_damage"):
 			target_player.take_damage(contact_damage * damage_mult, self)
 			_contact_cooldown = contact_cooldown_duration

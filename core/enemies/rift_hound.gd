@@ -63,7 +63,9 @@ func _update_ai(delta: float) -> void:
 				_bramble_timer = bramble_drop_interval
 				BossHazards.spawn_bramble_spike_zone(_get_hazards_parent(), global_position, 42.0, 3.2, 10.0)
 		_lunge_timer -= delta
-		if _lunge_timer <= 0.0:
+		# Pull up beside the player rather than landing on top of them (the Briar Stalker still bowls through)
+		var lunge_reached: bool = not is_boss and global_position.distance_squared_to(target_player.global_position) <= engage_range * engage_range
+		if _lunge_timer <= 0.0 or lunge_reached:
 			_end_lunge()
 		return
 
@@ -87,7 +89,7 @@ func _update_ai(delta: float) -> void:
 				_chain_remaining = 0
 			_start_telegraph(dir, telegraph_duration)
 		else:
-			_move_velocity = dir * move_speed
+			_move_velocity = _melee_approach_velocity(to_player)
 
 
 func _orient_visuals(dir: Vector2) -> void:
