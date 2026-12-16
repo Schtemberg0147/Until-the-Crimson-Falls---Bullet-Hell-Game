@@ -186,10 +186,10 @@ func refresh_touch_controls_visibility() -> void:
 		_weapons.visible = false
 	else:
 		# Restore desktop layout anchors
-		_survival.anchor_left = 0.024
+		_survival.anchor_left = 0.03
 		_survival.anchor_top = 0.79
 		_survival.anchor_right = 0.36
-		_survival.anchor_bottom = 0.976
+		_survival.anchor_bottom = 0.97
 		_counters.anchor_left = 0.72
 		_counters.anchor_right = 1.0
 		_skills.visible = true
