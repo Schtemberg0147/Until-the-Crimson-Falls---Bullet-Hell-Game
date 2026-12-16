@@ -187,9 +187,9 @@ func refresh_touch_controls_visibility() -> void:
 	else:
 		# Restore desktop layout anchors
 		_survival.anchor_left = 0.03
-		_survival.anchor_top = 0.79
+		_survival.anchor_top = 0.035
 		_survival.anchor_right = 0.36
-		_survival.anchor_bottom = 0.97
+		_survival.anchor_bottom = 0.22
 		_counters.anchor_left = 0.72
 		_counters.anchor_right = 1.0
 		_skills.visible = true
@@ -484,7 +484,7 @@ func _on_boss_hp_changed(current: float, maximum: float, boss_name: String, boss
 # =============================================================================
 func _draw_survival() -> void:
 	var c := _survival
-	_fit(c, Vector2(368, 118), Vector2(0.0, 0.0) if _mobile_layout else Vector2(0.0, 1.0))
+	_fit(c, Vector2(368, 118), Vector2(0.0, 0.0))
 
 	# Warning / Buff tags cleanly above the housing
 	var warnings: Array[String] = []
@@ -631,7 +631,7 @@ func _draw_counters() -> void:
 # =============================================================================
 func _draw_weapons() -> void:
 	var c := _weapons
-	_fit(c, Vector2(468, 78), Vector2(1.0, 1.0))
+	_fit(c, Vector2(468, 78), Vector2(0.0, 1.0))
 
 	# Left half: 4 compact Kit Slots [1]..[4] + [Q] Prev indicator
 	for i in range(mini(4, _kit_slots.size())):
@@ -682,7 +682,7 @@ func _draw_weapons() -> void:
 # =============================================================================
 func _draw_skills() -> void:
 	var c := _skills
-	_fit(c, Vector2(400, 68), Vector2(1.0, 1.0))
+	_fit(c, Vector2(400, 68), Vector2(0.0, 1.0))
 	for i in range(4):
 		var x := i * 100.0
 		var locked := i == 1 and (_guard_broken or _guard <= 0.0)
