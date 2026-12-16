@@ -111,9 +111,11 @@ func _physics_process(delta: float) -> void:
 	var hit_r: float = 24.0 * scale.x
 	var hit_r_sq: float = hit_r * hit_r
 	pool.query_enemies_radius(owner_player.global_position, orbit_r, _query_candidates)
-	if _query_candidates.is_empty():
+	var props: Array[Node] = get_tree().get_nodes_in_group("destructible_props")
+	if _query_candidates.is_empty() and props.is_empty():
 		return
 
+	var prop_hit_r_sq: float = (hit_r + 18.0) * (hit_r + 18.0)
 	for idx in range(_blades.size()):
 		var blade: Area2D = _blades[idx]
 		if not is_instance_valid(blade):
@@ -138,3 +140,18 @@ func _physics_process(delta: float) -> void:
 
 			if owner_player.has_method("apply_on_hit_buffs"):
 				owner_player.apply_on_hit_buffs(body, false)
+
+		for prop_n in props:
+			var prop := prop_n as Node2D
+			if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+				continue
+			if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+				continue
+			var pid: int = prop.get_instance_id()
+			if cd_map.has(pid):
+				continue
+			if b_pos.distance_squared_to(prop.global_position) > prop_hit_r_sq:
+				continue
+			cd_map[pid] = HIT_COOLDOWN
+			if prop.has_method("take_damage"):
+				prop.take_damage(dmg)

@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://bxwyqfei21iiv"
+path="res://.godot/imported/Rock Wall 2.ogg-88dbdd30bc7ab9fcaea63049fa73432e.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Spells/Rock Wall 2.ogg"
+dest_files=["res://.godot/imported/Rock Wall 2.ogg-88dbdd30bc7ab9fcaea63049fa73432e.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

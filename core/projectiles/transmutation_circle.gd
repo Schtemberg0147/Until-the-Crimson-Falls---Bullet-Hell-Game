@@ -179,6 +179,16 @@ func _pulse_tethers() -> void:
 			_spawn_tether_beam(anchor, e.global_position)
 			beams_drawn += 1
 
+	# Also damage destructible props inside the circle
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop.global_position.distance_squared_to(global_position) <= r_sq and prop.has_method("take_damage"):
+			prop.take_damage(tick_dmg)
+
 	# Ambient links from circle center to active SanctumDeployables
 	for dep in get_tree().get_nodes_in_group("sanctum_deployables"):
 		if dep is SanctumDeployable and is_instance_valid(dep) and not dep.is_queued_for_deletion():

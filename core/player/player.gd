@@ -72,6 +72,16 @@ const XP_STREAK_RESET_SEC: float = 0.35
 const XP_STREAK_PITCHES: Array[float] = [1.0, 1.06, 1.12, 1.19, 1.26, 1.33, 1.41, 1.50]
 const RIPOSTE_DURATION: float = 3.0
 const RIPOSTE_ATTACK_SPEED_BONUS: float = 0.20
+const LEVEL_DAMAGE_GROWTH: float = 0.02 # +2% base damage per level past 1 (linear)
+const LEVEL_HP_GROWTH: float = 2.0 # +2 max HP per level past 1
+const SHIROU_KIT_COOLDOWN: float = 2.0 # flat RMB formula cooldown, normal and charged alike
+# Fully charged LMB multiplier per character, set against each one's base damage so a level-1 charged hit
+# lands just under a fresh Thrall (38 HP): Frey 16 x2.0 = 32, Kyle 24 x0.92 x1.65 = 36, Shirou 20 x1.05 x1.8 = 38
+const HEAVY_MELEE_MULT: Dictionary = {"frey": 2.0, "kyle": 1.65, "shirou": 1.8}
+const CHARGED_ATTACK_COOLDOWN: float = 4.0 # shared by fully charged LMB and RMB; normal attacks ignore it
+const COLOR_CHARGE_LOCKED: Color = Color(0.62, 0.36, 0.5, 0.85)
+const KIT_SWITCH_COOLDOWN: float = 1.5 # between element / form changes, all characters
+const ATTACK_SWITCH_DELAY: float = 1.0 # LMB <-> RMB transition lock, separate from each attack's own cooldown
 const BASE_VISION_LIGHT_SCALE: float = 2.2
 const BASE_VISION_LIGHT_ENERGY: float = 0.85
 
@@ -219,6 +229,14 @@ var _swing_dir: int = 1 # 1: +70° -> -70°, -1: -70° -> +70°
 var _is_attacking: bool = false
 var _attack_cooldown: float = 0.0
 var _ranged_cooldown: float = 0.0
+var _ranged_cooldown_total: float = 0.0
+var _switch_lock_timer: float = 0.0
+var _charged_cd_timer: float = 0.0
+var _kit_switch_cd: float = 0.0
+var _kit_switch_nag_cd: float = 0.0 # throttles the 'not ready' pop-up
+var _switch_locked_mode: String = "" # the attack side that is locked: "melee" or "ranged"
+var _melee_waiting: bool = false # LMB was pressed during the lock
+var _ranged_waiting: bool = false
 
 # Dash state
 var _is_dashing: bool = false
@@ -277,6 +295,17 @@ var _buffer_dash: float = 0.0
 var _lunge_velocity: Vector2 = Vector2.ZERO
 var _recoil_velocity: Vector2 = Vector2.ZERO
 var _squash_tween: Tween
+
+# Mobile / Touch controls & Smart Auto-Aim + Drag-to-Aim state
+const TOUCH_AUTO_AIM_RANGE: float = 640.0
+var touch_aim_active: bool = false
+var touch_move_vector: Vector2 = Vector2.ZERO
+var touch_manual_aim_dir: Vector2 = Vector2.ZERO # magnitude 0..1 when dragging an attack/skill button
+var touch_last_aim_dir: Vector2 = Vector2.RIGHT
+var touch_auto_aim_target: Node2D = null
+var _touch_held_actions: Dictionary = {}
+var _touch_just_pressed_actions: Dictionary = {}
+var _touch_just_released_actions: Dictionary = {}
 
 var _guard_break_timer: float = 0.0
 var _is_invulnerable: bool = false
@@ -532,15 +561,10 @@ func get_active_kit_data() -> Dictionary:
 
 
 static func calculate_xp_for_level(lvl: int) -> int:
-	var safe_lvl: int = maxi(1, lvl)
-	if safe_lvl <= 10:
-		# Deliberate early ramp (~2.7x previous curve so level-ups feel earned)
-		return 55 + (safe_lvl - 1) * 30
-	if safe_lvl <= 25:
-		# Steady mid-run progression (Lv 11 = 380, Lv 25 = 1150)
-		return 325 + (safe_lvl - 10) * 55
-	# Smooth uncapped endless ramp (Levels 26+)
-	return 1150 + (safe_lvl - 25) * 90 + int(pow(float(safe_lvl - 25), 1.45) * 6.0)
+	# Quadratic curve paced against the wave director's XP income: Lv 10 ~5:00, Lv 20 ~11:00, Lv 25 ~15:00.
+	# Lv 1 = 156, Lv 10 = 1020, Lv 20 = 3120, Lv 30 = 6420.
+	var l: int = maxi(1, lvl)
+	return 120 + 30 * l + 6 * l * l
 
 
 func _ensure_unique_magnet_shape() -> void:
@@ -756,8 +780,9 @@ func recalculate_stats() -> void:
 
 	var kyle_ult_mult: float = 1.25 if _is_kyle_overdrive_active() else 1.0
 	var frey_ult_mult: float = 1.20 if _is_frey_convergence_active() else 1.0
-	max_hp = maxf(40.0, (_base_max_hp + legacy_vit_hp + b_hp_bonus) * b_hp_mult)
-	attack_damage = _base_attack_damage * legacy_might * b_dmg_mult
+	var lvl_steps: float = float(maxi(0, level - 1))
+	max_hp = maxf(40.0, (_base_max_hp + legacy_vit_hp + b_hp_bonus + LEVEL_HP_GROWTH * lvl_steps) * b_hp_mult)
+	attack_damage = _base_attack_damage * legacy_might * b_dmg_mult * (1.0 + LEVEL_DAMAGE_GROWTH * lvl_steps)
 	draw_speed_multiplier = clampf(legacy_vel * b_draw_mult * kit_draw_mult, 0.50, 2.50)
 	attack_speed = clampf(
 		_base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * legacy_vel * b_as_mult * kit_as_mult * riposte_mult * resonance_mult * frey_awake_as * kyle_ult_mult * frey_ult_mult,
@@ -871,7 +896,13 @@ func _is_frey_convergence_active() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
+		_clear_touch_frame_edges()
 		return
+
+	if touch_aim_active:
+		touch_auto_aim_target = _find_nearest_enemy_for_aim(TOUCH_AUTO_AIM_RANGE)
+	else:
+		touch_auto_aim_target = null
 
 	_update_timers(delta)
 	_capture_input_buffers()
@@ -894,14 +925,146 @@ func _physics_process(delta: float) -> void:
 
 	_update_weapon_aim(delta)
 	_update_custom_body_animation()
+	_clear_touch_frame_edges()
+
+
+func set_touch_aim_mode(enabled: bool) -> void:
+	if touch_aim_active == enabled:
+		return
+	touch_aim_active = enabled
+	if not enabled:
+		clear_touch_inputs()
+		touch_auto_aim_target = null
+
+
+func set_touch_move_vector(vec: Vector2) -> void:
+	touch_move_vector = vec.limit_length(1.0)
+	if touch_move_vector.length_squared() > 0.04 and touch_manual_aim_dir.length_squared() <= 0.04 and not is_instance_valid(touch_auto_aim_target):
+		touch_last_aim_dir = touch_move_vector.normalized()
+
+
+func set_touch_manual_aim(dir: Vector2) -> void:
+	touch_manual_aim_dir = dir.limit_length(1.0)
+	if touch_manual_aim_dir.length_squared() > 0.04:
+		touch_last_aim_dir = touch_manual_aim_dir.normalized()
+
+
+func set_touch_action(action: StringName, pressed: bool) -> void:
+	var was_held: bool = bool(_touch_held_actions.get(action, false))
+	if pressed and not was_held:
+		_touch_held_actions[action] = true
+		_touch_just_pressed_actions[action] = true
+	elif not pressed and was_held:
+		_touch_held_actions.erase(action)
+		_touch_just_released_actions[action] = true
+
+
+func pulse_touch_action(action: StringName) -> void:
+	_touch_just_pressed_actions[action] = true
+
+
+func clear_touch_inputs() -> void:
+	for action: StringName in _touch_held_actions.keys():
+		_touch_just_released_actions[action] = true
+	_touch_held_actions.clear()
+	_touch_just_pressed_actions.clear()
+	touch_move_vector = Vector2.ZERO
+	touch_manual_aim_dir = Vector2.ZERO
+
+
+func _clear_touch_frame_edges() -> void:
+	if not _touch_just_pressed_actions.is_empty():
+		_touch_just_pressed_actions.clear()
+	if not _touch_just_released_actions.is_empty():
+		_touch_just_released_actions.clear()
+
+
+func _get_move_input() -> Vector2:
+	var kb_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if touch_move_vector.length_squared() > 0.001:
+		return (kb_dir + touch_move_vector).limit_length(1.0)
+	return kb_dir
+
+
+func _is_action_down(action: StringName) -> bool:
+	if touch_aim_active and (action == &"attack" or action == &"attack_ranged"):
+		return bool(_touch_held_actions.get(action, false))
+	return Input.is_action_pressed(action) or bool(_touch_held_actions.get(action, false))
+
+
+func _is_action_just_pressed(action: StringName) -> bool:
+	if touch_aim_active and (action == &"attack" or action == &"attack_ranged"):
+		return _touch_just_pressed_actions.has(action)
+	return Input.is_action_just_pressed(action) or _touch_just_pressed_actions.has(action)
+
+
+func _is_action_just_released(action: StringName) -> bool:
+	if touch_aim_active and (action == &"attack" or action == &"attack_ranged"):
+		return _touch_just_released_actions.has(action)
+	return Input.is_action_just_released(action) or _touch_just_released_actions.has(action)
+
+
+func _find_nearest_enemy_for_aim(max_range: float) -> Node2D:
+	var best: Node2D = null
+	var best_dist_sq: float = max_range * max_range
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is Node2D) or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if node.get("is_dead") == true:
+			continue
+		var d_sq: float = global_position.distance_squared_to(node.global_position)
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			best = node
+	return best
+
+
+func _get_aim_direction() -> Vector2:
+	if not touch_aim_active:
+		var mouse_dir: Vector2 = get_global_mouse_position() - global_position
+		if mouse_dir.length_squared() > 0.0001:
+			return mouse_dir.normalized()
+		return Vector2.from_angle(_aim_angle)
+	if touch_manual_aim_dir.length_squared() > 0.04:
+		touch_last_aim_dir = touch_manual_aim_dir.normalized()
+		return touch_last_aim_dir
+	var target: Node2D = touch_auto_aim_target
+	if not is_instance_valid(target) or target.is_queued_for_deletion():
+		target = _find_nearest_enemy_for_aim(TOUCH_AUTO_AIM_RANGE)
+		touch_auto_aim_target = target
+	if is_instance_valid(target):
+		var to_enemy: Vector2 = target.global_position - global_position
+		if to_enemy.length_squared() > 0.0001:
+			touch_last_aim_dir = to_enemy.normalized()
+			return touch_last_aim_dir
+	var move_dir: Vector2 = _get_move_input()
+	if move_dir.length_squared() > 0.04:
+		touch_last_aim_dir = move_dir.normalized()
+		return touch_last_aim_dir
+	return touch_last_aim_dir if touch_last_aim_dir.length_squared() > 0.01 else Vector2.RIGHT
+
+
+func _get_aim_target_position(default_range: float = 280.0, max_range: float = 460.0) -> Vector2:
+	if not touch_aim_active:
+		return get_global_mouse_position()
+	if touch_manual_aim_dir.length_squared() > 0.04:
+		var strength: float = clampf(touch_manual_aim_dir.length(), 0.25, 1.0)
+		var dist: float = lerpf(minf(120.0, max_range), max_range, strength)
+		return global_position + touch_manual_aim_dir.normalized() * dist
+	var target: Node2D = touch_auto_aim_target
+	if not is_instance_valid(target) or target.is_queued_for_deletion():
+		target = _find_nearest_enemy_for_aim(max_range)
+	if is_instance_valid(target) and global_position.distance_to(target.global_position) <= max_range:
+		return target.global_position
+	return global_position + _get_aim_direction() * minf(default_range, max_range)
 
 
 func _capture_input_buffers() -> void:
-	if Input.is_action_just_pressed("attack"):
+	if _is_action_just_pressed(&"attack"):
 		_buffer_attack = INPUT_BUFFER_WINDOW
-	if Input.is_action_just_pressed("attack_ranged"):
+	if _is_action_just_pressed(&"attack_ranged"):
 		_buffer_ranged = INPUT_BUFFER_WINDOW
-	if Input.is_action_just_pressed("skill_dash"):
+	if _is_action_just_pressed(&"skill_dash"):
 		_buffer_dash = INPUT_BUFFER_WINDOW
 
 
@@ -912,6 +1075,28 @@ func _update_timers(delta: float) -> void:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	if _ranged_cooldown > 0.0:
 		_ranged_cooldown = maxf(0.0, _ranged_cooldown - delta)
+		if character_id == "shirou" and _ranged_cooldown_total > 0.0 and not _charging_melee and not _charging_ranged and is_instance_valid(charge_bar):
+			# Grey refilling bar under Shirou while his formula throw recharges
+			charge_bar.visible = _ranged_cooldown > 0.0
+			charge_bar.value = 1.0 - _ranged_cooldown / _ranged_cooldown_total
+			charge_bar.modulate = Color(0.55, 0.58, 0.66, 0.75)
+	_kit_switch_cd = maxf(0.0, _kit_switch_cd - delta)
+	_kit_switch_nag_cd = maxf(0.0, _kit_switch_nag_cd - delta)
+	if _charged_cd_timer > 0.0:
+		_charged_cd_timer = maxf(0.0, _charged_cd_timer - delta)
+		if _charged_cd_timer <= 0.0 and not _charging_melee and not _charging_ranged:
+			# Weapon flash = charged attacks are available again (while charging, the charge code flashes instead)
+			if _active_weapon_mode == "ranged":
+				_flash_charge_ready(_get_active_bow_node(), Color.WHITE)
+			else:
+				_flash_charge_ready(_get_active_sword_node(), Color.WHITE if is_instance_valid(_custom_sword_visual) else _default_weapon_color)
+	if _switch_lock_timer > 0.0:
+		_switch_lock_timer = maxf(0.0, _switch_lock_timer - delta)
+		if (_melee_waiting or _ranged_waiting) and not _charging_melee and not _charging_ranged and is_instance_valid(charge_bar):
+			# Red refilling bar when the player tries the other attack too soon
+			charge_bar.visible = _switch_lock_timer > 0.0
+			charge_bar.value = 1.0 - _switch_lock_timer / ATTACK_SWITCH_DELAY
+			charge_bar.modulate = Color(0.95, 0.42, 0.42, 0.8)
 	if _dash_invuln_timer > 0.0:
 		_dash_invuln_timer = maxf(0.0, _dash_invuln_timer - delta)
 
@@ -985,15 +1170,15 @@ func _update_vision_light(delta: float) -> void:
 
 
 func _handle_element_switch_inputs() -> void:
-	if Input.is_action_just_pressed("element_fire"):
+	if _is_action_just_pressed(&"element_fire"):
 		switch_kit_slot(1)
-	elif Input.is_action_just_pressed("element_ice"):
+	elif _is_action_just_pressed(&"element_ice"):
 		switch_kit_slot(2)
-	elif Input.is_action_just_pressed("element_wind"):
+	elif _is_action_just_pressed(&"element_wind"):
 		switch_kit_slot(3)
-	elif Input.is_action_just_pressed("element_lightning"):
+	elif _is_action_just_pressed(&"element_lightning"):
 		switch_kit_slot(4)
-	elif Input.is_action_just_pressed("element_prev"):
+	elif _is_action_just_pressed(&"element_prev"):
 		switch_kit_slot(previous_kit_slot)
 
 
@@ -1003,6 +1188,12 @@ func switch_kit_slot(slot_index: int) -> void:
 		return
 	if _is_morphing and target == _pending_morph_slot:
 		return
+	if _kit_switch_cd > 0.0:
+		if _kit_switch_nag_cd <= 0.0:
+			_kit_switch_nag_cd = 0.5
+			_show_float_text("%.1fs" % _kit_switch_cd, Color(0.7, 0.7, 0.76), -58.0, -64.0, 11)
+		return
+	_kit_switch_cd = KIT_SWITCH_COOLDOWN
 
 	# Kyle Form-Switch Morph Delay (0.22s, -30% with Surge Tempo, Dash-cancellable!)
 	if character_id == "kyle":
@@ -1020,7 +1211,7 @@ func switch_kit_slot(slot_index: int) -> void:
 
 		var audio: Node = get_node_or_null("/root/AudioManager")
 		if audio != null and audio.has_method("play"):
-			audio.play("sfx_aura_cast", 1.18)
+			audio.play("sfx_form_switch")
 
 		kit_morph_started.emit(target, morph_dur)
 		var bus: Node = get_node_or_null("/root/EventBus")
@@ -1053,7 +1244,8 @@ func _play_kyle_morph_visual(accent: Color, duration: float) -> void:
 
 func _commit_kit_slot(slot_index: int) -> void:
 	var target: int = clampi(slot_index, 1, 4)
-	if target != active_kit_slot:
+	var switched: bool = target != active_kit_slot
+	if switched:
 		previous_kit_slot = active_kit_slot
 		active_kit_slot = target
 
@@ -1068,6 +1260,8 @@ func _commit_kit_slot(slot_index: int) -> void:
 
 	_apply_element_visuals()
 	recalculate_stats()
+	if switched: # the new element's name pops above the head in its own colour
+		_show_float_text(String(kit_data.get("label", active_kit_id.to_upper())), kit_data.get("accent_color", Color.WHITE), -58.0, -70.0, 13)
 	element_changed.emit(active_element, previous_element)
 	kit_slot_changed.emit(active_kit_slot, kit_data)
 	var bus: Node = get_node_or_null("/root/EventBus")
@@ -1098,10 +1292,10 @@ func _handle_skill_inputs() -> void:
 		_buffer_dash = 0.0
 		_start_dash()
 
-	if Input.is_action_just_pressed("skill_q") and q_cd_left <= 0.0:
+	if _is_action_just_pressed(&"skill_q") and q_cd_left <= 0.0:
 		_activate_q_skill()
 
-	if Input.is_action_just_pressed("skill_ult") and ult_energy >= ULT_ENERGY_MAX and ult_active_left <= 0.0:
+	if _is_action_just_pressed(&"skill_ult") and ult_energy >= ULT_ENERGY_MAX and ult_active_left <= 0.0:
 		_activate_ultimate()
 
 
@@ -1117,9 +1311,9 @@ func _start_dash() -> void:
 	_cancel_active_swing()
 	_end_block_and_parry(true)
 
-	var dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var dir: Vector2 = _get_move_input()
 	if dir.length_squared() < 0.01:
-		dir = (get_global_mouse_position() - global_position).normalized()
+		dir = _get_aim_direction()
 	if dir.length_squared() < 0.01:
 		dir = Vector2.RIGHT
 
@@ -1246,6 +1440,10 @@ func _spawn_veil_rune() -> void:
 func _on_tackle_area_body_entered(body: Node2D) -> void:
 	if not _is_dashing:
 		return
+	if body.has_method("get_prop_root"):
+		body = body.get_prop_root()
+		if not is_instance_valid(body):
+			return
 	if body in _tackle_hit_bodies:
 		return
 
@@ -1306,7 +1504,7 @@ func _activate_q_skill() -> void:
 		"shirou":
 			# Catalyst Concoction: hurls a supercharged flask adapting to active 1-4 Formula
 			var max_throw: float = 420.0
-			var offset: Vector2 = get_global_mouse_position() - global_position
+			var offset: Vector2 = _get_aim_target_position(280.0, max_throw) - global_position
 			if offset.length() > max_throw:
 				offset = offset.normalized() * max_throw
 			var flask := CatalystConcoction.new()
@@ -1329,7 +1527,7 @@ func _activate_q_skill() -> void:
 		_:
 			# Frey: Element-Reactive Starfall Volley — 135px AoE zone at cursor (max 460px) ticking 6 times + elemental finale
 			var max_cast: float = 460.0
-			var offset: Vector2 = get_global_mouse_position() - global_position
+			var offset: Vector2 = _get_aim_target_position(280.0, max_cast) - global_position
 			if offset.length() > max_cast:
 				offset = offset.normalized() * max_cast
 			var zone := STARFALL_ZONE_SCENE.instantiate() as StarfallZone
@@ -1358,7 +1556,7 @@ func _activate_ultimate() -> void:
 		feel_ult.shake_radial(9.0, 0.18)
 	var audio_ult: Node = get_node_or_null("/root/AudioManager")
 	if audio_ult != null and audio_ult.has_method("play"):
-		audio_ult.play("sfx_aura_cast", 0.76, 2.0)
+		audio_ult.play("sfx_ult_" + character_id, -1.0, 2.0)
 
 	match character_id:
 		"kyle":
@@ -1529,7 +1727,7 @@ func _fire_convergence_orb() -> void:
 	if is_instance_valid(chosen_target):
 		aim_dir = (chosen_target.global_position - global_position).normalized()
 	else:
-		aim_dir = (get_global_mouse_position() - global_position).normalized()
+		aim_dir = _get_aim_direction()
 	if aim_dir.length_squared() < 0.01:
 		aim_dir = Vector2.from_angle(_aim_angle)
 
@@ -1697,7 +1895,7 @@ func _is_charging() -> bool:
 
 
 func _handle_movement() -> void:
-	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var input_dir: Vector2 = _get_move_input()
 	var current_speed: float = move_speed
 	if is_blocking and not is_parrying:
 		current_speed *= _block_speed_multiplier
@@ -1708,8 +1906,7 @@ func _handle_movement() -> void:
 
 
 func _update_weapon_aim(delta: float) -> void:
-	var mouse_pos: Vector2 = get_global_mouse_position()
-	var target_angle: float = (mouse_pos - global_position).angle()
+	var target_angle: float = _get_aim_direction().angle()
 	var weight: float = 1.0 - exp(-aim_smooth_speed * delta)
 	_aim_angle = lerp_angle(_aim_angle, target_angle, weight)
 
@@ -1740,12 +1937,21 @@ func _handle_combat_input(delta: float) -> void:
 	var can_start_new_action: bool = (not _is_attacking) or (_swing_phase == SwingPhase.RECOVERY and _attack_cooldown <= 0.0)
 
 	# Melee input (Left-Click — supports 0.12s input buffering and immediate recovery cancel)
+	# Locked for ATTACK_SWITCH_DELAY after a right-click; a press during the lock fires once it ends if still held
+	if _switch_lock_timer > 0.0 and _switch_locked_mode == "melee":
+		if _buffer_attack > 0.0:
+			_melee_waiting = true
+		_buffer_attack = 0.0
+	elif _melee_waiting:
+		_melee_waiting = false
+		if _is_action_down(&"attack"):
+			_buffer_attack = INPUT_BUFFER_WINDOW
 	if _buffer_attack > 0.0 and can_start_new_action and not _charging_ranged and not _charging_melee:
 		_buffer_attack = 0.0
 		if _swing_phase == SwingPhase.RECOVERY:
 			_cancel_active_swing()
 		_set_weapon_mode("melee")
-		if Input.is_action_pressed("attack"):
+		if _is_action_down(&"attack"):
 			_charging_melee = true
 			_melee_charge_time = 0.0
 			_charge_ready_flashed = false
@@ -1755,22 +1961,24 @@ func _handle_combat_input(delta: float) -> void:
 
 	if _charging_melee:
 		var melee_threshold: float = MELEE_CHARGE_THRESHOLD / maxf(draw_speed_multiplier, 0.5)
-		if Input.is_action_pressed("attack"):
+		if _is_action_down(&"attack"):
 			_melee_charge_time += delta
 			var ratio: float = clampf(_melee_charge_time / melee_threshold, 0.0, 1.0)
+			# Full but on the charged cooldown: the bar turns muted and shows the cooldown refilling instead
+			var charge_ready: bool = ratio >= 1.0 and _charged_cd_timer <= 0.0
 			if _melee_charge_time >= CHARGE_BAR_SHOW_DELAY:
 				charge_bar.visible = true
-				charge_bar.value = ratio
-				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.85, 0.85, 0.95, 0.9)
+				charge_bar.value = ratio if (ratio < 1.0 or charge_ready) else 1.0 - _charged_cd_timer / CHARGED_ATTACK_COOLDOWN
+				charge_bar.modulate = Color("#ffd95a") if charge_ready else (COLOR_CHARGE_LOCKED if ratio >= 1.0 else Color(0.85, 0.85, 0.95, 0.9))
 
-			var pulse: float = 1.0 + 0.18 * ratio + (0.06 * sin(_melee_charge_time * 26.0) if ratio >= 1.0 else 0.0)
+			var pulse: float = 1.0 + 0.18 * ratio + (0.06 * sin(_melee_charge_time * 26.0) if charge_ready else 0.0)
 			_get_active_sword_node().scale = Vector2.ONE * _slash_scale * pulse
 
-			if ratio >= 1.0 and not _charge_ready_flashed:
+			if charge_ready and not _charge_ready_flashed:
 				_charge_ready_flashed = true
 				_flash_charge_ready(_get_active_sword_node(), Color.WHITE if is_instance_valid(_custom_sword_visual) else _default_weapon_color)
 		else:
-			var is_heavy: bool = _melee_charge_time >= melee_threshold
+			var is_heavy: bool = _melee_charge_time >= melee_threshold and _charged_cd_timer <= 0.0 # on cooldown it lands as a normal swing
 			_cancel_charge()
 			if is_heavy or _attack_cooldown <= 0.0:
 				_start_swing(is_heavy)
@@ -1779,12 +1987,26 @@ func _handle_combat_input(delta: float) -> void:
 		return
 
 	# Ranged input (Right-Click — supports 0.12s input buffering)
+	# Shirou's formula throw is locked for its whole cooldown; holding RMB through it starts the next charge once it ends
+	var kit_locked: bool = character_id == "shirou" and _ranged_cooldown > 0.0
+	var switch_locked: bool = _switch_lock_timer > 0.0 and _switch_locked_mode == "ranged"
+	if switch_locked or kit_locked:
+		if switch_locked and _buffer_ranged > 0.0:
+			_ranged_waiting = true
+		_buffer_ranged = 0.0
+	elif character_id == "shirou" and not _charging_ranged and _is_action_down(&"attack_ranged"):
+		_buffer_ranged = maxf(_buffer_ranged, 0.01)
+	elif _ranged_waiting:
+		if _is_action_down(&"attack_ranged"):
+			_buffer_ranged = INPUT_BUFFER_WINDOW
+	if not switch_locked:
+		_ranged_waiting = false
 	if _buffer_ranged > 0.0 and can_start_new_action and not _charging_melee and not _charging_ranged:
 		_buffer_ranged = 0.0
 		if _swing_phase == SwingPhase.RECOVERY:
 			_cancel_active_swing()
 		_set_weapon_mode("ranged")
-		if Input.is_action_pressed("attack_ranged"):
+		if _is_action_down(&"attack_ranged"):
 			_charging_ranged = true
 			_ranged_charge_time = 0.0
 			_charge_ready_flashed = false
@@ -1794,27 +2016,28 @@ func _handle_combat_input(delta: float) -> void:
 
 	if _charging_ranged:
 		var ranged_threshold: float = (RANGED_CHARGE_THRESHOLD * (0.80 if get_upgrade_rank("quiver_of_echoes") > 0 else 1.0)) / maxf(draw_speed_multiplier, 0.5)
-		if Input.is_action_pressed("attack_ranged"):
+		if _is_action_down(&"attack_ranged"):
 			_ranged_charge_time += delta
 			var ratio: float = clampf(_ranged_charge_time / ranged_threshold, 0.0, 1.0)
+			var charge_ready: bool = ratio >= 1.0 and _charged_cd_timer <= 0.0
 			if _ranged_charge_time >= CHARGE_BAR_SHOW_DELAY:
 				charge_bar.visible = true
-				charge_bar.value = ratio
-				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.75, 0.65, 1.0, 0.9)
+				charge_bar.value = ratio if (ratio < 1.0 or charge_ready) else 1.0 - _charged_cd_timer / CHARGED_ATTACK_COOLDOWN
+				charge_bar.modulate = Color("#ffd95a") if charge_ready else (COLOR_CHARGE_LOCKED if ratio >= 1.0 else Color(0.75, 0.65, 1.0, 0.9))
 
 			_get_active_bow_node().position = _default_bow_pos - Vector2(8.0 * ratio, 0.0)
 			if character_id == "shirou":
 				FormulaVfx.charge_aura(self, active_kit_id, ratio)
 
-			if ratio >= 1.0 and not _charge_ready_flashed:
+			if charge_ready and not _charge_ready_flashed:
 				_charge_ready_flashed = true
 				_flash_charge_ready(_get_active_bow_node(), Color.WHITE)
 		else:
-			var is_charged: bool = _ranged_charge_time >= ranged_threshold
+			var is_charged: bool = _ranged_charge_time >= ranged_threshold and _charged_cd_timer <= 0.0
 			_cancel_charge()
-			if is_charged or _ranged_cooldown <= 0.0:
+			if _ranged_cooldown <= 0.0 or (is_charged and character_id != "shirou"):
 				_fire_ranged_attack(is_charged)
-			else:
+			elif character_id != "shirou":
 				_buffer_ranged = INPUT_BUFFER_WINDOW
 
 
@@ -1914,6 +2137,9 @@ func _update_blade_aura() -> void:
 
 func _start_swing(is_heavy: bool = false) -> void:
 	_set_weapon_mode("melee")
+	_lock_attack_switch("ranged")
+	if is_heavy:
+		_charged_cd_timer = CHARGED_ATTACK_COOLDOWN
 	_is_attacking = true
 	_hit_bodies.clear()
 	swing_counter += 1
@@ -1931,7 +2157,7 @@ func _start_swing(is_heavy: bool = false) -> void:
 		vengeful_mult = VENGEFUL_MULT_TABLE[mini(v_rank - 1, VENGEFUL_MULT_TABLE.size() - 1)]
 	_current_swing_is_vengeful = is_vengeful
 
-	var heavy_dmg_mult: float = 2.2 if is_heavy else 1.0
+	var heavy_dmg_mult: float = float(HEAVY_MELEE_MULT.get(character_id, 1.8)) if is_heavy else 1.0
 	var heavy_kb_mult: float = 1.24 if is_heavy else 1.0 # 340 normal -> ~420 heavy melee cleave impulse
 	var heavy_scale_mult: float = 1.5 if is_heavy else 1.0
 	var vengeful_scale_mult: float = 1.4 if is_vengeful else 1.0
@@ -2030,11 +2256,13 @@ func _execute_swing_active_snap() -> void:
 	if audio != null and audio.has_method("play"):
 		var w_id: String = String(primary_weapon.get("id", ""))
 		if character_id == "kyle" and not is_heavy and w_id != "aura_greatsword":
-			audio.play("sfx_aura_cast")
+			audio.play("sfx_aura_swing")
 		elif is_heavy or (w_id in HEAVY_MELEE_WEAPONS):
 			audio.play("sfx_swing_heavy")
 		else:
 			audio.play("sfx_swing_light")
+		if character_id == "frey" and is_heavy: # Frey's charged blade carries her element's spell under the swing
+			audio.play("sfx_cast_" + active_kit_id, -1.0, -3.0)
 
 	if is_heavy:
 		_flash_heavy_burst()
@@ -2149,6 +2377,31 @@ func _sweep_melee_arc() -> void:
 			if minf(angle_diff_pt, angle_diff_center) <= half_rad:
 				_on_slash_area_body_entered(e)
 
+	for n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop in _hit_bodies:
+			continue
+		var wr: Rect2 = prop.get_hurt_world_rect() if prop.has_method("get_hurt_world_rect") else Rect2(prop.global_position - Vector2(24.0, 24.0), Vector2(48.0, 48.0))
+		var closest_pt: Vector2 = Vector2(
+			clampf(global_position.x, wr.position.x, wr.position.x + wr.size.x),
+			clampf(global_position.y, wr.position.y, wr.position.y + wr.size.y)
+		)
+		var to_pt: Vector2 = closest_pt - global_position
+		var dist: float = to_pt.length()
+		if dist <= point_blank_r:
+			_on_slash_area_body_entered(prop)
+			continue
+		if dist <= reach:
+			var center_vec: Vector2 = wr.get_center() - global_position
+			var angle_diff_pt: float = absf(aim_vec.angle_to(to_pt))
+			var angle_diff_center: float = absf(aim_vec.angle_to(center_vec)) if center_vec.length_squared() > 1.0 else 0.0
+			if minf(angle_diff_pt, angle_diff_center) <= half_rad:
+				_on_slash_area_body_entered(prop)
+
 
 func _on_swing_finished() -> void:
 	slash_collision.set_deferred("disabled", true)
@@ -2164,10 +2417,19 @@ func _on_swing_finished() -> void:
 	_swing_phase_timer = 0.075 * rec_mult
 
 
+func _lock_attack_switch(locked_mode: String) -> void:
+	# Starts at the attack itself, so the lock never cuts an animation short: the other side opens once it runs out
+	_switch_locked_mode = locked_mode
+	_switch_lock_timer = ATTACK_SWITCH_DELAY
+
+
 func _fire_ranged_attack(is_charged: bool) -> void:
 	_set_weapon_mode("ranged")
-	var mouse_pos: Vector2 = get_global_mouse_position()
-	var aim_dir: Vector2 = (mouse_pos - global_position).normalized()
+	_lock_attack_switch("melee")
+	if is_charged:
+		_charged_cd_timer = CHARGED_ATTACK_COOLDOWN
+	var mouse_pos: Vector2 = _get_aim_target_position(260.0, 420.0)
+	var aim_dir: Vector2 = _get_aim_direction()
 	if aim_dir.length_squared() == 0.0:
 		aim_dir = Vector2.from_angle(_aim_angle)
 
@@ -2194,7 +2456,7 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 		_try_trigger_phantom_feathers(aim_dir)
 		var audio_kit: Node = get_node_or_null("/root/AudioManager")
 		if audio_kit != null and audio_kit.has_method("play"):
-			audio_kit.play("sfx_aura_cast" if active_kit_id == "ward" else "sfx_flask_shatter")
+			audio_kit.play("sfx_formula_" + active_kit_id) # Acid hiss / Flare spray / Shrapnel crack / Ward ice-wall
 		if is_charged: # a full-charge throw kicks back like the charged bow shot
 			_recoil_velocity = -aim_dir * 120.0
 			_apply_body_squash(Vector2(0.9, 1.08), 0.1)
@@ -2202,7 +2464,11 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			if feel_kit != null and feel_kit.has_method("shake_directional"):
 				feel_kit.shake_directional(-aim_dir, 4.0, 0.1)
 		var kit_cd_pen: float = 1.20 if (_blessing_fx != null and _blessing_fx.has_b("needle_storm")) else 1.0
-		_ranged_cooldown = ((0.68 if is_charged else 0.82) * kit_cd_pen) / maxf(attack_speed * w_spd_mult, 0.1)
+		if character_id == "shirou":
+			_ranged_cooldown = SHIROU_KIT_COOLDOWN * kit_cd_pen
+		else:
+			_ranged_cooldown = ((0.68 if is_charged else 0.82) * kit_cd_pen) / maxf(attack_speed * w_spd_mult, 0.1)
+		_ranged_cooldown_total = _ranged_cooldown
 		return
 
 	# Aegis Buckler restores +10 Guard on cast
@@ -2334,6 +2600,8 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			audio_r.play("sfx_aura_cast")
 		else:
 			audio_r.play("sfx_bow_release", 0.86 if is_charged else -1.0)
+			if character_id == "frey": # element layer under the string snap, louder on charged shots
+				audio_r.play("sfx_cast_" + active_kit_id, -1.0, -2.0 if is_charged else -7.0)
 	if is_charged or (sec_id in HEAVY_RANGED_WEAPONS):
 		_recoil_velocity = -aim_dir * (145.0 if is_charged else 85.0)
 		_apply_body_squash(Vector2(0.92, 1.06), 0.08)
@@ -2469,6 +2737,10 @@ func _get_projectiles_parent() -> Node:
 
 
 func _on_slash_area_body_entered(body: Node2D) -> void:
+	if body.has_method("get_prop_root"):
+		body = body.get_prop_root()
+		if not is_instance_valid(body):
+			return
 	if body in _hit_bodies:
 		return
 	_hit_bodies.append(body)
@@ -2638,6 +2910,13 @@ func _trigger_kyle_bulwark_slam(primary_target: Node2D) -> void:
 				elif node.has_method("take_damage"):
 					node.take_damage(slam_dmg)
 
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop != null and prop != primary_target and is_instance_valid(prop) and not prop.is_queued_for_deletion():
+			if (not prop.has_method("is_destructible_intact") or prop.is_destructible_intact()) and prop.global_position.distance_squared_to(center) <= slam_radius_sq:
+				if prop.has_method("take_damage"):
+					prop.take_damage(slam_dmg)
+
 	var fx_parent: Node = _get_projectiles_parent()
 	if fx_parent != null:
 		KitVfx.spawn_circular_blast(fx_parent, center, slam_radius, Color("#78c8ff"))
@@ -2657,6 +2936,13 @@ func _trigger_fire_enchant_splash(primary_target: Node2D, splash_damage: float, 
 					node.take_damage(splash_damage)
 				if node.has_method("apply_burn"):
 					node.apply_burn(burn_dmg, 3.0)
+
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop != null and prop != primary_target and is_instance_valid(prop) and not prop.is_queued_for_deletion():
+			if (not prop.has_method("is_destructible_intact") or prop.is_destructible_intact()) and prop.global_position.distance_squared_to(center) <= radius_sq:
+				if prop.has_method("take_damage"):
+					prop.take_damage(splash_damage)
 
 	var fx_parent: Node = _get_projectiles_parent()
 	if fx_parent != null:
@@ -2739,12 +3025,12 @@ func _handle_parry_and_block_input() -> void:
 	if _is_dashing:
 		return
 
-	if Input.is_action_just_pressed("parry"):
+	if _is_action_just_pressed(&"parry"):
 		_cancel_charge() # Defensive reflexes always take priority
 		_cancel_active_swing()
 		if parry_cd_left <= 0.0 and not is_guard_broken and current_guard > 0.0:
 			_start_parry()
-	elif Input.is_action_just_released("parry") or (is_blocking and not Input.is_action_pressed("parry")):
+	elif _is_action_just_released(&"parry") or (is_blocking and not _is_action_down(&"parry")):
 		_end_block_and_parry(false)
 
 
@@ -2775,7 +3061,7 @@ func _on_parry_timer_timeout() -> void:
 	if whiffed:
 		_trigger_imperfect_parry_penalty()
 
-	if Input.is_action_pressed("parry") and not is_guard_broken and current_guard > 0.0:
+	if _is_action_down(&"parry") and not is_guard_broken and current_guard > 0.0:
 		is_blocking = true
 		parry_shield_visual.visible = true
 		if whiffed:
@@ -2965,12 +3251,48 @@ func gain_xp(amount: int) -> void:
 		level += 1
 		GameState.current_level = level
 		xp_to_next_level = calculate_xp_for_level(level)
+		_apply_level_growth()
+		_show_level_up_text()
 		if _blessing_fx != null:
 			_blessing_fx.on_level_up()
 		print("[Player] LEVEL UP! LV %d (next: %d XP)" % [level, xp_to_next_level])
 		leveled_up.emit(level)
 
 	xp_changed.emit(current_xp, xp_to_next_level, level)
+
+
+func _apply_level_growth() -> void:
+	# The max HP gained on a level-up is also healed, so the stat bump is felt at once
+	var old_max: float = max_hp
+	recalculate_stats()
+	current_hp = minf(max_hp, current_hp + maxf(0.0, max_hp - old_max))
+	hp_changed.emit(current_hp, max_hp)
+
+
+func _show_level_up_text() -> void:
+	_show_float_text("LEVEL UP!", Color("#ffd95a"), 46.0, 38.0) # just under the charge bar
+
+
+func _show_float_text(text: String, col: Color, y_from: float, y_to: float, font_size: int = 12) -> void:
+	# Child of the player so it follows them; fades in, drifts, fades out
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.1, 0.9))
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.size = Vector2(120.0, 18.0)
+	lbl.position = Vector2(-60.0, y_from)
+	lbl.z_index = 60
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.modulate.a = 0.0
+	add_child(lbl)
+	var tw := lbl.create_tween()
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.15)
+	tw.parallel().tween_property(lbl, "position:y", y_to, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(lbl.queue_free)
 
 
 func full_heal() -> void:
@@ -2992,6 +3314,8 @@ func grant_free_level_ups(count: int) -> void:
 		level += 1
 		GameState.current_level = level
 		xp_to_next_level = calculate_xp_for_level(level)
+		_apply_level_growth()
+		_show_level_up_text()
 		print("[Player] BONUS LEVEL UP! LV %d" % level)
 		leveled_up.emit(level)
 	xp_changed.emit(current_xp, xp_to_next_level, level)
@@ -3002,7 +3326,8 @@ func receive_projectile(proj: Projectile) -> void:
 		return
 
 	if is_parrying:
-		var reflect_dir: Vector2 = get_global_mouse_position() - proj.global_position
+		var reflect_target: Vector2 = _get_aim_target_position(360.0, TOUCH_AUTO_AIM_RANGE)
+		var reflect_dir: Vector2 = reflect_target - proj.global_position
 		if reflect_dir.length_squared() < 16.0:
 			reflect_dir = -proj.direction
 		reflect_dir = reflect_dir.normalized()
@@ -3160,6 +3485,7 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	clear_touch_inputs()
 	_cancel_charge()
 	_cancel_active_swing()
 	_end_dash()

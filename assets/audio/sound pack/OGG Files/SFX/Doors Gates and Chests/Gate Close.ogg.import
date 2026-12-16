@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://capevmrrugpbx"
+path="res://.godot/imported/Gate Close.ogg-8530868e7294b9a8eaf0e4e3f6567d39.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Doors Gates and Chests/Gate Close.ogg"
+dest_files=["res://.godot/imported/Gate Close.ogg-8530868e7294b9a8eaf0e4e3f6567d39.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

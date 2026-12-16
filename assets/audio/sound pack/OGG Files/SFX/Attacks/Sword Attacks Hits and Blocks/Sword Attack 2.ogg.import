@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cpp4g7ypyeroo"
+path="res://.godot/imported/Sword Attack 2.ogg-7b063384dec358e4361bf0e7fff9d33b.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Attacks/Sword Attacks Hits and Blocks/Sword Attack 2.ogg"
+dest_files=["res://.godot/imported/Sword Attack 2.ogg-7b063384dec358e4361bf0e7fff9d33b.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

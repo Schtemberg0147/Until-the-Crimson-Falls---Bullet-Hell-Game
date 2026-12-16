@@ -119,6 +119,20 @@ func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
 		if PooledProjectile._segment_intersects_rect_t(from_pos, to_pos, wr) >= 0.0:
 			_on_body_entered(e)
 
+	for n in get_tree().get_nodes_in_group("destructible_props"):
+		if _consumed:
+			break
+		var prop := n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop in _hit_bodies:
+			continue
+		var base_wr: Rect2 = prop.get_hurt_world_rect() if prop.has_method("get_hurt_world_rect") else Rect2(prop.global_position - Vector2(24.0, 24.0), Vector2(48.0, 48.0))
+		if PooledProjectile._segment_intersects_rect_t(from_pos, to_pos, base_wr.grow(proj_r)) >= 0.0:
+			_on_body_entered(prop)
+
 
 func _on_area_entered(area: Area2D) -> void:
 	if _consumed or not is_charged:
@@ -134,14 +148,23 @@ func _on_body_entered(body: Node2D) -> void:
 	if _consumed:
 		return
 
-	if body is CollisionObject2D and (body.collision_layer & LAYER_WORLD) != 0:
+	if body.has_method("get_prop_root"):
+		body = body.get_prop_root()
+		if not is_instance_valid(body):
+			return
+
+	var is_destructible: bool = body.is_in_group("destructible_props")
+	if is_destructible:
+		if body.has_method("is_destructible_intact") and not body.is_destructible_intact():
+			return
+	elif body is CollisionObject2D and (body.collision_layer & LAYER_WORLD) != 0:
 		_consume()
 		return
 
 	if body in _hit_bodies:
 		return
 
-	if body is CollisionObject2D and (body.collision_layer & LAYER_ENEMIES) != 0:
+	if is_destructible or (body is CollisionObject2D and (body.collision_layer & LAYER_ENEMIES) != 0):
 		_hit_bodies.append(body)
 		body.set_meta("last_hit_by", "player")
 		if body is EnemyBase:

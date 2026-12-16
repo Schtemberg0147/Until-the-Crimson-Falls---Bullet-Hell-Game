@@ -154,7 +154,7 @@ func _fire_spread() -> void:
 	var offsets_deg: Array[float] = [-spread_angle_deg, 0.0, spread_angle_deg]
 	for deg in offsets_deg:
 		var shot_dir: Vector2 = base_dir.rotated(deg_to_rad(deg))
-		Projectile.spawn_pooled(tree, global_position + shot_dir * 20.0, shot_dir, bolt_speed, 12.0, 4.0)
+		Projectile.spawn_pooled(tree, global_position + shot_dir * 20.0, shot_dir, bolt_speed, 12.0 * damage_mult, 4.0)
 
 
 func _on_stunned() -> void:

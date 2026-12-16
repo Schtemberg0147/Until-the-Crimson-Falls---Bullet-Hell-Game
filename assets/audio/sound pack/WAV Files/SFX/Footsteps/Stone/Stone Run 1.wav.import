@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bywkfw06yieb6"
+path="res://.godot/imported/Stone Run 1.wav-00043cee608b2757f29e9cd409c529b3.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Footsteps/Stone/Stone Run 1.wav"
+dest_files=["res://.godot/imported/Stone Run 1.wav-00043cee608b2757f29e9cd409c529b3.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

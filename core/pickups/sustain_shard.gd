@@ -96,6 +96,6 @@ func _collect(player_node: Node) -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_xp_pickup", 1.32, 1.0)
+		audio.play("sfx_pickup_heal", 1.0, 1.0)
 
 	queue_free()

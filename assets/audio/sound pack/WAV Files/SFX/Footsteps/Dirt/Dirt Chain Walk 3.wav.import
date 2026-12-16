@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://cobf5r0lby73e"
+path="res://.godot/imported/Dirt Chain Walk 3.wav-af2767bdef63113446031cf8e51a9b9d.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Footsteps/Dirt/Dirt Chain Walk 3.wav"
+dest_files=["res://.godot/imported/Dirt Chain Walk 3.wav-af2767bdef63113446031cf8e51a9b9d.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

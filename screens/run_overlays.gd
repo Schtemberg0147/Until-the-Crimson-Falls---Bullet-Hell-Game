@@ -50,29 +50,48 @@ func setup(arena: Node, player: Node, spawner: Node) -> void:
 func _ready() -> void:
 	layer = 13
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().set_quit_on_go_back(false)
 	PREFS.apply()
 	_audio = AUDIO.new()
 	add_child(_audio)
 
 
+func request_pause() -> void:
+	if _leaving or _ended or _opened or is_instance_valid(_settings):
+		return
+	if is_instance_valid(_pause_scene) or is_instance_valid(_result_scene):
+		return
+	_open_pause()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back_pressed()
+
+
 func _input(event: InputEvent) -> void:
-	if _leaving or is_instance_valid(_settings):
-		return
-	if is_instance_valid(_pause_scene) and _pause_scene.has_method("has_sub_overlay") and _pause_scene.has_sub_overlay():
-		return
-	if is_instance_valid(_result_scene) and _result_scene.has_method("has_sub_overlay") and _result_scene.has_sub_overlay():
-		return
 	if not event.is_action_pressed("ui_cancel") or event.is_echo():
 		return
-	get_viewport().set_input_as_handled()
+	if _handle_back_pressed():
+		get_viewport().set_input_as_handled()
+
+
+func _handle_back_pressed() -> bool:
+	if _leaving or is_instance_valid(_settings):
+		return false
+	if is_instance_valid(_pause_scene) and _pause_scene.has_method("has_sub_overlay") and _pause_scene.has_sub_overlay():
+		return false
+	if is_instance_valid(_result_scene) and _result_scene.has_method("has_sub_overlay") and _result_scene.has_sub_overlay():
+		return false
 	if _result_ready:
 		_go_to_menu()
 	elif _ended:
-		return
+		return true
 	elif _opened:
 		_resume()
 	else:
 		_open_pause()
+	return true
 
 
 func _open_pause() -> void:

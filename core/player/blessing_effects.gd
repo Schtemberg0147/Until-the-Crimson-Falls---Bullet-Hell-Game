@@ -961,6 +961,15 @@ func _emit_clearing_shockwave(
 			elif e.has_method("take_damage"):
 				e.take_damage(dmg)
 
+	for prop_n in owner_player.get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop.global_position.distance_squared_to(center) <= r_sq and prop.has_method("take_damage"):
+			prop.take_damage(dmg)
+
 	if clear_bullets:
 		Projectile.clear_in_radius(owner_player.get_tree(), center, r_sq)
 

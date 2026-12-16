@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://dg0obxolo57al"
+path="res://.godot/imported/Spell Impact 2.ogg-dc37bed1195cd7162aa4c916cb17b9a0.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Spells/Spell Impact 2.ogg"
+dest_files=["res://.godot/imported/Spell Impact 2.ogg-dc37bed1195cd7162aa4c916cb17b9a0.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

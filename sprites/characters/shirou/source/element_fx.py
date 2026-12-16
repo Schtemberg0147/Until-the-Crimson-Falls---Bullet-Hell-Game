@@ -1,8 +1,9 @@
-"""Shirou's throw strips with their baked blue release effects recoloured per element.
+"""Shirou's throw strips with their baked blue release effects recoloured per kit.
 
 The quick throws (bow2) and the charged throw (bow3) carry a blue sparkle and fan from the bake. This writes
-copies of every combat strip that has those pixels into elements/<element>/combat/, the fan and sparkle in that
-element's colours. directional_sprite_sync.gd swaps them in with his active element. Ice keeps the blue it has.
+copies of every combat strip that has those pixels into elements/<slot>/combat/, the fan and sparkle in that
+slot's kit colours. directional_sprite_sync.gd swaps them in with his active_element, which for Shirou is the
+slot name (player.gd LEGACY_SLOTS): fire = 1 Acid, ice = 2 Flare, wind = 3 Shrapnel, lightning = 4 Ward.
 
 usage: python element_fx.py
 """
@@ -12,11 +13,12 @@ import numpy as np
 from PIL import Image
 
 SHIROU = Path(__file__).resolve().parents[1]
-# Same ramps as the element effects (vfx/source/build_elements.py): dark, mid, light.
+# Kit colours (vfx/source/build_formulas.py): dark, mid, light; keyed by the slot folder.
 RAMPS = {
-    "fire": ((176, 40, 22), (255, 150, 48), (255, 238, 190)),
-    "wind": ((36, 110, 92), (78, 184, 148), (212, 252, 234)),
-    "lightning": ((156, 112, 34), (255, 230, 118), (255, 252, 232)),
+    "fire": ((28, 92, 30), (107, 232, 90), (220, 255, 200)),        # acid
+    "ice": ((176, 112, 26), (255, 210, 76), (255, 248, 220)),       # flare
+    "wind": ((104, 60, 24), (224, 168, 92), (255, 232, 190)),       # shrapnel
+    "lightning": ((18, 88, 72), (76, 232, 180), (214, 255, 240)),   # ward
 }
 # Luminance of the baked effect's own dark, mid (80,150,230) and light (140,214,255) blues.
 SRC = (70.0, 137.0, 199.0)

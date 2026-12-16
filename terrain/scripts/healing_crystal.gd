@@ -23,7 +23,7 @@ var is_shattered: bool = false
 
 @onready var shadow_sprite: Sprite2D = $ShadowSprite
 @onready var base_collision: CollisionShape2D = $BaseCollision
-@onready var arrow_hitbox: StaticBody2D = $ArrowHitbox
+@onready var arrow_hitbox: AnimatableBody2D = $ArrowHitbox
 @onready var arrow_hitbox_collision: CollisionShape2D = $ArrowHitbox/HitboxCollision
 @onready var intact_visual: Node2D = $IntactVisual
 @onready var depleted_visual: Node2D = $DepletedVisual
@@ -43,19 +43,22 @@ var _last_swing_counter: int = -1
 
 
 func _ready() -> void:
-	collision_layer = 5 # Bit 1 (world) + Bit 3 (enemies)
+	collision_layer = 1 # Bit 1 (world) only; ArrowHitbox (AnimatableBody2D) owns Bit 3 (enemies)
 	collision_mask = 0
 	if is_in_group("enemies"):
 		remove_from_group("enemies")
 	if not is_in_group("healing_crystals"):
 		add_to_group("healing_crystals")
+	if not is_in_group("destructible_props"):
+		add_to_group("destructible_props")
 
 	current_hp = max_hp
 	is_shattered = false
 
 	if is_instance_valid(arrow_hitbox):
-		arrow_hitbox.collision_layer = 4 # Bit 3 (enemies) only so arrows hit before world check
+		arrow_hitbox.collision_layer = 4 # Bit 3 (enemies) only so arrows & monitorable=false areas detect it
 		arrow_hitbox.collision_mask = 0
+		arrow_hitbox.sync_to_physics = false
 		if arrow_hitbox.is_in_group("enemies"):
 			arrow_hitbox.remove_from_group("enemies")
 
@@ -88,6 +91,14 @@ func _process(delta: float) -> void:
 		glow_halo.scale = Vector2(s, s)
 
 
+func is_destructible_intact() -> bool:
+	return not is_shattered
+
+
+func get_hurt_world_rect() -> Rect2:
+	return Rect2(global_position + Vector2(-24.0, -41.0), Vector2(48.0, 66.0))
+
+
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:
 	_receive_damage_from(amount, knockback_dir, knockback_force, "root")
 
@@ -96,12 +107,14 @@ func _receive_damage_from(amount: float, _knockback_dir: Vector2, _knockback_for
 	if is_shattered or amount <= 0.0:
 		return
 
-	# Deduplicate simultaneous hits on root (Layer 5) + ArrowHitbox (Layer 4) from a single melee swing
+	# Deduplicate simultaneous hits on root + ArrowHitbox from a single melee swing or same-frame AoE
 	var cur_frame: int = Engine.get_physics_frames()
 	var player_node: Node = get_tree().get_first_node_in_group("player") if get_tree() != null else null
 	var is_melee_swing: bool = is_instance_valid(player_node) and player_node.get("_is_attacking") == true
 	var swing_idx: int = int(player_node.get("swing_counter")) if is_instance_valid(player_node) and "swing_counter" in player_node else -1
-	if is_melee_swing and source_tag != _last_hit_source and cur_frame == _last_hit_frame and swing_idx == _last_swing_counter:
+	if is_melee_swing and swing_idx >= 0 and source_tag != _last_hit_source and swing_idx == _last_swing_counter:
+		return
+	if source_tag != _last_hit_source and cur_frame == _last_hit_frame:
 		return
 
 	_last_hit_frame = cur_frame

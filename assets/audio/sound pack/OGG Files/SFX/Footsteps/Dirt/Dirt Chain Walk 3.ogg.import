@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://k4wk35tnrpcd"
+path="res://.godot/imported/Dirt Chain Walk 3.ogg-5f055f2d8f6923b0980b654164bc32cf.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Footsteps/Dirt/Dirt Chain Walk 3.ogg"
+dest_files=["res://.godot/imported/Dirt Chain Walk 3.ogg-5f055f2d8f6923b0980b654164bc32cf.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

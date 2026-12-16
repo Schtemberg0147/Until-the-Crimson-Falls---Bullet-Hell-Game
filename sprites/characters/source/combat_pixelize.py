@@ -1,9 +1,10 @@
 """Turn combat_render.py's raw 4x renders into 256 px pixel-art strips: <out_dir>/<anim>_<dir>.png.
 
 Same rules as the base characters: majority downsampling, hard alpha, darkened creases between parts, 1 px outline,
-eyes painted at their projected positions. Slash effects are composited last with a stepped opacity and no outline.
+eyes painted at their projected positions. Slash effects are composited last with a stepped opacity and no outline,
+unless --no-fx is given: then the strips hold only the body and weapon, and the smooth VFX flipbooks play on top in Godot.
 
-usage: python combat_pixelize.py <kyle|shirou> <raw_dir> <out_dir>
+usage: python combat_pixelize.py <kyle|shirou> <raw_dir> <out_dir> [--no-fx]
 """
 import glob, json, os, sys
 from multiprocessing import Pool
@@ -11,7 +12,8 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image
 
-CHAR, RAW, OUT = sys.argv[1:4]
+NO_FX = "--no-fx" in sys.argv
+CHAR, RAW, OUT = [a for a in sys.argv[1:] if a != "--no-fx"][:3]
 K, CELL = 4, 256
 CHARGE_COLUMNS = 4
 OUTLINE, AURA_OUTLINE = (30, 26, 44), (16, 32, 104)
@@ -153,7 +155,7 @@ def frame(job):
     {"kyle": paint_kyle, "shirou": paint_shirou}[CHAR](img, meta["eyes"], ids)
     img[ids == GEAR] = gear[ids == GEAR]                 # a weapon in front of the face stays in front
     outline(img, ids)
-    if meta["fx"]:
+    if meta["fx"] and not NO_FX:
         fx = mode_rgb(path + "_fx.png"); on = (mode_id(path + "_fxid.png") == FX) & (fx[..., 3] > 0)
         a = meta["fx"]; over = on & (img[..., 3] > 0); bare = on & ~over
         img[over, :3] = (fx[over, :3] * a + img[over, :3] * (1 - a)).astype(np.uint8)

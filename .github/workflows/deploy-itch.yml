@@ -1,4 +1,4 @@
-name: Deploy to itch.io
+name: Deploy to itch.io & PWA
 
 on:
   push:
@@ -11,8 +11,9 @@ on:
         required: true
         default: "0.1.0"
 
-permissions:
-  contents: read
+concurrency:
+  group: "pages-and-itch"
+  cancel-in-progress: false
 
 env:
   GODOT_VERSION: "4.8"
@@ -23,9 +24,30 @@ env:
 jobs:
   export-and-publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up JDK 17 for Android signing
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install Android build-tools and platform
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "${SDKMANAGER}" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null 2>&1 || true
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "platform-tools" "build-tools;34.0.0" "platforms;android-34"
 
       - name: Install Godot 4.8 and export templates
         run: |
@@ -42,18 +64,70 @@ jobs:
           mv templates_tmp/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
           rm -rf godot.zip templates.tpz templates_tmp
 
+      - name: Configure Godot Android SDK & Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot" "$HOME/.android" ".godot"
+
+          # Always generate a debug keystore for fallback / debug signing
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+          cat > "$HOME/.config/godot/editor_settings-${GODOT_VERSION}.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && [ -n "${ANDROID_KEYSTORE_USER}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD}" ]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "$HOME/.android/release.keystore"
+            cat > ".godot/export_credentials.cfg" <<EOF
+          [preset.2.options]
+          keystore/release="$HOME/.android/release.keystore"
+          keystore/release_user="${ANDROID_KEYSTORE_USER}"
+          keystore/release_password="${ANDROID_KEYSTORE_PASSWORD}"
+          EOF
+            echo "ANDROID_RELEASE_SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "Notice: ANDROID_KEYSTORE_* secrets not set; Android APK will use debug signing."
+            echo "ANDROID_RELEASE_SIGNED=false" >> "$GITHUB_ENV"
+          fi
+
       - name: Import project resources
         run: godot --headless --path . --import --quit
 
-      - name: Export Web (HTML5) and Windows Desktop release builds
+      - name: Export Web (PWA), Windows Desktop, and Android APK builds
         run: |
           set -euo pipefail
-          mkdir -p build/web build/windows
+          mkdir -p build/web build/windows build/android
           godot --headless --path . --export-release "Web" build/web/index.html
           godot --headless --path . --export-release "Windows Desktop" build/windows/UntilTheCrimsonFalls.exe
+          if [ "${ANDROID_RELEASE_SIGNED}" = "true" ]; then
+            godot --headless --path . --export-release "Android" build/android/UntilTheCrimsonFalls.apk
+          else
+            godot --headless --path . --export-debug "Android" build/android/UntilTheCrimsonFalls.apk
+          fi
           test -f build/web/index.html
           test -f build/windows/UntilTheCrimsonFalls.exe
-          ls -lh build/web build/windows
+          test -f build/android/UntilTheCrimsonFalls.apk
+          ls -lh build/web build/windows build/android
+
+      - name: Upload Web PWA artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
 
       - name: Install pinned butler CLI
         run: |
@@ -68,8 +142,9 @@ jobs:
         run: |
           ./butler validate ./build/web
           ./butler validate ./build/windows
+          ./butler validate ./build/android
 
-      - name: Push builds to itch.io
+      - name: Push Web, Windows, and Android builds to itch.io
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           ITCH_TARGET: ${{ vars.ITCH_TARGET }}
@@ -87,4 +162,19 @@ jobs:
           VERSION="${VERSION#v}"
           ./butler push ./build/web "${ITCH_TARGET}:html5" --userversion "$VERSION" --if-changed
           ./butler push ./build/windows "${ITCH_TARGET}:windows" --userversion "$VERSION" --if-changed
+          ./butler push ./build/android "${ITCH_TARGET}:android" --userversion "$VERSION" --if-changed
           ./butler status "${ITCH_TARGET}"
+
+  deploy-pwa-pages:
+    needs: export-and-publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy installable Web PWA to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

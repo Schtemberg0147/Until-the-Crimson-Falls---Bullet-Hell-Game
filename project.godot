@@ -13,7 +13,7 @@ config_version=5
 config/name="Until the Crimson Falls"
 run/main_scene="res://screens/main_menu_diorama.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://assets/icons/icon_512.png"
 
 [autoload]
 
@@ -29,6 +29,7 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=4
 
 [gui]
 
@@ -424,6 +425,8 @@ element_prev={
 
 [input_devices]
 
+pointing/emulate_mouse_from_touch=true
+pointing/emulate_touch_from_mouse=false
 joypads/ignore_joypad_on_unfocused_application=true
 
 [layer_names]
@@ -442,6 +445,7 @@ joypads/ignore_joypad_on_unfocused_application=true
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0
+textures/vram_compression/import_etc2_astc=true
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

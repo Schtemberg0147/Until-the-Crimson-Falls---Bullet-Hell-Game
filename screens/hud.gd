@@ -5,7 +5,9 @@ extends CanvasLayer
 const DISPLAY: Font = preload("res://screens/assets/fonts/display_serif.ttf")
 const SANS: Font = preload("res://screens/assets/fonts/ui_sans.ttf")
 const GOTHIC = preload("res://screens/gothic_ui.gd")
+const PREFS = preload("res://screens/screen_preferences.gd")
 const RUN_OVERLAYS = preload("res://screens/run_overlays.gd")
+const TOUCH_CONTROLS = preload("res://screens/touch_controls.gd")
 const FREY_PORTRAIT: Texture2D = preload("res://screens/assets/menu/characters/frey_portrait.png")
 const KYLE_PORTRAIT: Texture2D = preload("res://screens/assets/menu/characters/kyle_portrait.png")
 const WEAPON_DIR := "res://screens/assets/menu/characters/weapons/"
@@ -78,10 +80,14 @@ var _kills := 0
 var _counters_dirty: bool = false
 var _skills_dirty: bool = false
 var _counters_refresh_timer: float = 0.0
+var _mobile_layout: bool = false
+var _overlays: Node = null
+var _touch_controls: Node = null
 
 
 func _ready() -> void:
 	set_process(false)
+	add_to_group("touch_controls_listener")
 	_survival.draw.connect(_draw_survival)
 	_meta.draw.connect(_draw_meta)
 	_counters.draw.connect(_draw_counters)
@@ -91,6 +97,7 @@ func _ready() -> void:
 		region.resized.connect(region.queue_redraw)
 	_clock.timeout.connect(_on_clock_timeout)
 	_bind_sources()
+	refresh_touch_controls_visibility()
 
 
 func setup(player: Node, wave_spawner: Node) -> void:
@@ -155,6 +162,44 @@ func _bind_sources() -> void:
 		var overlays := RUN_OVERLAYS.new()
 		add_child(overlays)
 		overlays.setup(get_parent(), _player, _spawner)
+		_overlays = overlays
+		var touch := TOUCH_CONTROLS.new()
+		add_child(touch)
+		touch.setup(_player, Callable(overlays, "request_pause"))
+		_touch_controls = touch
+	refresh_touch_controls_visibility()
+
+
+func refresh_touch_controls_visibility() -> void:
+	var use_mobile := PREFS.should_show_touch_controls()
+	_mobile_layout = use_mobile
+	if use_mobile:
+		# Move HP/Guard/XP bar to top-left above the virtual joystick
+		_survival.anchor_left = 0.018
+		_survival.anchor_top = 0.018
+		_survival.anchor_right = 0.30
+		_survival.anchor_bottom = 0.195
+		# Leave top-right room for the mobile Pause button
+		_counters.anchor_left = 0.62
+		_counters.anchor_right = 0.90
+		_skills.visible = false
+		_weapons.visible = false
+	else:
+		# Restore desktop layout anchors
+		_survival.anchor_left = 0.024
+		_survival.anchor_top = 0.79
+		_survival.anchor_right = 0.36
+		_survival.anchor_bottom = 0.976
+		_counters.anchor_left = 0.72
+		_counters.anchor_right = 1.0
+		_skills.visible = true
+		_weapons.visible = true
+	if is_instance_valid(_player) and _player.has_method("set_touch_aim_mode"):
+		_player.set_touch_aim_mode(use_mobile)
+	_survival.queue_redraw()
+	_counters.queue_redraw()
+	_skills.queue_redraw()
+	_weapons.queue_redraw()
 
 
 func _load_weapon_icons() -> void:
@@ -439,7 +484,7 @@ func _on_boss_hp_changed(current: float, maximum: float, boss_name: String, boss
 # =============================================================================
 func _draw_survival() -> void:
 	var c := _survival
-	_fit(c, Vector2(368, 118), Vector2(0.0, 1.0))
+	_fit(c, Vector2(368, 118), Vector2(0.0, 0.0) if _mobile_layout else Vector2(0.0, 1.0))
 
 	# Warning / Buff tags cleanly above the housing
 	var warnings: Array[String] = []

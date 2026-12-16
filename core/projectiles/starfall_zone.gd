@@ -58,7 +58,7 @@ func _ready() -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast", 1.18)
+		audio.play("sfx_cast_" + element_type, 1.05)
 
 
 func _physics_process(delta: float) -> void:
@@ -162,6 +162,16 @@ func _do_volley_tick() -> void:
 	if element_type == "lightning" and _ticks_done % 2 == 1 and is_instance_valid(lightning_origin):
 		_chain_lightning_from(lightning_origin)
 
+	var prop_dmg: float = tick_damage * (1.20 if element_type == "fire" else 1.0)
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop.global_position.distance_squared_to(global_position) <= r_sq and prop.has_method("take_damage"):
+			prop.take_damage(prop_dmg)
+
 
 func _chain_lightning_from(origin_enemy: Node2D) -> void:
 	var candidates: Array[Node2D] = []
@@ -204,7 +214,7 @@ func _trigger_finale() -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast", 0.92, 1.0)
+		audio.play("sfx_spell_impact", 0.92, 1.0)
 	var feel: Node = get_node_or_null("/root/CombatFeel")
 	if feel != null and feel.has_method("shake_radial"):
 		feel.shake_radial(4.5, 0.10)
@@ -226,6 +236,11 @@ func _trigger_finale() -> void:
 						e.take_damage(burst_dmg)
 					if e.has_method("apply_burn"):
 						e.apply_burn(22.0, 3.0)
+			for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+				var prop := prop_n as Node2D
+				if prop != null and is_instance_valid(prop) and not prop.is_queued_for_deletion():
+					if (not prop.has_method("is_destructible_intact") or prop.is_destructible_intact()) and prop.global_position.distance_squared_to(global_position) <= r_sq and prop.has_method("take_damage"):
+						prop.take_damage(burst_dmg)
 		"ice":
 			if fx_parent != null:
 				for i in range(3):
@@ -265,6 +280,11 @@ func _trigger_finale() -> void:
 						e.take_damage(burst_dmg)
 					if not bool(e.get("is_boss")) and e.has_method("apply_stun"):
 						e.apply_stun(0.5)
+			for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+				var prop := prop_n as Node2D
+				if prop != null and is_instance_valid(prop) and not prop.is_queued_for_deletion():
+					if (not prop.has_method("is_destructible_intact") or prop.is_destructible_intact()) and prop.global_position.distance_squared_to(global_position) <= r_sq and prop.has_method("take_damage"):
+						prop.take_damage(burst_dmg)
 
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(self, "modulate:a", 0.0, 0.25)

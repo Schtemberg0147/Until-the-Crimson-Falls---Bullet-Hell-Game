@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://c0rb5356n3wv3"
+path="res://.godot/imported/Dirt Chain Run 5.wav-f2189363eb0a9c26fdc48c6b927be092.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Footsteps/Dirt/Dirt Chain Run 5.wav"
+dest_files=["res://.godot/imported/Dirt Chain Run 5.wav-f2189363eb0a9c26fdc48c6b927be092.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -78,6 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cards[current].grab_focus(); get_viewport().set_input_as_handled()
 func _select(index: int) -> void:
 	if not visible or index < 0 or index >= mini(4, _choices.size()): return
+	AudioManager.play("sfx_blessing_click", 1.0) # the card click itself; the gate follows when it's applied
 	var id := String(_choices[index].get("id", "")); var callback := _on_selected
 	hide(); _choices.clear(); _on_selected = Callable(); get_tree().paused = false
 	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree(): _previous_focus.grab_focus()

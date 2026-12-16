@@ -290,6 +290,11 @@ func _chronicles() -> void:
 	add_child(scene)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_visible_in_tree() and not has_sub_overlay():
+		_menu()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not event.is_echo() and not has_sub_overlay():
 		get_viewport().set_input_as_handled()

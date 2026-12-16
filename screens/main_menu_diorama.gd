@@ -11,6 +11,10 @@ const CHAR_DB = preload("res://core/data/weapons/character_database.gd")
 const WEAPON_DB = preload("res://core/data/weapons/weapon_database.gd")
 
 const ARENA := "res://core/game_arena.tscn"
+const LOADING_SCENE := "res://screens/loading_screen.tscn"
+const LOADING = preload("res://screens/loading_screen.gd")
+const CLICK_SFX_PATH := "res://assets/audio/Items/shovel_dig.wav"
+const START_SFX_PATH := "res://assets/audio/sound pack/WAV Files/SFX/Doors Gates and Chests/Chest Open 1.wav"
 const DIORAMA_DIR := "res://assets/ui/menu/diorama/"
 const TITLE_GRAD_SHADER := preload("res://assets/ui/menu/diorama/shaders/title_bevel_gradient.gdshader")
 
@@ -646,9 +650,11 @@ class OrnateStatsBar extends Control:
 # =============================================================================
 func _ready() -> void:
 	get_tree().paused = false
+	get_tree().set_quit_on_go_back(false)
 	Engine.time_scale = 1.0
 	PREFS.apply()
 	add_child(AUDIO.new())
+	AudioManager.play_music(AudioManager.MAIN_MENU_MUSIC)
 
 	pixel_viewport.size = Vector2i(480, 270)
 	pixel_viewport.snap_2d_transforms_to_pixel = true
@@ -969,6 +975,16 @@ func _build_title_view() -> void:
 	_chronicles_btn = OrnateGothicButton.new("ACHIEVEMENTS", _open_chronicles, "standard", 17)
 	_settings_btn = OrnateGothicButton.new("SETTINGS", _open_settings, "standard", 17)
 	_exit_btn = OrnateGothicButton.new("EXIT", _open_confirm_exit, "standard", 17)
+	# Click sound on the main lobby buttons only (not modal or close buttons)
+	var click_stream: AudioStream = load(CLICK_SFX_PATH) as AudioStream if ResourceLoader.exists(CLICK_SFX_PATH) else null
+	if click_stream != null:
+		var click := AudioStreamPlayer.new()
+		click.stream = click_stream
+		click.bus = &"SFX"
+		click.volume_db = -6.0
+		add_child(click)
+		for b in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
+			b.pressed.connect(click.play)
 
 	for btn in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
 		btn.on_focused_cb = _move_menu_embers_to
@@ -1289,6 +1305,10 @@ func _start() -> void:
 	if launching or _active_modal != null:
 		return
 	launching = true
+	var start_stream: AudioStream = load(START_SFX_PATH) as AudioStream if ResourceLoader.exists(START_SFX_PATH) else null
+	if start_stream != null:
+		AudioManager.play_stream(start_stream, -3.0)
+	AudioManager.stop_music(0.9) # menu music fades to silence over the launch, before the arena loads
 	_set_hero_facing("castle", false)
 	GothicUI.set_subtree_interactive(left_column, false)
 	if _slide_tween and _slide_tween.is_valid():
@@ -1325,7 +1345,8 @@ func _start() -> void:
 	await launch_tw.finished
 
 	GameState.reset_run_stats()
-	UI.switch_scene(get_tree(), ARENA)
+	LOADING.target_path = ARENA
+	UI.switch_scene(get_tree(), LOADING_SCENE)
 
 
 func _animate_view_enter(view: Control) -> void:
@@ -1604,15 +1625,39 @@ func _apply_safe_area() -> void:
 	if not is_instance_valid(safe_margin) or not is_instance_valid(left_column):
 		return
 	var compact := size.y < 640.0
+	var notch_left := 0
+	var notch_right := 0
+	if DisplayServer.get_name() != "headless":
+		var win_sz := Vector2(DisplayServer.window_get_size())
+		var safe := DisplayServer.get_display_safe_area()
+		if win_sz.x > 1.0 and safe.size.x > 0:
+			var sx := size.x / win_sz.x
+			notch_left = clampi(roundi(float(safe.position.x) * sx), 0, 96)
+			notch_right = clampi(roundi(float(win_sz.x - safe.end.x) * sx), 0, 96)
 	left_column.custom_minimum_size.x = clampf(size.x * 0.29, 344.0, 380.0)
-	safe_margin.add_theme_constant_override("margin_left", 24 if compact else 38)
+	safe_margin.add_theme_constant_override("margin_left", (24 if compact else 38) + notch_left)
 	safe_margin.add_theme_constant_override("margin_top", 12 if compact else 20)
-	safe_margin.add_theme_constant_override("margin_right", 24 if compact else 36)
+	safe_margin.add_theme_constant_override("margin_right", (24 if compact else 36) + notch_right)
 	safe_margin.add_theme_constant_override("margin_bottom", 12 if compact else 18)
 
 
 func _is_reduced_motion() -> bool:
 	return String(PREFS.read("comfort", "flash_intensity", "Normal")) == "Reduced"
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST or launching:
+		return
+	if is_instance_valid(_active_modal):
+		if _active_modal.name == "ExitConfirmModal":
+			_active_modal.hide()
+			_active_modal.queue_free()
+			_pop_modal()
+		return
+	if loadout:
+		_back()
+	else:
+		_open_confirm_exit()
 
 
 func _input(event: InputEvent) -> void:

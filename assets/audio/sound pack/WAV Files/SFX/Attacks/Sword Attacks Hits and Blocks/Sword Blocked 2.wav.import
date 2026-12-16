@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://d1k0j6u1shjl7"
+path="res://.godot/imported/Sword Blocked 2.wav-dd5281ee4a0bc8cafbd0dbeca1d13cad.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Attacks/Sword Attacks Hits and Blocks/Sword Blocked 2.wav"
+dest_files=["res://.godot/imported/Sword Blocked 2.wav-dd5281ee4a0bc8cafbd0dbeca1d13cad.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

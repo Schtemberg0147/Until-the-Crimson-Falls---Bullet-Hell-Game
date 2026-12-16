@@ -90,7 +90,7 @@ func _collect(player_node: Node) -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast", 1.25, 1.0)
+		audio.play("sfx_pickup_magnet", 1.0, 1.0)
 
 	_spawn_vacuum_wave(player_node as Node2D)
 	print("[MagnetOrb] Veil Magnet activated! Sweeping %d XP shards across the arena." % swept)

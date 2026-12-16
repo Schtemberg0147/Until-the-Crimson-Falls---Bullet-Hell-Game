@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://do2s7rp47jonr"
+path="res://.godot/imported/Light Torch with Starting Loop 2.wav-d24c0587fd6a1ad1cec71ca5ef3ddb50.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Torch/Light Torch with Starting Loop 2.wav"
+dest_files=["res://.godot/imported/Light Torch with Starting Loop 2.wav-d24c0587fd6a1ad1cec71ca5ef3ddb50.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
