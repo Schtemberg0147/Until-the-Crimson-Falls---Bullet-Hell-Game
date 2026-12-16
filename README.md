@@ -1,3 +1,4 @@
+<img width="992" height="992" alt="Game cover" src="https://github.com/user-attachments/assets/c140b4eb-850e-4423-b036-fff62d3fc81b" />
 # Until the Crimson Falls
 
 A top-down dark fantasy bullet-hell action game built in Godot 4.8. Pick one of three fighters, pair a primary and secondary weapon before dropping into the Obsidian Sanctum, and survive a 15-minute assault (or push into Endless Mode once you clear your first run).
