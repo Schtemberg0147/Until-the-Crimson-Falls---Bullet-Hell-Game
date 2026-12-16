@@ -4,7 +4,7 @@ const UI = preload("res://screens/menu_ui.gd")
 const PREFS = preload("res://screens/screen_preferences.gd")
 const SETTINGS = preload("res://screens/settings_panel.gd")
 const AUDIO = preload("res://screens/screen_audio.gd")
-const MAIN_MENU := "res://screens/main_menu.tscn"
+const MAIN_MENU := "res://screens/main_menu_diorama.tscn"
 
 var _arena: Node
 var _player: Node2D
