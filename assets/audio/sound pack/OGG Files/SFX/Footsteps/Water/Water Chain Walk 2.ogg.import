@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://br1egbu6h04hg"
+path="res://.godot/imported/Water Chain Walk 2.ogg-2eacc6d27979e375ab8c22d79a0511fe.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Footsteps/Water/Water Chain Walk 2.ogg"
+dest_files=["res://.godot/imported/Water Chain Walk 2.ogg-2eacc6d27979e375ab8c22d79a0511fe.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

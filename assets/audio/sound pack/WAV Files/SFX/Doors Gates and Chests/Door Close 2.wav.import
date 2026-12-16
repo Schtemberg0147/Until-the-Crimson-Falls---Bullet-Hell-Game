@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://0y5yc85w37gp"
+path="res://.godot/imported/Door Close 2.wav-624f5fab7f9796ab17bc1bcfa26884b9.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Doors Gates and Chests/Door Close 2.wav"
+dest_files=["res://.godot/imported/Door Close 2.wav-624f5fab7f9796ab17bc1bcfa26884b9.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

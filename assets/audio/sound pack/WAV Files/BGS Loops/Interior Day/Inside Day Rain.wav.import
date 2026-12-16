@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://cubgu7frvesje"
+path="res://.godot/imported/Inside Day Rain.wav-6fa14f40a8f8c5be10dd5ad4ee8e7d1b.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/BGS Loops/Interior Day/Inside Day Rain.wav"
+dest_files=["res://.godot/imported/Inside Day Rain.wav-6fa14f40a8f8c5be10dd5ad4ee8e7d1b.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://5a3xnt2orm51"
+path="res://.godot/imported/Inside Night Rain.wav-737fcaee94d80d6c5fcdaeead5a02a7d.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/BGS Loops/Interior Night/Inside Night Rain.wav"
+dest_files=["res://.godot/imported/Inside Night Rain.wav-737fcaee94d80d6c5fcdaeead5a02a7d.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -58,7 +58,7 @@ func _ready() -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast", 1.18)
+		audio.play("sfx_cast_" + element_type, 1.05)
 
 
 func _physics_process(delta: float) -> void:
@@ -204,7 +204,7 @@ func _trigger_finale() -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast", 0.92, 1.0)
+		audio.play("sfx_spell_impact", 0.92, 1.0)
 	var feel: Node = get_node_or_null("/root/CombatFeel")
 	if feel != null and feel.has_method("shake_radial"):
 		feel.shake_radial(4.5, 0.10)

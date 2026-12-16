@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://drpkp8amiolgv"
+path="res://.godot/imported/Wood Run 3.wav-ffb19f6530300e147149759e68d8f6d3.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Footsteps/Wood/Wood Run 3.wav"
+dest_files=["res://.godot/imported/Wood Run 3.wav-ffb19f6530300e147149759e68d8f6d3.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

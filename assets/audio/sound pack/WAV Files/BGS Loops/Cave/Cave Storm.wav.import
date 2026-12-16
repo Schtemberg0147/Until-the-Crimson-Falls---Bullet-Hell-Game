@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://df2u65qh140gd"
+path="res://.godot/imported/Cave Storm.wav-6f7e5dee21678f440ef25f27d48af90c.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/BGS Loops/Cave/Cave Storm.wav"
+dest_files=["res://.godot/imported/Cave Storm.wav-6f7e5dee21678f440ef25f27d48af90c.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

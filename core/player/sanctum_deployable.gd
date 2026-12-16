@@ -54,8 +54,8 @@ func _ready() -> void:
 	col.shape = shape
 	add_child(col)
 
-	# Shirou's kits are drawn as their slot's element (Fire / Ice / Wind / Lightning), see FormulaVfx.ELEMENT_OF.
-	# The ice burst and the wind blast reach past / short of the zone itself, as their damage does.
+	# Shirou's kit art (FormulaVfx): acid pool, flare burst and lantern, shrapnel canister, ward seal.
+	# The flare burst and the shrapnel blast reach past / short of the zone itself, as their damage does.
 	FormulaVfx.attach(self, deploy_type, radius * (1.15 if deploy_type == "flare" else (0.85 if deploy_type == "shrapnel" else 1.0)), is_charged)
 
 	# The landing hits the camera; a full charge lands far harder.
@@ -81,21 +81,21 @@ func _ready() -> void:
 		if not skip_initial_detonation:
 			call_deferred("_detonate_phosphor_flare")
 	elif deploy_type == "shrapnel":
-		duration = 1.3 if is_charged else 0.45 # long enough for the charged tornado to blow itself out
+		duration = 1.3 if is_charged else 0.45 # long enough for the charged mine to build pressure and blow
 		if not skip_initial_detonation:
 			call_deferred("_detonate_shrapnel_canister")
 
 
 func _get_light_color() -> Color:
 	match deploy_type:
-		"acid", "flask": # fire
-			return Color(1.0, 0.62, 0.32, 1.0)
-		"flare": # ice
-			return Color(0.62, 0.88, 1.0, 1.0)
-		"shrapnel": # wind
-			return Color(0.62, 1.0, 0.80, 1.0)
-		_: # lightning
-			return Color(1.0, 0.92, 0.50, 1.0)
+		"acid", "flask":
+			return Color(0.68, 1.0, 0.62, 1.0)
+		"flare":
+			return Color(1.0, 0.92, 0.60, 1.0)
+		"shrapnel":
+			return Color(1.0, 0.78, 0.45, 1.0)
+		_: # ward
+			return Color(0.72, 1.0, 0.86, 1.0)
 
 
 func _detonate_phosphor_flare() -> void:
@@ -109,7 +109,8 @@ func _detonate_phosphor_flare() -> void:
 			var push: Vector2 = (e.global_position - global_position).normalized()
 			if e is EnemyBase:
 				e.take_damage(tick_damage * 1.85, push, 340.0, is_charged)
-				e.apply_freeze(0.9 if is_charged else 0.6) # the ice burst freezes; bosses only get frost-slowed
+				if not e.is_boss:
+					e.apply_stun(0.85 if is_charged else 0.55) # the phosphor flash blinds
 			elif e.has_method("take_damage"):
 				e.take_damage(tick_damage * 1.85)
 
@@ -145,8 +146,8 @@ func _detonate_shrapnel_canister() -> void:
 		"lifetime": 1.35,
 		"is_charged": is_charged,
 		"is_crit": is_charged,
-		"color": Color("#6effb8"),
-		"element_type": "wind", # flies as Frey's wind crescent art
+		"color": Color("#e0a85c"),
+		"element_type": "shrapnel", # flies as a brass needle (ElementVfx.ORB)
 		"owner_player": owner_player,
 	}
 	pool.spawn_radial_burst(global_position, count, params, randf() * TAU)
@@ -170,7 +171,7 @@ func _physics_process(delta: float) -> void:
 			_tick_timer = 0.45
 			_apply_acid_pool_tick()
 	elif deploy_type == "shrapnel" and is_charged:
-		# Charged wind is a tornado: it drags foes in while it spins, then blows apart in a second volley of blades.
+		# The charged canister is a pressure mine: it drags foes in while it spins and vents, then blows in a second volley of needles.
 		_pull_into_tornado(delta)
 		if not _tornado_burst and _elapsed >= duration - 0.3:
 			_tornado_burst = true
@@ -240,8 +241,8 @@ func _fire_ward_turret() -> void:
 		"proc_depth": 1,
 		"can_refract": false,
 		"lifetime": 1.4,
-		"color": Color("#ffe853"),
-		"element_type": "lightning", # flies as Frey's lightning orb art
+		"color": Color("#4ce8b4"),
+		"element_type": "ward", # flies as a ward bolt (ElementVfx.ORB)
 		"owner_player": owner_player,
 	}
 	pool.spawn_volley(global_position, dir, count, 12.0, params)

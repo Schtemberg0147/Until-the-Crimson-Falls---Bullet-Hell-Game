@@ -146,7 +146,7 @@ func _fire_radial_ring() -> void:
 	for i in range(ring_projectile_count):
 		var angle: float = _phase_offset + step * float(i)
 		var shot_dir: Vector2 = Vector2.from_angle(angle)
-		Projectile.spawn_pooled(tree, global_position + shot_dir * 26.0, shot_dir, ring_projectile_speed, 12.0, 4.0)
+		Projectile.spawn_pooled(tree, global_position + shot_dir * 26.0, shot_dir, ring_projectile_speed, 12.0 * damage_mult, 4.0)
 
 	_phase_offset += step * 0.5
 

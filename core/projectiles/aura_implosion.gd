@@ -130,7 +130,7 @@ func _detonate() -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast", 0.82, 1.5)
+		audio.play("sfx_spell_impact", 0.82, 1.5)
 	var feel: Node = get_node_or_null("/root/CombatFeel")
 	if feel != null and feel.has_method("shake_radial"):
 		feel.shake_radial(6.5, 0.14)

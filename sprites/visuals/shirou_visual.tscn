@@ -18,6 +18,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_n.png" id="bow3_n"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_n.png" id="bow3_move_n"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_n.png" id="bow3_charge_n"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_n.png" id="catalyst_concoction_n"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_n.png" id="transmutation_circle_n"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/idle_ne.png" id="idle_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/walk_ne.png" id="walk_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/dash_ne.png" id="dash_ne"]
@@ -35,6 +37,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_ne.png" id="bow3_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_ne.png" id="bow3_move_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_ne.png" id="bow3_charge_ne"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_ne.png" id="catalyst_concoction_ne"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_ne.png" id="transmutation_circle_ne"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/idle_e.png" id="idle_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/walk_e.png" id="walk_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/dash_e.png" id="dash_e"]
@@ -52,6 +56,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_e.png" id="bow3_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_e.png" id="bow3_move_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_e.png" id="bow3_charge_e"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_e.png" id="catalyst_concoction_e"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_e.png" id="transmutation_circle_e"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/idle_se.png" id="idle_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/walk_se.png" id="walk_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/dash_se.png" id="dash_se"]
@@ -69,6 +75,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_se.png" id="bow3_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_se.png" id="bow3_move_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_se.png" id="bow3_charge_se"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_se.png" id="catalyst_concoction_se"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_se.png" id="transmutation_circle_se"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/idle_s.png" id="idle_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/walk_s.png" id="walk_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/dash_s.png" id="dash_s"]
@@ -86,6 +94,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_s.png" id="bow3_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_s.png" id="bow3_move_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_s.png" id="bow3_charge_s"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_s.png" id="catalyst_concoction_s"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_s.png" id="transmutation_circle_s"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/idle_sw.png" id="idle_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/walk_sw.png" id="walk_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/dash_sw.png" id="dash_sw"]
@@ -103,6 +113,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_sw.png" id="bow3_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_sw.png" id="bow3_move_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_sw.png" id="bow3_charge_sw"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_sw.png" id="catalyst_concoction_sw"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_sw.png" id="transmutation_circle_sw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/idle_w.png" id="idle_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/walk_w.png" id="walk_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/dash_w.png" id="dash_w"]
@@ -120,6 +132,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_w.png" id="bow3_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_w.png" id="bow3_move_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_w.png" id="bow3_charge_w"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_w.png" id="catalyst_concoction_w"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_w.png" id="transmutation_circle_w"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/idle_nw.png" id="idle_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/walk_nw.png" id="walk_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/dash_nw.png" id="dash_nw"]
@@ -137,6 +151,8 @@
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_nw.png" id="bow3_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_move_nw.png" id="bow3_move_nw"]
 [ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/bow3_charge_nw.png" id="bow3_charge_nw"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/catalyst_concoction_nw.png" id="catalyst_concoction_nw"]
+[ext_resource type="Texture2D" path="res://sprites/characters/shirou/combat/transmutation_circle_nw.png" id="transmutation_circle_nw"]
 
 [sub_resource type="AtlasTexture" id="idle_n_0"]
 atlas = ExtResource("idle_n")
@@ -762,6 +778,70 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_n")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="catalyst_concoction_n_0"]
+atlas = ExtResource("catalyst_concoction_n")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_n_1"]
+atlas = ExtResource("catalyst_concoction_n")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_n_2"]
+atlas = ExtResource("catalyst_concoction_n")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_n_3"]
+atlas = ExtResource("catalyst_concoction_n")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_n_4"]
+atlas = ExtResource("catalyst_concoction_n")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_n_5"]
+atlas = ExtResource("catalyst_concoction_n")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_n_6"]
+atlas = ExtResource("catalyst_concoction_n")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_0"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_1"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_2"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_3"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_4"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_5"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_6"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_7"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_n_8"]
+atlas = ExtResource("transmutation_circle_n")
+region = Rect2(2048, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_ne_0"]
 atlas = ExtResource("idle_ne")
 region = Rect2(0, 0, 256, 256)
@@ -1385,6 +1465,70 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_ne_23"]
 atlas = ExtResource("bow3_charge_ne")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_ne_0"]
+atlas = ExtResource("catalyst_concoction_ne")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_ne_1"]
+atlas = ExtResource("catalyst_concoction_ne")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_ne_2"]
+atlas = ExtResource("catalyst_concoction_ne")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_ne_3"]
+atlas = ExtResource("catalyst_concoction_ne")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_ne_4"]
+atlas = ExtResource("catalyst_concoction_ne")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_ne_5"]
+atlas = ExtResource("catalyst_concoction_ne")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_ne_6"]
+atlas = ExtResource("catalyst_concoction_ne")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_0"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_1"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_2"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_3"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_4"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_5"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_6"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_7"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_ne_8"]
+atlas = ExtResource("transmutation_circle_ne")
+region = Rect2(2048, 0, 256, 256)
 
 [sub_resource type="AtlasTexture" id="idle_e_0"]
 atlas = ExtResource("idle_e")
@@ -2010,6 +2154,70 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_e")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="catalyst_concoction_e_0"]
+atlas = ExtResource("catalyst_concoction_e")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_e_1"]
+atlas = ExtResource("catalyst_concoction_e")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_e_2"]
+atlas = ExtResource("catalyst_concoction_e")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_e_3"]
+atlas = ExtResource("catalyst_concoction_e")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_e_4"]
+atlas = ExtResource("catalyst_concoction_e")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_e_5"]
+atlas = ExtResource("catalyst_concoction_e")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_e_6"]
+atlas = ExtResource("catalyst_concoction_e")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_0"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_1"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_2"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_3"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_4"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_5"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_6"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_7"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_e_8"]
+atlas = ExtResource("transmutation_circle_e")
+region = Rect2(2048, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_se_0"]
 atlas = ExtResource("idle_se")
 region = Rect2(0, 0, 256, 256)
@@ -2633,6 +2841,70 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_se_23"]
 atlas = ExtResource("bow3_charge_se")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_se_0"]
+atlas = ExtResource("catalyst_concoction_se")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_se_1"]
+atlas = ExtResource("catalyst_concoction_se")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_se_2"]
+atlas = ExtResource("catalyst_concoction_se")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_se_3"]
+atlas = ExtResource("catalyst_concoction_se")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_se_4"]
+atlas = ExtResource("catalyst_concoction_se")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_se_5"]
+atlas = ExtResource("catalyst_concoction_se")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_se_6"]
+atlas = ExtResource("catalyst_concoction_se")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_0"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_1"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_2"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_3"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_4"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_5"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_6"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_7"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_se_8"]
+atlas = ExtResource("transmutation_circle_se")
+region = Rect2(2048, 0, 256, 256)
 
 [sub_resource type="AtlasTexture" id="idle_s_0"]
 atlas = ExtResource("idle_s")
@@ -3258,6 +3530,70 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_s")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="catalyst_concoction_s_0"]
+atlas = ExtResource("catalyst_concoction_s")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_s_1"]
+atlas = ExtResource("catalyst_concoction_s")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_s_2"]
+atlas = ExtResource("catalyst_concoction_s")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_s_3"]
+atlas = ExtResource("catalyst_concoction_s")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_s_4"]
+atlas = ExtResource("catalyst_concoction_s")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_s_5"]
+atlas = ExtResource("catalyst_concoction_s")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_s_6"]
+atlas = ExtResource("catalyst_concoction_s")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_0"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_1"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_2"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_3"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_4"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_5"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_6"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_7"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_s_8"]
+atlas = ExtResource("transmutation_circle_s")
+region = Rect2(2048, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_sw_0"]
 atlas = ExtResource("idle_sw")
 region = Rect2(0, 0, 256, 256)
@@ -3881,6 +4217,70 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_sw_23"]
 atlas = ExtResource("bow3_charge_sw")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_sw_0"]
+atlas = ExtResource("catalyst_concoction_sw")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_sw_1"]
+atlas = ExtResource("catalyst_concoction_sw")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_sw_2"]
+atlas = ExtResource("catalyst_concoction_sw")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_sw_3"]
+atlas = ExtResource("catalyst_concoction_sw")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_sw_4"]
+atlas = ExtResource("catalyst_concoction_sw")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_sw_5"]
+atlas = ExtResource("catalyst_concoction_sw")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_sw_6"]
+atlas = ExtResource("catalyst_concoction_sw")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_0"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_1"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_2"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_3"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_4"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_5"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_6"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_7"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_sw_8"]
+atlas = ExtResource("transmutation_circle_sw")
+region = Rect2(2048, 0, 256, 256)
 
 [sub_resource type="AtlasTexture" id="idle_w_0"]
 atlas = ExtResource("idle_w")
@@ -4506,6 +4906,70 @@ region = Rect2(512, 1280, 256, 256)
 atlas = ExtResource("bow3_charge_w")
 region = Rect2(768, 1280, 256, 256)
 
+[sub_resource type="AtlasTexture" id="catalyst_concoction_w_0"]
+atlas = ExtResource("catalyst_concoction_w")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_w_1"]
+atlas = ExtResource("catalyst_concoction_w")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_w_2"]
+atlas = ExtResource("catalyst_concoction_w")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_w_3"]
+atlas = ExtResource("catalyst_concoction_w")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_w_4"]
+atlas = ExtResource("catalyst_concoction_w")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_w_5"]
+atlas = ExtResource("catalyst_concoction_w")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_w_6"]
+atlas = ExtResource("catalyst_concoction_w")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_0"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_1"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_2"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_3"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_4"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_5"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_6"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_7"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_w_8"]
+atlas = ExtResource("transmutation_circle_w")
+region = Rect2(2048, 0, 256, 256)
+
 [sub_resource type="AtlasTexture" id="idle_nw_0"]
 atlas = ExtResource("idle_nw")
 region = Rect2(0, 0, 256, 256)
@@ -5129,6 +5593,70 @@ region = Rect2(512, 1280, 256, 256)
 [sub_resource type="AtlasTexture" id="bow3_charge_nw_23"]
 atlas = ExtResource("bow3_charge_nw")
 region = Rect2(768, 1280, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_nw_0"]
+atlas = ExtResource("catalyst_concoction_nw")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_nw_1"]
+atlas = ExtResource("catalyst_concoction_nw")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_nw_2"]
+atlas = ExtResource("catalyst_concoction_nw")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_nw_3"]
+atlas = ExtResource("catalyst_concoction_nw")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_nw_4"]
+atlas = ExtResource("catalyst_concoction_nw")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_nw_5"]
+atlas = ExtResource("catalyst_concoction_nw")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="catalyst_concoction_nw_6"]
+atlas = ExtResource("catalyst_concoction_nw")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_0"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(0, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_1"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(256, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_2"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(512, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_3"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(768, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_4"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(1024, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_5"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(1280, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_6"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(1536, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_7"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(1792, 0, 256, 256)
+
+[sub_resource type="AtlasTexture" id="transmutation_circle_nw_8"]
+atlas = ExtResource("transmutation_circle_nw")
+region = Rect2(2048, 0, 256, 256)
 
 [sub_resource type="SpriteFrames" id="frames"]
 animations = [{
@@ -5775,6 +6303,64 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("catalyst_concoction_n_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_n_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_n_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_n_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_n_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_n_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_n_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_n",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_n_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_n",
+"speed": 16.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_ne_0")
 }, {
 "duration": 1.0,
@@ -6413,6 +6999,64 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_ne",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_ne_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_ne_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_ne_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_ne_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_ne_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_ne_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_ne_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_ne",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_ne_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_ne",
+"speed": 16.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -7057,6 +7701,64 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("catalyst_concoction_e_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_e_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_e_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_e_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_e_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_e_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_e_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_e",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_e_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_e",
+"speed": 16.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_se_0")
 }, {
 "duration": 1.0,
@@ -7695,6 +8397,64 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_se",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_se_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_se_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_se_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_se_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_se_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_se_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_se_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_se",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_se_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_se",
+"speed": 16.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -8339,6 +9099,64 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("catalyst_concoction_s_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_s_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_s_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_s_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_s_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_s_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_s_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_s",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_s_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_s",
+"speed": 16.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_sw_0")
 }, {
 "duration": 1.0,
@@ -8977,6 +9795,64 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_sw",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_sw_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_sw_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_sw_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_sw_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_sw_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_sw_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_sw_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_sw",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_sw_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_sw",
+"speed": 16.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -9621,6 +10497,64 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("catalyst_concoction_w_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_w_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_w_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_w_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_w_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_w_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_w_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_w",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_w_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_w",
+"speed": 16.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": SubResource("idle_nw_0")
 }, {
 "duration": 1.0,
@@ -10259,6 +11193,64 @@ animations = [{
 "loop": false,
 "name": &"bow3_charge_nw",
 "speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_nw_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_nw_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_nw_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_nw_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_nw_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_nw_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("catalyst_concoction_nw_6")
+}],
+"loop": false,
+"name": &"catalyst_concoction_nw",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_5")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_6")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_7")
+}, {
+"duration": 1.0,
+"texture": SubResource("transmutation_circle_nw_8")
+}],
+"loop": false,
+"name": &"transmutation_circle_nw",
+"speed": 16.0
 }]
 
 [node name="ShirouVisual" type="Node2D"]

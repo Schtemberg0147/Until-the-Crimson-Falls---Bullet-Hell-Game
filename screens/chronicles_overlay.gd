@@ -97,6 +97,8 @@ class ChronicleRow extends Button:
 		)
 		mouse_exited.connect(func() -> void:
 			_hovered = false
+			if has_focus():
+				release_focus() # hover lent the focus; give it back when the mouse leaves
 			queue_redraw()
 		)
 

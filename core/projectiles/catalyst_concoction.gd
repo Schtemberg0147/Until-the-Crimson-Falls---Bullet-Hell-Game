@@ -2,10 +2,10 @@ class_name CatalystConcoction
 extends Node2D
 
 const FORMULA_COLORS: Dictionary = {
-	"acid": Color("#ff6b2b"),
-	"flare": Color("#5ce1ff"),
-	"shrapnel": Color("#6effb8"),
-	"ward": Color("#ffe853"),
+	"acid": Color("#6be85a"),
+	"flare": Color("#ffd24c"),
+	"shrapnel": Color("#e0a85c"),
+	"ward": Color("#4ce8b4"),
 }
 
 var start_pos: Vector2 = Vector2.ZERO
@@ -59,6 +59,7 @@ func _ready() -> void:
 	_flask_sprite.hframes = FormulaVfx.FLASK_FRAMES
 	_flask_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_flask_sprite.material = mat
+	_flask_sprite.scale = Vector2.ONE * 1.5 # the oversized catalyst vessel
 	_flask_node.add_child(_flask_sprite)
 
 	_trail_points.append(start_pos)
@@ -97,7 +98,7 @@ func _detonate() -> void:
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast" if formula == "ward" else "sfx_flask_shatter", 0.86, 1.5)
+		audio.play("sfx_formula_" + formula, 0.86, 1.5)
 	var feel: Node = get_node_or_null("/root/CombatFeel")
 	if feel != null and feel.has_method("shake_radial"):
 		feel.shake_radial(5.0, 0.12)
@@ -185,7 +186,7 @@ func _detonate() -> void:
 					"lifetime": 1.45,
 					"is_charged": true,
 					"is_crit": true,
-					"element_type": "wind",
+					"element_type": "shrapnel", # flies as a brass needle (ElementVfx.ORB)
 					"color": col,
 					"owner_player": owner_player,
 				}

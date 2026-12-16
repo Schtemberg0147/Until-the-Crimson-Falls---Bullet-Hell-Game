@@ -12,6 +12,10 @@ const WEAPON_DB = preload("res://core/data/weapons/weapon_database.gd")
 
 const ART := "res://screens/assets/menu/"
 const ARENA := "res://core/game_arena.tscn"
+const LOADING_SCENE := "res://screens/loading_screen.tscn"
+const LOADING = preload("res://screens/loading_screen.gd")
+const CLICK_SFX: AudioStream = preload("res://assets/audio/Items/shovel_dig.wav")
+const START_SFX: AudioStream = preload("res://assets/audio/sound pack/WAV Files/SFX/Doors Gates and Chests/Chest Open 1.wav")
 
 const SLOT_HEADINGS := {
 	"frey": ["SWORD", "BOW"],
@@ -37,6 +41,7 @@ const STAGE_GROUNDING := {
 @onready var stage: Node2D = $CharacterStage
 @onready var stage_sprite: Sprite2D = $CharacterStage/StageSprite
 @onready var endless_background: TextureRect = $Courtyard/EndlessBackground
+@onready var normal_background: TextureRect = $Courtyard/NormalBackground
 @onready var animator: AnimationPlayer = $CharacterStage/AnimationPlayer
 
 var _stage_textures: Dictionary = {}
@@ -84,6 +89,8 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	PREFS.apply()
 	add_child(AUDIO.new())
+	AudioManager.play_music(AudioManager.MAIN_MENU_MUSIC)
+	_apply_background_ambience()
 
 	_characters = CHAR_DB.get_all_characters()
 	for char_data in _characters:
@@ -140,7 +147,16 @@ func _build_title_buttons() -> void:
 	_exit_btn = GothicUI.GothicButton.new("EXIT", _open_confirm_exit, "standard", true)
 
 	var buttons: Array[GothicUI.GothicButton] = [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]
+	var click := get_node_or_null("ClickSfx") as AudioStreamPlayer
+	if click == null:
+		click = AudioStreamPlayer.new()
+		click.name = "ClickSfx"
+		click.stream = CLICK_SFX
+		click.bus = &"SFX"
+		click.volume_db = -6.0
+		add_child(click)
 	for btn in buttons:
+		btn.pressed.connect(click.play) # title-screen buttons only; modal and back buttons stay as they were
 		btn.custom_minimum_size = Vector2(332, 52)
 		btn.add_theme_font_size_override("font_size", 19)
 		menu_stack.add_child(btn)
@@ -506,6 +522,7 @@ func _start() -> void:
 	if launching or _active_modal != null:
 		return
 	launching = true
+	AudioManager.play_stream(START_SFX, -3.0)
 	GothicUI.set_subtree_interactive(main_layout, false)
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
@@ -515,6 +532,7 @@ func _start() -> void:
 	animator.play("leap_to_castle")
 	var reduced := _is_reduced_motion()
 	var dur := 0.24 if reduced else 0.60
+	AudioManager.stop_music(dur + 0.2) # menu music fades to silence over the leap, before the arena loads
 	var leap := create_tween().set_parallel(true)
 	leap.tween_property(main_layout, "modulate:a", 0.0, 0.15 if reduced else 0.22)
 	if not reduced:
@@ -523,7 +541,8 @@ func _start() -> void:
 	leap.tween_property($Blackout, "modulate:a", 1.0, 0.18 if reduced else 0.26).set_delay(0.08 if reduced else 0.44)
 	await leap.finished
 	GameState.reset_run_stats()
-	UI.switch_scene(get_tree(), ARENA)
+	LOADING.target_path = ARENA # the loading screen streams the arena in on a background thread
+	UI.switch_scene(get_tree(), LOADING_SCENE)
 
 
 func _layout_stage_for_launch() -> void:
@@ -672,6 +691,18 @@ func _apply_safe_area() -> void:
 	safe_area_margin.add_theme_constant_override("margin_top", top_pad)
 	safe_area_margin.add_theme_constant_override("margin_right", right_pad)
 	safe_area_margin.add_theme_constant_override("margin_bottom", bottom_pad)
+
+
+func _apply_background_ambience() -> void:
+	# Swaying banners, sparkling crystals and drifting fog on the painted courtyard (off with Reduced motion)
+	if _is_reduced_motion():
+		return
+	var shader: Shader = load(ART + "backgrounds/menu_bg_ambient.gdshader")
+	for pair in [[normal_background, Color(0.62, 0.68, 0.80)], [endless_background, Color(0.78, 0.36, 0.36)]]:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("fog_color", pair[1])
+		(pair[0] as TextureRect).material = mat
 
 
 func _is_reduced_motion() -> bool:

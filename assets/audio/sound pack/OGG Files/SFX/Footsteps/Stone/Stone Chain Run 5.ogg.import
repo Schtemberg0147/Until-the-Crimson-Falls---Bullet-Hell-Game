@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://bjanhmdl0a2my"
+path="res://.godot/imported/Stone Chain Run 5.ogg-435b520794ef9efcf8fdb705f23ae97c.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Footsteps/Stone/Stone Chain Run 5.ogg"
+dest_files=["res://.godot/imported/Stone Chain Run 5.ogg-435b520794ef9efcf8fdb705f23ae97c.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

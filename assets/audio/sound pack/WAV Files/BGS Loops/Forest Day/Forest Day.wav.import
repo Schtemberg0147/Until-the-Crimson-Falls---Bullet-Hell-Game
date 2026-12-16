@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://8r547bkwhm32"
+path="res://.godot/imported/Forest Day.wav-24b33a4555a6ef40e76977ccd85dda7e.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/BGS Loops/Forest Day/Forest Day.wav"
+dest_files=["res://.godot/imported/Forest Day.wav-24b33a4555a6ef40e76977ccd85dda7e.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
