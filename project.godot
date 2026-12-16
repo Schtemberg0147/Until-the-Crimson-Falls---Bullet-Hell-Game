@@ -425,8 +425,6 @@ element_prev={
 
 [input_devices]
 
-pointing/emulate_mouse_from_touch=true
-pointing/emulate_touch_from_mouse=false
 joypads/ignore_joypad_on_unfocused_application=true
 
 [layer_names]
@@ -444,9 +442,10 @@ joypads/ignore_joypad_on_unfocused_application=true
 
 [rendering]
 
+environment/defaults/default_clear_color=Color(0.027, 0.024, 0.043, 1)
 textures/canvas_textures/default_texture_filter=0
-textures/vram_compression/import_etc2_astc=true
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/multi_bounce_occlusion/enabled=true
