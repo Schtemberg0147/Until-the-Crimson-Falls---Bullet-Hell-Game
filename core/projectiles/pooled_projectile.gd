@@ -325,7 +325,7 @@ func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
 	if not active:
 		return
 	var proj_r: float = (_circle_shape.radius if _circle_shape != null else 9.5) * clampf(size_scale, 0.65, 2.4) + 5.0
-	var first_enemy: EnemyBase = null
+	var first_target: Node2D = null
 	var first_t: float = 2.0
 	var multi_hit: bool = false
 
@@ -349,15 +349,15 @@ func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
 			var wr := Rect2(cx - half_x, cy - half_y, half_x * 2.0, half_y * 2.0)
 			var closest_t: float = _segment_intersects_rect_t(from_pos, to_pos, wr)
 			if closest_t >= 0.0:
-				if first_enemy == null:
-					first_enemy = e
+				if first_target == null:
+					first_target = e
 					first_t = closest_t
 				else:
 					if not multi_hit:
 						multi_hit = true
 						_sweep_hits.clear()
-						_sweep_hits.append({"enemy": first_enemy, "t": first_t})
-					_sweep_hits.append({"enemy": e, "t": closest_t})
+						_sweep_hits.append({"target": first_target, "t": first_t})
+					_sweep_hits.append({"target": e, "t": closest_t})
 	else:
 		for n in get_tree().get_nodes_in_group("enemies"):
 			var e := n as EnemyBase
@@ -374,20 +374,46 @@ func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
 			var wr := Rect2(cx - half_x, cy - half_y, half_x * 2.0, half_y * 2.0)
 			var closest_t: float = _segment_intersects_rect_t(from_pos, to_pos, wr)
 			if closest_t >= 0.0:
-				if first_enemy == null:
-					first_enemy = e
+				if first_target == null:
+					first_target = e
 					first_t = closest_t
 				else:
 					if not multi_hit:
 						multi_hit = true
 						_sweep_hits.clear()
-						_sweep_hits.append({"enemy": first_enemy, "t": first_t})
-					_sweep_hits.append({"enemy": e, "t": closest_t})
+						_sweep_hits.append({"target": first_target, "t": first_t})
+					_sweep_hits.append({"target": e, "t": closest_t})
 
-	if first_enemy == null:
+	var tree := get_tree()
+	if tree != null:
+		for n in tree.get_nodes_in_group("destructible_props"):
+			var prop := n as Node2D
+			if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+				continue
+			if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+				continue
+			if _hit_ids.has(prop.get_instance_id()):
+				continue
+			var base_wr: Rect2 = prop.get_hurt_world_rect() if prop.has_method("get_hurt_world_rect") else Rect2(prop.global_position - Vector2(24.0, 24.0), Vector2(48.0, 48.0))
+			var wr: Rect2 = base_wr.grow(proj_r)
+			if wr.end.x < min_pt.x or wr.position.x > max_pt.x or wr.end.y < min_pt.y or wr.position.y > max_pt.y:
+				continue
+			var closest_t: float = _segment_intersects_rect_t(from_pos, to_pos, wr)
+			if closest_t >= 0.0:
+				if first_target == null:
+					first_target = prop
+					first_t = closest_t
+				else:
+					if not multi_hit:
+						multi_hit = true
+						_sweep_hits.clear()
+						_sweep_hits.append({"target": first_target, "t": first_t})
+					_sweep_hits.append({"target": prop, "t": closest_t})
+
+	if first_target == null:
 		return
 	if not multi_hit:
-		_on_body_entered(first_enemy)
+		_on_body_entered(first_target)
 		return
 	_sweep_hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["t"]) < float(b["t"])
@@ -395,9 +421,9 @@ func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
 	for entry in _sweep_hits:
 		if not active:
 			break
-		var target_enemy := entry["enemy"] as Node2D
-		if is_instance_valid(target_enemy):
-			_on_body_entered(target_enemy)
+		var target_node := entry["target"] as Node2D
+		if is_instance_valid(target_node):
+			_on_body_entered(target_node)
 
 
 static func _segment_intersects_rect_t(a: Vector2, b: Vector2, rect: Rect2) -> float:
@@ -450,11 +476,20 @@ func _on_area_entered(area: Area2D) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if not active:
 		return
-	if body is CollisionObject2D and (body.collision_layer & LAYER_WORLD) != 0:
-		deactivate()
-		return
-	if not (body is CollisionObject2D) or (body.collision_layer & LAYER_ENEMIES) == 0:
-		return
+	if body.has_method("get_prop_root"):
+		body = body.get_prop_root()
+		if not is_instance_valid(body):
+			return
+	var is_destructible: bool = body.is_in_group("destructible_props")
+	if is_destructible:
+		if body.has_method("is_destructible_intact") and not body.is_destructible_intact():
+			return
+	else:
+		if body is CollisionObject2D and (body.collision_layer & LAYER_WORLD) != 0:
+			deactivate()
+			return
+		if not (body is CollisionObject2D) or (body.collision_layer & LAYER_ENEMIES) == 0:
+			return
 
 	var bid: int = body.get_instance_id()
 	if _hit_ids.has(bid):
@@ -577,6 +612,17 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 			elif aoe_blast_type == "lightning":
 				if e is EnemyBase and not e.is_boss and is_charged:
 					e.apply_stun(0.30)
+
+	var tree := get_tree()
+	if tree != null:
+		for n in tree.get_nodes_in_group("destructible_props"):
+			var prop := n as Node2D
+			if prop == null or prop == primary_body or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+				continue
+			if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+				continue
+			if prop.global_position.distance_squared_to(center) <= r_sq and prop.has_method("take_damage"):
+				prop.take_damage(splash_dmg)
 
 
 func _find_nearest_enemy(max_range: float) -> Node2D:

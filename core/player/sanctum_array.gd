@@ -175,6 +175,26 @@ func _process_tether_burns(points: Array[Vector2]) -> void:
 			if node.has_method("apply_burn"):
 				node.apply_burn(18.0, 3.0)
 
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		var pid: int = prop.get_instance_id()
+		if _enemy_cooldowns.has(pid):
+			continue
+		var ppos: Vector2 = prop.global_position
+		var hit_prop: bool = false
+		for i in range(edge_count):
+			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(ppos, points[i], points[(i + 1) % points.size()])
+			if ppos.distance_to(closest) <= TETHER_WIDTH_CHECK + 16.0:
+				hit_prop = true
+				break
+		if hit_prop and prop.has_method("take_damage"):
+			_enemy_cooldowns[pid] = TETHER_TICK_COOLDOWN
+			prop.take_damage(tick_dmg)
+
 
 func _erase_bullets_in_polygon(poly: PackedVector2Array) -> void:
 	var proj_container: Node = get_tree().get_first_node_in_group("projectiles_container")

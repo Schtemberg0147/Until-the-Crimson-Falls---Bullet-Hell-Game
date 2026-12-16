@@ -113,6 +113,14 @@ func _detonate_phosphor_flare() -> void:
 					e.apply_stun(0.85 if is_charged else 0.55) # the phosphor flash blinds
 			elif e.has_method("take_damage"):
 				e.take_damage(tick_damage * 1.85)
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop.global_position.distance_squared_to(global_position) <= r_sq and prop.has_method("take_damage"):
+			prop.take_damage(tick_damage * 1.85)
 
 
 func _detonate_shrapnel_canister() -> void:

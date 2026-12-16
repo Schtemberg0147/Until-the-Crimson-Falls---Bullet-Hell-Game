@@ -94,14 +94,23 @@ func _on_body_entered(body: Node2D) -> void:
 	if _consumed:
 		return
 
-	if body is CollisionObject2D and (body.collision_layer & LAYER_WORLD) != 0:
+	if body.has_method("get_prop_root"):
+		body = body.get_prop_root()
+		if not is_instance_valid(body):
+			return
+
+	var is_destructible: bool = body.is_in_group("destructible_props")
+	if is_destructible:
+		if body.has_method("is_destructible_intact") and not body.is_destructible_intact():
+			return
+	elif body is CollisionObject2D and (body.collision_layer & LAYER_WORLD) != 0:
 		_consume()
 		return
 
 	if body in _hit_bodies:
 		return
 
-	if body is CollisionObject2D and (body.collision_layer & LAYER_ENEMIES) != 0:
+	if is_destructible or (body is CollisionObject2D and (body.collision_layer & LAYER_ENEMIES) != 0):
 		_hit_bodies.append(body)
 		_apply_element_hit(body)
 

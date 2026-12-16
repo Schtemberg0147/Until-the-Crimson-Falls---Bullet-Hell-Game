@@ -1,4 +1,8 @@
-extends StaticBody2D
+extends AnimatableBody2D
+
+
+func get_prop_root() -> Node2D:
+	return get_parent() as Node2D
 
 
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:

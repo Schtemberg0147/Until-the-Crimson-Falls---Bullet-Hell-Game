@@ -15,7 +15,7 @@ var is_freed: bool = false
 
 @onready var shadow_sprite: Sprite2D = $ShadowSprite
 @onready var base_collision: CollisionShape2D = $BaseCollision
-@onready var pod_hitbox: StaticBody2D = $PodHitbox
+@onready var pod_hitbox: AnimatableBody2D = $PodHitbox
 @onready var hitbox_collision: CollisionShape2D = $PodHitbox/HitboxCollision
 @onready var intact_visual: Node2D = $IntactVisual
 @onready var broken_visual: Node2D = $BrokenVisual
@@ -33,19 +33,22 @@ var _last_swing_counter: int = -1
 
 
 func _ready() -> void:
-	collision_layer = 5 # Bit 1 (world) + Bit 3 (enemies)
+	collision_layer = 1 # Bit 1 (world) only; PodHitbox (AnimatableBody2D) owns Bit 3 (enemies)
 	collision_mask = 0
 	if is_in_group("enemies"):
 		remove_from_group("enemies")
 	if not is_in_group("seraphim_pods"):
 		add_to_group("seraphim_pods")
+	if not is_in_group("destructible_props"):
+		add_to_group("destructible_props")
 
 	current_hp = max_hp
 	is_freed = false
 
 	if is_instance_valid(pod_hitbox):
-		pod_hitbox.collision_layer = 4 # Bit 3 (enemies) only so incoming arrows hit before world stop
+		pod_hitbox.collision_layer = 4 # Bit 3 (enemies) only so incoming arrows & monitorable=false areas detect it
 		pod_hitbox.collision_mask = 0
+		pod_hitbox.sync_to_physics = false
 		if pod_hitbox.is_in_group("enemies"):
 			pod_hitbox.remove_from_group("enemies")
 
@@ -73,6 +76,14 @@ func _process(delta: float) -> void:
 		_captive_wisp_node.position.y = -24.0 + sin(_pulse_time * 3.8) * 3.0
 
 
+func is_destructible_intact() -> bool:
+	return not is_freed
+
+
+func get_hurt_world_rect() -> Rect2:
+	return Rect2(global_position + Vector2(-26.0, -47.0), Vector2(52.0, 74.0))
+
+
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:
 	_receive_damage_from(amount, knockback_dir, knockback_force, "root")
 
@@ -85,7 +96,9 @@ func _receive_damage_from(amount: float, _knockback_dir: Vector2, _knockback_for
 	var player_node: Node = get_tree().get_first_node_in_group("player") if get_tree() != null else null
 	var is_melee_swing: bool = is_instance_valid(player_node) and player_node.get("_is_attacking") == true
 	var swing_idx: int = int(player_node.get("swing_counter")) if is_instance_valid(player_node) and "swing_counter" in player_node else -1
-	if is_melee_swing and source_tag != _last_hit_source and cur_frame == _last_hit_frame and swing_idx == _last_swing_counter:
+	if is_melee_swing and swing_idx >= 0 and source_tag != _last_hit_source and swing_idx == _last_swing_counter:
+		return
+	if source_tag != _last_hit_source and cur_frame == _last_hit_frame:
 		return
 
 	_last_hit_frame = cur_frame

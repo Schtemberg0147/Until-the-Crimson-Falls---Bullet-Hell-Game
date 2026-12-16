@@ -269,6 +269,14 @@ func _splash_enemies(
 			elif stun_dur > 0.0 and not bool(e.get("is_boss")) and e.has_method("apply_stun"):
 				e.apply_stun(stun_dur)
 		ult_sum += 3.0
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop.global_position.distance_squared_to(center) <= r_sq and prop.has_method("take_damage"):
+			prop.take_damage(dmg)
 	return minf(15.0, ult_sum)
 
 
