@@ -1,52 +1,42 @@
 class_name FormulaVfx
 extends Sprite2D
-## Shirou's elemental right-click art (vfx/source/build_formulas.py).
+## Shirou's right-click art, one set per kit: Acid, Flare, Shrapnel, Ward (vfx/source/build_formulas.py).
 ## throw() flies the flask (quick) or the bomb (full charge), attach() puts the landing and the looping zone on a
 ## deployable, charge_aura() / clear_aura() keep the charge-up round Shirou while the throw is held.
 
-## Shirou's kits keep their ids for the mechanics; each is drawn as the element on its slot.
-const ELEMENT_OF := {"acid": "fire", "flask": "fire", "flare": "ice", "shrapnel": "wind", "ward": "lightning"}
 const SHEETS := {
-	"fire": preload("res://sprites/vfx/formulas/fire_flask.png"),
-	"fire_charged": preload("res://sprites/vfx/formulas/fire_charged_flask.png"),
-	"ice": preload("res://sprites/vfx/formulas/ice_flask.png"),
-	"ice_charged": preload("res://sprites/vfx/formulas/ice_charged_flask.png"),
-	"wind": preload("res://sprites/vfx/formulas/wind_flask.png"),
-	"wind_charged": preload("res://sprites/vfx/formulas/wind_charged_flask.png"),
-	"lightning": preload("res://sprites/vfx/formulas/lightning_flask.png"),
-	"lightning_charged": preload("res://sprites/vfx/formulas/lightning_charged_flask.png"),
+	"acid": preload("res://sprites/vfx/formulas/acid_flask.png"), "acid_charged": preload("res://sprites/vfx/formulas/acid_charged_flask.png"),
+	"flare": preload("res://sprites/vfx/formulas/flare_flask.png"), "flare_charged": preload("res://sprites/vfx/formulas/flare_charged_flask.png"),
+	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_flask.png"), "shrapnel_charged": preload("res://sprites/vfx/formulas/shrapnel_charged_flask.png"),
+	"ward": preload("res://sprites/vfx/formulas/ward_flask.png"), "ward_charged": preload("res://sprites/vfx/formulas/ward_charged_flask.png"),
 }
 const ZONE := {
-	"fire": preload("res://sprites/vfx/formulas/fire_zone.png"),
-	"fire_charged": preload("res://sprites/vfx/formulas/fire_charged_zone.png"),
-	"ice": preload("res://sprites/vfx/formulas/ice_zone.png"),
-	"ice_charged": preload("res://sprites/vfx/formulas/ice_charged_zone.png"),
-	"wind": preload("res://sprites/vfx/formulas/wind_zone.png"),
-	"wind_charged": preload("res://sprites/vfx/formulas/wind_charged_zone.png"),
-	"lightning": preload("res://sprites/vfx/formulas/lightning_zone.png"),
-	"lightning_charged": preload("res://sprites/vfx/formulas/lightning_charged_zone.png"),
+	"acid": preload("res://sprites/vfx/formulas/acid_zone.png"), "acid_charged": preload("res://sprites/vfx/formulas/acid_charged_zone.png"),
+	"flare": preload("res://sprites/vfx/formulas/flare_zone.png"), "flare_charged": preload("res://sprites/vfx/formulas/flare_charged_zone.png"),
+	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_zone.png"), "shrapnel_charged": preload("res://sprites/vfx/formulas/shrapnel_charged_zone.png"),
+	"ward": preload("res://sprites/vfx/formulas/ward_zone.png"), "ward_charged": preload("res://sprites/vfx/formulas/ward_charged_zone.png"),
 }
 const AURA := {
-	"fire": preload("res://sprites/vfx/formulas/fire_aura.png"),
-	"ice": preload("res://sprites/vfx/formulas/ice_aura.png"),
-	"wind": preload("res://sprites/vfx/formulas/wind_aura.png"),
-	"lightning": preload("res://sprites/vfx/formulas/lightning_aura.png"),
+	"acid": preload("res://sprites/vfx/formulas/acid_aura.png"),
+	"flare": preload("res://sprites/vfx/formulas/flare_aura.png"),
+	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_aura.png"),
+	"ward": preload("res://sprites/vfx/formulas/ward_aura.png"),
 }
 const FLASK_FRAMES := 6
 const AURA_FRAMES := 6
 ## Landing frames, then loop frames (0: the zone only bursts).
 const ZONE_FRAMES := {
-	"fire": [8, 6], "ice": [8, 6], "wind": [8, 0], "lightning": [8, 6],
-	"fire_charged": [8, 6], "ice_charged": [8, 6], "wind_charged": [20, 0], "lightning_charged": [8, 6],
+	"acid": [8, 6], "flare": [8, 6], "shrapnel": [8, 0], "ward": [8, 6],
+	"acid_charged": [8, 6], "flare_charged": [8, 6], "shrapnel_charged": [20, 0], "ward_charged": [8, 6],
 }
 ## How far each zone's art reaches in sheet pixels, so it can be scaled to the deployable's radius.
 const REACH := {
-	"fire": 80.0, "ice": 82.0, "wind": 80.0, "lightning": 80.0,
-	"fire_charged": 90.0, "ice_charged": 90.0, "wind_charged": 80.0, "lightning_charged": 92.0,
+	"acid": 76.0, "flare": 84.0, "shrapnel": 84.0, "ward": 78.0,
+	"acid_charged": 104.0, "flare_charged": 110.0, "shrapnel_charged": 100.0, "ward_charged": 100.0,
 }
 const FPS := {
-	"fire": 14.0, "ice": 12.0, "wind": 18.0, "lightning": 16.0,
-	"fire_charged": 13.0, "ice_charged": 12.0, "wind_charged": 16.0, "lightning_charged": 15.0,
+	"acid": 12.0, "flare": 16.0, "shrapnel": 18.0, "ward": 12.0,
+	"acid_charged": 12.0, "flare_charged": 15.0, "shrapnel_charged": 16.0, "ward_charged": 12.0,
 }
 const AURA_NAME := &"FormulaChargeAura"
 
@@ -65,8 +55,9 @@ static func _get_unshaded_mat() -> CanvasItemMaterial:
 	return _unshaded_mat
 
 
+## "flask" is the old name of acid; anything unknown falls back to acid too.
 static func key_of(formula: String) -> String:
-	return ELEMENT_OF.get(formula, formula if AURA.has(formula) else "fire")
+	return formula if AURA.has(formula) else "acid"
 
 
 ## Flies the flask (or, on a full charge, the heavier bomb, thrown higher) from `from` to `to`, turned along its arc,
@@ -113,7 +104,7 @@ static func attach(host: Node2D, formula: String, radius: float, charged: bool =
 	host.add_child(s)
 
 
-## Keeps the element's charge-up aura on host, growing and brightening with ratio (0..1); full charge glows hot.
+## Keeps the kit's charge-up aura on host, growing and brightening with ratio (0..1); full charge glows hot.
 static func charge_aura(host: Node2D, formula: String, ratio: float) -> void:
 	var s := host.get_node_or_null(NodePath(AURA_NAME)) as FormulaVfx
 	if s == null:
@@ -127,7 +118,7 @@ static func charge_aura(host: Node2D, formula: String, ratio: float) -> void:
 		s.material = _get_unshaded_mat()
 		s.z_index = 1
 		host.add_child(s)
-	s.texture = AURA[key_of(formula)] # follows an element switch mid-charge
+	s.texture = AURA[key_of(formula)] # follows a kit switch mid-charge
 	s.scale = Vector2.ONE * lerpf(0.65, 1.0, ratio)
 	s.modulate = Color(1.4, 1.3, 1.15, 1.0) if ratio >= 1.0 else Color(1.0, 1.0, 1.0, lerpf(0.35, 0.95, ratio))
 

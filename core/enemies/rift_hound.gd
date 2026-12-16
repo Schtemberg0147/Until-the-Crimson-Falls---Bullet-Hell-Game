@@ -141,7 +141,7 @@ func _fire_radial_thorn_burst() -> void:
 	var offset_rad: float = randf() * 0.25
 	for i in range(count):
 		var dir: Vector2 = Vector2.from_angle(offset_rad + TAU * float(i) / float(count))
-		Projectile.spawn_pooled(tree, global_position + dir * 24.0, dir, 235.0, 13.0, 3.2)
+		Projectile.spawn_pooled(tree, global_position + dir * 24.0, dir, 235.0, 13.0 * damage_mult, 3.2)
 
 
 func _get_hazards_parent() -> Node:

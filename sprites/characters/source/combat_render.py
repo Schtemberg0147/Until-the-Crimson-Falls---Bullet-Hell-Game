@@ -415,6 +415,58 @@ else:
     TRAIL_WIDTH = {"sword2": 0.13}
     tips = spear_tip
 
+# F (tactical) and E (ultimate) casts: body and weapon only, the smooth VFX play on top (render_smooth_vfx.py).
+if CHAR == "kyle":
+    CASTS = {
+        # Aura Implosion: claw sweeps in across the chest, then both arms punch out wide
+        "aura_implosion": (7, [
+            (0, dict(lunge(0.7, 0.0), uaR=(-0.55, 0.20, 0.30), faR=-1.10, crouch=0.04, pow=1.2, stream=0.6, **GUARD)),
+            (2, dict(lunge(0.9, 0.35), chest=(0.18, 0, 0.65), uaR=(-0.75, 0.30, 1.05), faR=-1.70, crouch=0.07, pow=1.5, stream=0.15,
+                     uaL=(-0.40, -0.10, -0.60), faL=-1.60)),
+            (3, dict(lunge(1.0, -0.05), chest=(0.10, 0, -0.10), uaR=(-1.45, 0.0, -0.55), faR=-0.05, crouch=0.04, pow=1.9, stream=1.9,
+                     uaL=(-1.35, -0.10, 0.50), faL=-0.10)),
+            (4, dict(lunge(1.0, -0.05), chest=(0.06, 0, -0.10), uaR=(-1.40, 0.0, -0.65), faR=-0.10, crouch=0.04, pow=1.8, stream=2.0,
+                     uaL=(-1.30, -0.10, 0.60), faL=-0.15)),
+            (6, {})]),
+        # Sovereign Overdrive: low coil, then an upright roar with the claw raised high, bandages flaring
+        "sovereign_overdrive": (8, [
+            (0, dict(lunge(0.4, 0.0), crouch=0.05, pow=1.1, **GUARD)),
+            (2, dict(lunge(0.6, -0.20), chest=(0.30, 0, -0.30), head=(-0.20, 0, 0.1), uaR=(0.70, 0.30, -0.20), faR=-0.50, crouch=0.12,
+                     pow=1.3, stream=0.3, uaL=(0.10, -0.30, 0.20), faL=-1.70)),
+            (3, dict(lunge(0.5, 0.0), chest=(-0.18, 0, 0.0), head=(0.25, 0, 0), uaR=(-2.70, 0.10, -0.20), faR=-0.10, pow=2.0, stream=2.4,
+                     uaL=(0.45, -0.60, 0.0), faL=-0.40)),
+            (5, dict(lunge(0.5, 0.0), chest=(-0.20, 0, 0.0), head=(0.28, 0, 0), uaR=(-2.80, 0.10, -0.25), faR=-0.05, pow=2.1, stream=2.6,
+                     uaL=(0.50, -0.65, 0.0), faL=-0.35)),
+            (6, dict(lunge(0.9, 0.0), chest=(0.22, 0, 0.0), uaR=(-1.10, 0.15, -0.10), faR=-0.45, crouch=0.06, pow=1.6, stream=1.4, **GUARD)),
+            (7, dict(lunge(0.9, 0.0), chest=(0.24, 0, 0.0), uaR=(-0.90, 0.18, -0.10), faR=-0.55, crouch=0.06, pow=1.4, stream=1.0, **GUARD))]),
+    }
+else:
+    CASTS = {
+        # Catalyst Concoction: flask hauled overhead, spear and buckler tucked back, a full overhead whip throw
+        "catalyst_concoction": (7, [
+            (0, dict(lunge(0.4, 0.2), chest=(0.0, 0, 0.30), uaL=(-1.30, -0.30, 0.10), faL=-1.40, vial=1.0,
+                     uaR=(0.65, 0.22, 0.0), faR=-0.25, spear=(-0.15, 0.9, 0.35), slide=0.0)),
+            (2, dict(lunge(0.5, 0.40), chest=(-0.14, 0, 0.60), uaL=(-2.80, -0.35, 0.15), faL=-1.30, vial=1.0,
+                     uaR=(0.80, 0.25, 0.0), faR=-0.20, spear=(-0.20, 0.9, 0.30), slide=-0.05)),
+            (3, dict(lunge(1.0, 0.0), chest=(0.10, 0, 0.05), uaL=(-2.30, -0.20, 0.0), faL=-0.50, vial=1.0,
+                     uaR=(0.70, 0.22, 0.0), faR=-0.25, spear=(-0.20, 0.9, 0.30), slide=-0.05)),
+            (4, dict(lunge(1.35, -0.35), chest=(0.32, 0, -0.55), uaL=(-1.20, 0.0, 0.20), faL=0.0, crouch=0.05,
+                     uaR=(0.60, 0.22, 0.0), faR=-0.30, spear=(-0.20, 0.9, 0.30), slide=-0.05)),
+            (6, {})]),
+        # Grand Transmutation Circle: spear butt driven into the floor, down on one knee with a palm on the stones, rise
+        "transmutation_circle": (9, [
+            (0, dict(lunge(0.3, 0.0), uaR=(-0.70, 0.30, -0.15), faR=-1.40, spear=(-0.05, -0.05, 1.0), slide=0.20, **SHIELD)),
+            (2, dict(lunge(0.6, 0.0), chest=(0.10, 0, 0.0), uaR=(-0.45, 0.30, -0.15), faR=-0.70, crouch=0.04, spear=(-0.05, -0.05, 1.0), slide=-0.12, **SHIELD)),
+            (4, dict(lunge(1.45, 0.0), chest=(0.50, 0, 0.10), head=(-0.20, 0, 0), uaR=(-0.35, 0.30, -0.15), faR=-0.85, crouch=0.24,
+                     spear=(-0.05, -0.05, 1.0), slide=0.05, uaL=(-0.55, -0.10, 0.25), faL=-0.05)),
+            (5, dict(lunge(1.50, 0.0), chest=(0.55, 0, 0.10), head=(-0.15, 0, 0), uaR=(-0.35, 0.30, -0.15), faR=-0.85, crouch=0.26,
+                     spear=(-0.05, -0.05, 1.0), slide=0.05, uaL=(-0.50, -0.10, 0.25), faL=0.0)),
+            (6, dict(lunge(1.45, 0.0), chest=(0.50, 0, 0.10), head=(-0.20, 0, 0), uaR=(-0.35, 0.30, -0.15), faR=-0.85, crouch=0.24,
+                     spear=(-0.05, -0.05, 1.0), slide=0.05, uaL=(-0.55, -0.10, 0.25), faL=-0.05)),
+            (8, {})]),
+    }
+KEYS.update(CASTS)
+
 
 def at(anim, t):
     """Keyed pose at time t; a key only lists what differs from the ready stance."""
@@ -445,6 +497,7 @@ for a in ("sword1", "sword2", "sword3", "bow1", "bow2", "bow3"):
     ANIM[a] = KEYS[a][0]; ANIM[a + "_move"] = KEYS[a][0]
     if a in STRIKE: ANIM[a + "_charge"] = STRIKE[a] * PHASES
 if "form_switch" in KEYS: ANIM["form_switch"] = KEYS["form_switch"][0]     # Kyle only
+for a in CASTS: ANIM[a] = KEYS[a][0]
 
 
 def resolve(anim, f):

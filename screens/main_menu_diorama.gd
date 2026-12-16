@@ -11,6 +11,8 @@ const CHAR_DB = preload("res://core/data/weapons/character_database.gd")
 const WEAPON_DB = preload("res://core/data/weapons/weapon_database.gd")
 
 const ARENA := "res://core/game_arena.tscn"
+const CLICK_SFX: AudioStream = preload("res://assets/audio/Items/shovel_dig.wav")
+const START_SFX: AudioStream = preload("res://assets/audio/sound pack/WAV Files/SFX/Doors Gates and Chests/Chest Open 1.wav")
 const DIORAMA_DIR := "res://assets/ui/menu/diorama/"
 const TITLE_GRAD_SHADER := preload("res://assets/ui/menu/diorama/shaders/title_bevel_gradient.gdshader")
 
@@ -649,6 +651,7 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	PREFS.apply()
 	add_child(AUDIO.new())
+	AudioManager.play_music(AudioManager.MAIN_MENU_MUSIC)
 
 	pixel_viewport.size = Vector2i(480, 270)
 	pixel_viewport.snap_2d_transforms_to_pixel = true
@@ -969,6 +972,14 @@ func _build_title_view() -> void:
 	_chronicles_btn = OrnateGothicButton.new("ACHIEVEMENTS", _open_chronicles, "standard", 17)
 	_settings_btn = OrnateGothicButton.new("SETTINGS", _open_settings, "standard", 17)
 	_exit_btn = OrnateGothicButton.new("EXIT", _open_confirm_exit, "standard", 17)
+	# Click sound on the main lobby buttons only (not modal or close buttons)
+	var click := AudioStreamPlayer.new()
+	click.stream = CLICK_SFX
+	click.bus = &"SFX"
+	click.volume_db = -6.0
+	add_child(click)
+	for b in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
+		b.pressed.connect(click.play)
 
 	for btn in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
 		btn.on_focused_cb = _move_menu_embers_to
@@ -1289,6 +1300,8 @@ func _start() -> void:
 	if launching or _active_modal != null:
 		return
 	launching = true
+	AudioManager.play_stream(START_SFX, -3.0)
+	AudioManager.stop_music(0.9) # menu music fades to silence over the launch, before the arena loads
 	_set_hero_facing("castle", false)
 	GothicUI.set_subtree_interactive(left_column, false)
 	if _slide_tween and _slide_tween.is_valid():

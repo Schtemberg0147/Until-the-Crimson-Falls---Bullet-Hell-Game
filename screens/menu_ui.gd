@@ -39,6 +39,10 @@ static func bind_hover(button_node: BaseButton) -> void:
 		if not button_node.disabled and button_node.focus_mode != Control.FOCUS_NONE:
 			button_node.grab_focus()
 	)
+	button_node.mouse_exited.connect(func() -> void:
+		if button_node.has_focus():
+			button_node.release_focus()
+	)
 
 
 static func frame(parent: Node, bounds: Rect2, dim: bool = true) -> VBoxContainer:

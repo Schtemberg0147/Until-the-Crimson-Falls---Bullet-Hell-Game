@@ -5,11 +5,9 @@ signal boss_spawned(boss: EnemyBase)
 signal victory_achieved(first_endless_unlock: bool)
 
 const TIME_MINI_BOSS_1: float = 180.0 # 03:00 — Briar Stalker
-const TIME_HOUNDS_UNLOCK: float = 300.0 # 05:00 — Rift Hounds enter (25% -> 60%)
 const TIME_MINI_BOSS_2: float = 360.0 # 06:00 — Censer Warden
 const TIME_THRALLS_RETIRE: float = 480.0 # 08:00 — Thralls stop spawning completely; Rift Hounds only
 const TIME_MINI_BOSS_3: float = 540.0 # 09:00 — The Hollow Lieutenant
-const TIME_ACOLYTES_UNLOCK: float = 660.0 # 11:00 — Rift Hounds + Acolytes
 const TIME_FINAL_BOSS: float = 720.0 # 12:00 — The Red-Eyed Architect + Weavers unlock
 const TIME_STANDARD_CLEAR: float = 900.0 # 15:00 — Standard Mode clear / Endless start
 const ENDLESS_BOSS_INTERVAL: float = 180.0 # Every 3 minutes (15:00, 18:00, 21:00...)
@@ -34,6 +32,8 @@ const ENDLESS_DUAL_PAIRS: Array = [
 @export var relic_chest_scene: PackedScene = preload("res://core/pickups/relic_chest.tscn")
 @export var projectile_scene: PackedScene = preload("res://core/projectiles/projectile.tscn")
 
+const WAVE_ANNOUNCER = preload("res://screens/wave_announcer.gd")
+const ENEMY_AMBIENCE = preload("res://core/systems/enemy_ambience.gd")
 const MAX_SPAWNS_PER_FRAME: int = 1
 const MAX_POOLED_SPAWNS_PER_FRAME: int = 4
 const MAX_POOL_PER_MOB: int = 48
@@ -48,8 +48,6 @@ const MAX_SPAWN_QUEUE: int = 40
 var elapsed_time: float = 0.0
 var is_run_finished: bool = false
 
-var _spawn_timer: float = 0.5
-var _encirclement_timer: float = 28.0
 var _recycle_timer: float = 0.6
 var _sep_grid: Dictionary = {}
 var _sep_mobs: Array[EnemyBase] = []
@@ -95,6 +93,14 @@ func _ready() -> void:
 	EnemyBase.prewarm_visual_scenes(["thrall", "rift_hound", "acolyte", "weaver"])
 	PickupManager.ensure_xp_pool(get_tree())
 	Projectile._ensure_pool(get_tree())
+	var announcer := WAVE_ANNOUNCER.new()
+	add_child(announcer)
+	wave_started.connect(func(n: int, plan: Dictionary) -> void:
+		var ev: Dictionary = WAVE_EVENTS.get(String(plan.get("event", "")), {})
+		announcer.announce_wave(n, String(plan.get("subtitle", "")), String(ev.get("text", "")), ev.get("color", Color.WHITE))
+	)
+	wave_cleared.connect(announcer.announce_cleared)
+	add_child(ENEMY_AMBIENCE.new())
 
 
 func _process(delta: float) -> void:
@@ -112,12 +118,7 @@ func _process(delta: float) -> void:
 		_trigger_victory()
 		return
 
-	_spawn_timer -= delta
-	if _spawn_timer <= 0.0:
-		_spawn_wave_entry()
-		_spawn_timer = get_current_spawn_interval()
-
-	_update_encirclement_rings(delta)
+	_update_waves(delta)
 	_drain_spawn_queue()
 	_recycle_timer -= delta
 	if _recycle_timer <= 0.0:
@@ -137,7 +138,6 @@ func skip_seconds(amount: float) -> void:
 		return
 	elapsed_time = maxf(0.0, elapsed_time + amount)
 	GameState.run_time_sec = elapsed_time
-	_spawn_timer = minf(_spawn_timer, 0.25)
 	print("[WaveDirector] Skipped +%.0fs -> %02d:%02d" % [amount, int(elapsed_time) / 60, int(elapsed_time) % 60])
 
 
@@ -147,7 +147,6 @@ func jump_to_time(target_seconds: float) -> void:
 	elapsed_time = maxf(0.0, target_seconds)
 	GameState.run_time_sec = elapsed_time
 	_last_emitted_minute = int(floor(elapsed_time / 60.0))
-	_spawn_timer = 0.25
 
 	# Mark earlier boss milestones as already passed so jumping doesn't pile up old bosses
 	_briar_spawned = elapsed_time >= TIME_MINI_BOSS_1
@@ -163,7 +162,6 @@ func jump_to_time(target_seconds: float) -> void:
 		_endless_cycle = 0
 		_next_endless_boss_time = TIME_STANDARD_CLEAR
 
-	_encirclement_timer = 1.5
 	print("[WaveDirector] Jumped to %02d:%02d" % [int(elapsed_time) / 60, int(elapsed_time) % 60])
 
 
@@ -254,102 +252,227 @@ func _get_endless_cooldown_scale(cycle_override: int = -1) -> float:
 func get_time_hp_multiplier(time_sec: float = -1.0) -> float:
 	var t: float = elapsed_time if time_sec < 0.0 else time_sec
 	var mins: float = maxf(0.0, t / 60.0)
-	if mins <= 3.0: # 00:00 -> 03:00: 1.0x -> 1.35x
-		return lerpf(1.0, 1.35, mins / 3.0)
-	if mins <= 5.0: # 03:00 -> 05:00: 1.35x -> 2.0x
-		return lerpf(1.35, 2.0, (mins - 3.0) / 2.0)
-	if mins <= 8.0: # 05:00 -> 08:00: 2.0x -> 3.8x
-		return lerpf(2.0, 3.8, (mins - 5.0) / 3.0)
-	if mins <= 11.0: # 08:00 -> 11:00: 3.8x -> 6.8x
-		return lerpf(3.8, 6.8, (mins - 8.0) / 3.0)
-	if mins <= 12.0: # 11:00 -> 12:00: 6.8x -> 8.5x
-		return lerpf(6.8, 8.5, mins - 11.0)
-	if mins <= 15.0: # 12:00 -> 15:00: 8.5x -> 14.0x
-		return lerpf(8.5, 14.0, (mins - 12.0) / 3.0)
-	# 15:00+ Endless: 14.0 * 1.30^(minutes_past_15)
-	return 14.0 * pow(1.30, mins - 15.0)
+	# One smooth curve, no phase steps: linear term x compounding term, matched to the player's blessing + level growth.
+	# 1.0x @0:00, 1.7x @3:00, 2.4x @5:00, 3.8x @8:00, 5.9x @11:00, 10.5x @15:00
+	var mult: float = (1.0 + 0.08 * mins) * pow(1.11, mins)
+	if mins > 15.0: # Endless: an extra 10% compounding per minute on top
+		mult *= pow(1.10, mins - 15.0)
+	return mult
 
 
-func get_current_active_cap(time_sec: float = -1.0) -> int:
+func get_time_damage_multiplier(time_sec: float = -1.0) -> float:
 	var t: float = elapsed_time if time_sec < 0.0 else time_sec
-	if t < 180.0: # 00:00 - 03:00
-		return 36
-	if t < 300.0: # 03:00 - 05:00
-		return 45
-	if t < 480.0: # 05:00 - 08:00
-		return 55
-	if t < 660.0: # 08:00 - 11:00
-		return 65
-	if t < 720.0: # 11:00 - 12:00
-		return 70
-	return 75
+	var mins: float = maxf(0.0, t / 60.0)
+	# Gentle and linear so hits stay readable: 1.0x @0:00, 1.25x @5:00, 1.75x @15:00, then +8%/min in Endless
+	return 1.0 + 0.05 * minf(mins, 15.0) + 0.08 * maxf(0.0, mins - 15.0)
 
 
-func get_current_spawn_interval(time_sec: float = -1.0) -> float:
-	var t: float = elapsed_time if time_sec < 0.0 else time_sec
-	if t < 180.0: # 00:00 - 03:00: 1.20s -> 0.80s
-		return lerpf(1.20, 0.80, t / 180.0)
-	if t < 300.0: # 03:00 - 05:00: 0.80s -> 0.55s
-		return lerpf(0.80, 0.55, (t - 180.0) / 120.0)
-	if t < 480.0: # 05:00 - 08:00: 0.55s -> 0.38s
-		return lerpf(0.55, 0.38, (t - 300.0) / 180.0)
-	if t < 660.0: # 08:00 - 11:00: 0.38s -> 0.28s
-		return lerpf(0.38, 0.28, (t - 480.0) / 180.0)
-	if t < 720.0: # 11:00 - 12:00: 0.28s -> 0.22s
-		return lerpf(0.28, 0.22, (t - 660.0) / 60.0)
-	if t < 900.0: # 12:00 - 15:00: 0.22s -> 0.16s
-		return lerpf(0.22, 0.16, (t - 720.0) / 180.0)
-	# 15:00+ Endless: floor at 0.15s
-	var endless_mins: float = (t - 900.0) / 60.0
-	return maxf(0.15, lerpf(0.16, 0.15, clampf(endless_mins / 3.0, 0.0, 1.0)))
+# ---------- Wave system ----------
+# Regular mobs come in numbered waves. A wave spawns its set count gradually over its spawn period; once all of it
+# has spawned, the next wave waits until every enemy of this wave is dead and no boss is alive, then a short
+# breather passes and the next wave is announced. Bosses stay on the run clock and never count toward a wave.
+
+enum WaveState { REST, SPAWNING, CLEARING }
+
+signal wave_started(wave: int, plan: Dictionary)
+signal wave_cleared(wave: int)
+
+const FIRST_WAVE_DELAY: float = 2.0
+# Random wave events (from wave 3, never the same one twice in a row): XP multiplier, chance, banner line, colour
+const WAVE_EVENTS: Dictionary = {
+	"barren": {"xp_mult": 0.0, "chance": 0.12, "text": "BARREN TIDE  —  NO XP DROPS", "color": Color("#A8A194")},
+	"bounty": {"xp_mult": 1.25, "chance": 0.15, "text": "BLOOD BOUNTY  —  +25% XP", "color": Color("#E8C872")},
+}
+const WAVE_REST_SEC: float = 4.0 # breather between clearing a wave and announcing the next
+const WAVE_SPAWN_LEAD_SEC: float = 1.2 # lets the announcement land before the first enemies arrive
+const WAVE_LINES: Array[String] = [
+	"THE VEIL TEARS WIDER",
+	"STAND YOUR GROUND",
+	"THE CRIMSON FALLS",
+	"NO DAWN COMES",
+	"THE ABYSS STIRS",
+]
+
+var wave_index: int = 0
+var _wave_state: int = WaveState.REST
+var _wave_timer: float = FIRST_WAVE_DELAY
+var _wave_plan: Dictionary = {}
+var _wave_to_spawn: int = 0 # assigned to this wave but not yet queued
+var _wave_elites_left: int = 0
+var _last_wave_event: String = ""
 
 
-func get_current_batch_size(time_sec: float = -1.0) -> int:
-	var t: float = elapsed_time if time_sec < 0.0 else time_sec
-	if t < 180.0: # 00:00 - 03:00: 3 -> 5
-		return int(round(lerpf(3.0, 5.0, t / 180.0)))
-	if t < 300.0: # 03:00 - 05:00: 5 -> 8
-		return int(round(lerpf(5.0, 8.0, (t - 180.0) / 120.0)))
-	if t < 480.0: # 05:00 - 08:00: 7 -> 11
-		return int(round(lerpf(7.0, 11.0, (t - 300.0) / 180.0)))
-	if t < 660.0: # 08:00 - 11:00: 9 -> 14
-		return int(round(lerpf(9.0, 14.0, (t - 480.0) / 180.0)))
-	if t < 720.0: # 11:00 - 12:00: 12 -> 16
-		return int(round(lerpf(12.0, 16.0, (t - 660.0) / 60.0)))
-	if t < 900.0: # 12:00 - 15:00: 14 -> 20
-		return int(round(lerpf(14.0, 20.0, (t - 720.0) / 180.0)))
-	# 15:00+ Endless: +3 batch size every 3:00
-	var endless_steps: int = int(floor((t - 900.0) / 180.0))
-	return 20 + endless_steps * 3
+func get_current_active_cap(_time_sec: float = -1.0) -> int:
+	# The alive cap grows with the wave, so early waves stay readable and late ones crowd in
+	return mini(max_active_enemies, int(_wave_plan.get("cap", 30)))
 
 
-func _get_current_spawn_interval() -> float:
-	return get_current_spawn_interval()
+static func build_wave_plan(n: int, endless: bool = false) -> Dictionary:
+	# One formula per knob, so any wave number (Endless included) gets a sensible plan
+	var k: float = float(maxi(0, n - 1))
+	var vanguard: int = (1 + int(n / 9.0)) if (n >= 6 and n % 3 == 0) else 0
+	var count: int = int(round(24.0 + 8.0 * k + 0.2 * k * k)) + vanguard # W1 24, W5 56, W10 110, W15 172
+	var spawn_period: float = clampf(12.0 + 1.1 * float(n), 12.0, 34.0)
+	var pattern: String = "arc"
+	if n % 5 == 0 or (n >= 12 and n % 3 == 0):
+		pattern = "encircle"
+	elif n >= 8:
+		pattern = "wall" if n % 2 == 0 else "pincer"
+	elif n >= 4:
+		pattern = "pincer"
+	var batch: int = clampi(2 + 2 * int(n / 4.0), 2, 12) * (2 if pattern == "encircle" else 1)
+	var batches: int = maxi(1, int(ceil(float(count) / float(batch))))
+	return {
+		"wave": n,
+		"count": count,
+		"elites": vanguard,
+		"batch": batch,
+		"interval": spawn_period / float(batches),
+		"cap": 22 + 3 * n,
+		"pattern": pattern,
+		# Thralls fade out as Hounds (W3), Acolytes (W6) and Weavers (W9) join the mix
+		"weights": {
+			"thrall": maxf(0.0, 1.0 - 0.06 * k),
+			"rift_hound": clampf(0.25 + 0.05 * float(n - 3), 0.0, 0.6) if n >= 3 else 0.0,
+			"acolyte": clampf(0.15 + 0.03 * float(n - 6), 0.0, 0.35) if n >= 6 else 0.0,
+			"weaver": clampf(0.10 + 0.02 * float(n - 9), 0.0, 0.25) if n >= 9 else 0.0,
+		},
+		"elite_chance": (minf(0.03 + 0.012 * float(n - 4), 0.16) if n >= 4 else 0.0) + (0.04 if endless else 0.0),
+		"subtitle": _wave_subtitle(n, pattern, vanguard),
+	}
 
 
-func pick_regular_mob_id(time_sec: float = -1.0, roll: float = -1.0) -> String:
-	var t: float = elapsed_time if time_sec < 0.0 else time_sec
-	var r: float = randf() if roll < 0.0 else roll
+static func _wave_subtitle(n: int, pattern: String, vanguard: int) -> String:
+	match n:
+		1:
+			return "THE DEAD ANSWER THE CALL"
+		3:
+			return "RIFT HOUNDS ON THE HUNT"
+		6:
+			return "ACOLYTES JOIN THE CHOIR"
+		9:
+			return "WEAVERS SPIN THE DARK"
+	if pattern == "encircle":
+		return "THE CRIMSON TIDE SURROUNDS YOU"
+	if vanguard > 0:
+		return "ELITES LEAD THE CHARGE"
+	return WAVE_LINES[n % WAVE_LINES.size()]
 
-	if t < TIME_HOUNDS_UNLOCK:
-		# 00:00 - 04:59: Thralls ONLY
-		return "thrall"
-	if t < TIME_THRALLS_RETIRE:
-		# 05:00 - 07:59: Thralls + Rift Hounds (Rift Hounds ramp 25% -> 60%)
-		var hound_chance: float = lerpf(0.25, 0.60, (t - TIME_HOUNDS_UNLOCK) / (TIME_THRALLS_RETIRE - TIME_HOUNDS_UNLOCK))
-		return "rift_hound" if r < hound_chance else "thrall"
-	if t < TIME_ACOLYTES_UNLOCK:
-		# 08:00 - 10:59: Rift Hounds ONLY (Thralls completely retired at 08:00)
-		return "rift_hound"
-	if t < TIME_FINAL_BOSS:
-		# 11:00 - 11:59: Rift Hounds + Acolytes
-		return "acolyte" if r < 0.42 else "rift_hound"
-	# 12:00 - 14:59 & 15:00+ Endless: Full late-game roster (Rift Hounds + Acolytes + Weavers)
-	if r < 0.42:
-		return "rift_hound"
-	if r < 0.76:
-		return "acolyte"
-	return "weaver"
+
+func _update_waves(delta: float) -> void:
+	match _wave_state:
+		WaveState.REST:
+			if not get_active_bosses().is_empty():
+				return # a boss is its own encounter: the next wave waits for it to fall
+			_wave_timer -= delta
+			if _wave_timer <= 0.0:
+				_start_wave(wave_index + 1)
+		WaveState.SPAWNING:
+			_wave_timer -= delta
+			if _wave_timer <= 0.0:
+				_wave_timer = float(_wave_plan["interval"])
+				_spawn_wave_batch()
+			if _wave_to_spawn <= 0:
+				_wave_state = WaveState.CLEARING
+				_wave_timer = 0.25
+		WaveState.CLEARING:
+			_wave_timer -= delta
+			if _wave_timer <= 0.0:
+				_wave_timer = 0.25
+				if get_wave_alive_count() == 0:
+					_wave_state = WaveState.REST
+					_wave_timer = WAVE_REST_SEC
+					wave_cleared.emit(wave_index)
+
+
+func _start_wave(n: int) -> void:
+	wave_index = n
+	_wave_plan = build_wave_plan(n, GameState.is_endless and elapsed_time >= TIME_STANDARD_CLEAR)
+	_wave_plan["event"] = _roll_wave_event(n)
+	_wave_to_spawn = int(_wave_plan["count"])
+	_wave_elites_left = int(_wave_plan["elites"])
+	_wave_state = WaveState.SPAWNING
+	_wave_timer = WAVE_SPAWN_LEAD_SEC
+	wave_started.emit(n, _wave_plan)
+	print("[WaveDirector] WAVE %d: %d enemies, %s, every %.2fs" % [n, _wave_to_spawn, _wave_plan["pattern"], float(_wave_plan["interval"])])
+
+
+func _roll_wave_event(n: int) -> String:
+	if n < 3:
+		return ""
+	var r: float = randf()
+	for id in WAVE_EVENTS:
+		r -= float(WAVE_EVENTS[id]["chance"])
+		if r < 0.0:
+			if id == _last_wave_event:
+				break
+			_last_wave_event = id
+			return id
+	_last_wave_event = ""
+	return ""
+
+
+func get_wave_xp_mult() -> float:
+	var ev: String = String(_wave_plan.get("event", ""))
+	return float(WAVE_EVENTS[ev]["xp_mult"]) if WAVE_EVENTS.has(ev) else 1.0
+
+
+func get_wave_alive_count() -> int:
+	# Live and still-queued members of the current wave only; boss adds and earlier waves never count
+	var alive: int = _wave_to_spawn
+	for spec in _spawn_queue:
+		if int(spec.get("wave", -1)) == wave_index:
+			alive += 1
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as EnemyBase
+		if e != null and not e._is_dead and int(e.get_meta("wave", -1)) == wave_index:
+			alive += 1
+	return alive
+
+
+func _spawn_wave_batch() -> void:
+	if not is_instance_valid(_enemies_container) or not is_instance_valid(_player):
+		return
+	var room: int = get_current_active_cap() - (_get_active_enemy_count() + _spawn_queue.size())
+	var batch: int = mini(mini(int(_wave_plan["batch"]), _wave_to_spawn), mini(room, MAX_SPAWN_QUEUE - _spawn_queue.size()))
+	if batch <= 0:
+		return # at the alive cap: the rest of the wave waits rather than piling on
+	var is_endless_phase: bool = elapsed_time >= TIME_STANDARD_CLEAR
+	var pattern: String = String(_wave_plan["pattern"])
+	var arc_center: float = randf() * TAU
+	var move_vec: Vector2 = _player.get("velocity") if _player.get("velocity") is Vector2 else Vector2.ZERO
+	if move_vec.length_squared() > 16.0:
+		arc_center = move_vec.angle()
+	for i in range(batch):
+		var vanguard: bool = _wave_elites_left > 0 and _wave_to_spawn <= _wave_elites_left # elites close out the wave
+		var is_elite: bool = vanguard or randf() < float(_wave_plan["elite_chance"])
+		if vanguard:
+			_wave_elites_left -= 1
+		var angle: float
+		match pattern:
+			"encircle":
+				angle = arc_center + TAU * float(i) / float(batch) + randf_range(-0.2, 0.2)
+			"wall":
+				angle = arc_center + (0.0 if i % 2 == 0 else PI) + randf_range(-0.85, 0.85)
+			"pincer":
+				angle = arc_center + (1.0 if i % 2 == 0 else -1.0) * PI * 0.5 + randf_range(-0.42, 0.42)
+			_:
+				angle = arc_center + randf_range(-0.75, 0.75)
+		var scene: PackedScene = _scene_for_mob_id(_pick_wave_mob(_wave_plan["weights"]))
+		_enqueue_mob(scene, _pick_vision_perimeter_position(angle), is_elite, is_endless_phase and is_elite, wave_index)
+		_wave_to_spawn -= 1
+
+
+func _pick_wave_mob(weights: Dictionary) -> String:
+	var total: float = 0.0
+	for key in weights:
+		total += float(weights[key])
+	var r: float = randf() * total
+	for key in weights:
+		r -= float(weights[key])
+		if r <= 0.0 and float(weights[key]) > 0.0:
+			return String(key)
+	return "rift_hound"
 
 
 func _scene_for_mob_id(mob_id: String) -> PackedScene:
@@ -366,92 +489,7 @@ func _scene_for_mob_id(mob_id: String) -> PackedScene:
 			return thrall_scene
 
 
-func _spawn_wave_entry() -> void:
-	if not is_instance_valid(_enemies_container) or not is_instance_valid(_player):
-		return
-
-	var cap: int = mini(get_current_active_cap(), max_active_enemies)
-	var current_count: int = _get_active_enemy_count() + _spawn_queue.size()
-	if current_count >= cap or _spawn_queue.size() >= MAX_SPAWN_QUEUE:
-		return
-
-	var batch: int = mini(get_current_batch_size(), cap - current_count)
-	var t: float = elapsed_time
-	var is_endless_phase: bool = t >= TIME_STANDARD_CLEAR
-
-	# Distribute spawn positions by phase:
-	# - 00:00..04:59: Clustered arcs outside Fog-of-War vision ring
-	# - 05:00..07:59: Wider clustered arcs outside vision ring
-	# - 08:00..10:59: Flank pincers (+90 / -90 deg relative to player movement)
-	# - 11:00..11:59: Dense perimeter walls around Fog-of-War edge
-	# - 12:00+: Continuous 360-degree finale encirclement pressure
-	var arc_center_rad: float = randf() * TAU
-	var move_vec: Vector2 = _player.get("velocity") if _player.get("velocity") is Vector2 else Vector2.ZERO
-	if move_vec.length_squared() > 16.0:
-		arc_center_rad = move_vec.angle()
-
-	for i in range(batch):
-		var mob_id: String = pick_regular_mob_id(t)
-		var scene: PackedScene = _scene_for_mob_id(mob_id)
-		var is_elite: bool = false
-		if is_endless_phase:
-			is_elite = randf() < 0.16
-		elif t >= 180.0 and mob_id == "thrall":
-			is_elite = randf() < 0.08
-		elif t >= 480.0 and mob_id == "rift_hound":
-			is_elite = randf() < 0.10
-
-		var angle: float
-		if t >= TIME_FINAL_BOSS:
-			# 12:00+ Finale Surge: continuous 360° pressure around vision ring
-			angle = (TAU * float(i) / float(maxi(1, batch))) + randf_range(-0.18, 0.18)
-		elif t >= TIME_ACOLYTES_UNLOCK:
-			# 11:00..11:59: dense perimeter wall arcs
-			var wall_dir: float = arc_center_rad + (0.0 if (i % 2 == 0) else PI)
-			angle = wall_dir + randf_range(-0.85, 0.85)
-		elif t >= TIME_THRALLS_RETIRE:
-			# 08:00..10:59: flank pincers (+90° / -90° from player heading)
-			var flank_sign: float = 1.0 if (i % 2 == 0) else -1.0
-			angle = arc_center_rad + flank_sign * (PI * 0.5) + randf_range(-0.42, 0.42)
-		else:
-			# 00:00..07:59: clustered arcs around the Fog-of-War perimeter
-			angle = arc_center_rad + randf_range(-0.75, 0.75)
-
-		var pos: Vector2 = _pick_vision_perimeter_position(angle)
-		_enqueue_mob(scene, pos, is_elite, is_endless_phase and is_elite)
-
-
-func _update_encirclement_rings(delta: float) -> void:
-	if elapsed_time < TIME_HOUNDS_UNLOCK or not is_instance_valid(_enemies_container):
-		return
-	_encirclement_timer -= delta
-	if _encirclement_timer > 0.0:
-		return
-
-	if elapsed_time < TIME_THRALLS_RETIRE:
-		_encirclement_timer = 35.0
-	elif elapsed_time < TIME_ACOLYTES_UNLOCK:
-		_encirclement_timer = 28.0
-	else:
-		_encirclement_timer = 22.0
-
-	var cap: int = mini(get_current_active_cap(), max_active_enemies)
-	var available: int = cap - (_get_active_enemy_count() + _spawn_queue.size())
-	if available <= 2 or _spawn_queue.size() >= MAX_SPAWN_QUEUE:
-		return
-
-	var ring_count: int = mini(available, mini(16, MAX_SPAWN_QUEUE - _spawn_queue.size()))
-	var is_endless_phase: bool = elapsed_time >= TIME_STANDARD_CLEAR
-	var base_rot: float = randf() * TAU
-	for i in range(ring_count):
-		var angle: float = base_rot + TAU * float(i) / float(ring_count)
-		var mob_id: String = pick_regular_mob_id(elapsed_time)
-		var scene: PackedScene = _scene_for_mob_id(mob_id)
-		var pos: Vector2 = _pick_vision_perimeter_position(angle)
-		_enqueue_mob(scene, pos, false, is_endless_phase)
-
-
-func _enqueue_mob(scene: PackedScene, pos: Vector2, is_elite: bool, is_corrupted: bool) -> void:
+func _enqueue_mob(scene: PackedScene, pos: Vector2, is_elite: bool, is_corrupted: bool, wave: int = -1) -> void:
 	if _spawn_queue.size() >= MAX_SPAWN_QUEUE:
 		return
 	_spawn_queue.append({
@@ -459,6 +497,7 @@ func _enqueue_mob(scene: PackedScene, pos: Vector2, is_elite: bool, is_corrupted
 		"pos": pos,
 		"is_elite": is_elite,
 		"is_corrupted": is_corrupted,
+		"wave": wave,
 	})
 
 
@@ -502,8 +541,7 @@ func _drain_spawn_queue() -> void:
 	var cap: int = mini(get_current_active_cap(), max_active_enemies)
 	var active_cnt: int = _get_active_enemy_count()
 	if active_cnt >= cap:
-		_spawn_queue.clear()
-		return
+		return # keep the queue: dropping it would silently lose enemies a wave is still counting on
 	var new_instantiates: int = 0
 	var pooled_spawns: int = 0
 	while not _spawn_queue.is_empty() and pooled_spawns < MAX_POOLED_SPAWNS_PER_FRAME and active_cnt < cap:
@@ -515,7 +553,7 @@ func _drain_spawn_queue() -> void:
 		if not has_pooled and new_instantiates >= MAX_SPAWNS_PER_FRAME:
 			break
 		_spawn_queue.pop_front()
-		_spawn_mob(scene, spec["pos"] as Vector2, is_elite, bool(spec["is_corrupted"]))
+		_spawn_mob(scene, spec["pos"] as Vector2, is_elite, bool(spec["is_corrupted"]), int(spec.get("wave", -1)))
 		active_cnt += 1
 		if has_pooled:
 			pooled_spawns += 1
@@ -619,12 +657,13 @@ func _recycle_distant_mobs() -> void:
 			e.global_position = _pick_vision_perimeter_position(angle)
 
 
-func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elite_variant: bool = false, is_corrupted_elite: bool = false) -> void:
+func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elite_variant: bool = false, is_corrupted_elite: bool = false, wave_tag: int = -1) -> void:
 	if scene == null or not is_instance_valid(_enemies_container):
 		return
 
 	var mob_id: String = _mob_id_for_scene(scene)
 	var hp_mult: float = get_time_hp_multiplier()
+	var dmg_mult: float = get_time_damage_multiplier()
 	var density_bonus: int = _get_endless_bullet_density_bonus()
 	var spawn_pos: Vector2 = explicit_pos if explicit_pos != Vector2.INF else _pick_spawn_position()
 	var clamped_pos: Vector2 = spawn_pos.clamp(-arena_half_size, arena_half_size)
@@ -635,6 +674,10 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 			var pooled_enemy := pool_arr.pop_back() as EnemyBase
 			if is_instance_valid(pooled_enemy) and not pooled_enemy.is_queued_for_deletion():
 				pooled_enemy.reactivate_from_pool(clamped_pos, hp_mult, density_bonus)
+				pooled_enemy.damage_mult = dmg_mult
+				pooled_enemy.set_meta("wave", wave_tag) # overwrites the tag from its previous life
+				if wave_tag == wave_index:
+					pooled_enemy.xp_drop = int(round(float(pooled_enemy.xp_drop) * get_wave_xp_mult()))
 				return
 
 	var enemy := scene.instantiate() as EnemyBase
@@ -648,7 +691,13 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 	if is_elite_variant:
 		enemy.scale *= Vector2(1.28, 1.28)
 		enemy.max_hp *= 3.5 if is_corrupted_elite else 3.0
-		enemy.xp_drop = 45 if is_corrupted_elite else 35
+		# Elites pay out per type (a hound elite is worth more than a thrall elite) and fight differently:
+		# faster, harder-hitting, and they regenerate if the player stops pressuring them.
+		enemy.xp_drop *= 5 if is_corrupted_elite else 4
+		enemy.move_speed *= 1.15
+		dmg_mult *= 1.4
+		enemy.elite_regen_per_sec = 0.04
+		enemy.max_hit_fraction = 0.6 # an elite always survives the opening hit, however big
 		enemy.knockback_resistance = maxf(enemy.knockback_resistance, 0.45)
 		enemy.knockback_multiplier = minf(enemy.knockback_multiplier, 0.75)
 		enemy.set_meta("is_elite", true)
@@ -679,6 +728,10 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 		enemy.ring_projectile_count += density_bonus
 
 	enemy.max_hp *= hp_mult
+	enemy.damage_mult = dmg_mult
+	enemy.set_meta("wave", wave_tag)
+	if wave_tag == wave_index:
+		enemy.xp_drop = int(round(float(enemy.xp_drop) * get_wave_xp_mult())) # Barren / Blood Bounty waves
 	enemy.global_position = clamped_pos
 	_enemies_container.add_child(enemy)
 

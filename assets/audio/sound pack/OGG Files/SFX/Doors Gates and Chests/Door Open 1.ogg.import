@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://dr8ade40iwi4q"
+path="res://.godot/imported/Door Open 1.ogg-aa5ef0f8af02f9e815c85717471b00cd.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Doors Gates and Chests/Door Open 1.ogg"
+dest_files=["res://.godot/imported/Door Open 1.ogg-aa5ef0f8af02f9e815c85717471b00cd.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

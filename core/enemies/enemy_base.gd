@@ -46,6 +46,8 @@ const SQUASH_DURATION: float = 0.08
 @export var move_speed: float = 95.0
 @export var contact_damage: float = 10.0
 @export var xp_drop: int = 10
+## Most of max HP one hit can take from an untouched enemy (1.0 = can be one-shot). Tougher types and elites resist burst.
+@export_range(0.1, 1.0) var max_hit_fraction: float = 1.0
 @export var knockback_decay: float = 650.0
 @export var knockback_resistance: float = 0.0
 @export var knockback_multiplier: float = 1.0 # 1.00 Swarm, 0.80 Ranged/Mid, 0.30 Boss cap
@@ -53,6 +55,10 @@ const SQUASH_DURATION: float = 0.08
 @export var max_knockback_speed: float = 460.0 # 460 Mobs, 140 Boss cap
 @export var parry_knockback_force: float = 340.0
 @export var contact_cooldown_duration: float = 0.6
+var damage_mult: float = 1.0 # set by the wave director from run time (and elite status)
+var elite_regen_per_sec: float = 0.0 # fraction of max HP regained per second once left alone
+var _since_hit: float = 0.0
+const ELITE_REGEN_DELAY: float = 2.5
 @export var xp_gem_scene: PackedScene = preload("res://core/projectiles/xp_gem.tscn")
 
 @onready var body_visual: Polygon2D = $BodyVisual
@@ -538,6 +544,11 @@ func _physics_process(delta: float) -> void:
 
 	if not _has_directional_sync and not _visual_offscreen_paused:
 		_update_custom_sprite_animation()
+	if elite_regen_per_sec > 0.0:
+		# Elites knit back together when not pressured, so chip damage from range is not enough
+		_since_hit += delta
+		if _since_hit >= ELITE_REGEN_DELAY and current_hp < max_hp:
+			current_hp = minf(max_hp, current_hp + max_hp * elite_regen_per_sec * delta)
 	if _contact_cooldown <= 0.0:
 		_process_contact_damage()
 
@@ -775,7 +786,7 @@ func _process_contact_damage() -> void:
 			return
 		var hit_r: float = 36.0 if visual_id == "weaver" else 28.0
 		if global_position.distance_squared_to(target_player.global_position) <= hit_r * hit_r and target_player.has_method("take_damage"):
-			target_player.take_damage(contact_damage, self)
+			target_player.take_damage(contact_damage * damage_mult, self)
 			_contact_cooldown = contact_cooldown_duration
 		return
 
@@ -784,7 +795,7 @@ func _process_contact_damage() -> void:
 
 	for body in contact_area.get_overlapping_bodies():
 		if body.is_in_group("player") and body.has_method("take_damage"):
-			body.take_damage(contact_damage, self)
+			body.take_damage(contact_damage * damage_mult, self)
 			_contact_cooldown = contact_cooldown_duration
 			return
 
@@ -792,7 +803,7 @@ func _process_contact_damage() -> void:
 		if area.name == "Hurtbox" and area.get_parent() and area.get_parent().is_in_group("player"):
 			var player_node: Node = area.get_parent()
 			if player_node.has_method("take_damage"):
-				player_node.take_damage(contact_damage, self)
+				player_node.take_damage(contact_damage * damage_mult, self)
 				_contact_cooldown = contact_cooldown_duration
 				return
 
@@ -800,8 +811,11 @@ func _process_contact_damage() -> void:
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback_force: float = 120.0, is_crit: bool = false, is_dot: bool = false) -> void:
 	if _is_dead or amount <= 0.0:
 		return
+	if max_hit_fraction < 1.0 and not is_dot and current_hp >= max_hp:
+		amount = minf(amount, max_hp * max_hit_fraction)
 
 	current_hp = maxf(0.0, current_hp - amount)
+	_since_hit = 0.0
 	var hit_dir: Vector2 = knockback_dir.normalized() if knockback_dir.length_squared() > 0.0001 else Vector2.UP
 	if knockback_dir.length_squared() > 0.0001:
 		_last_hit_dir = hit_dir

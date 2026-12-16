@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cxt3j54jb8api"
+path="res://.godot/imported/Wood Chain Run 2.ogg-23de5ad419c77a7a7bdb52b920de3935.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/SFX/Footsteps/Wood/Wood Chain Run 2.ogg"
+dest_files=["res://.godot/imported/Wood Chain Run 2.ogg-23de5ad419c77a7a7bdb52b920de3935.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

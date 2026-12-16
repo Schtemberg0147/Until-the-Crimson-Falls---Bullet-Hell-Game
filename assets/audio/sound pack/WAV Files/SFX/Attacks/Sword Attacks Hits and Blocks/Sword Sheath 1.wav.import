@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bka7vjso0abky"
+path="res://.godot/imported/Sword Sheath 1.wav-24706382841fe0dddaa195e3004e88a1.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Attacks/Sword Attacks Hits and Blocks/Sword Sheath 1.wav"
+dest_files=["res://.godot/imported/Sword Sheath 1.wav-24706382841fe0dddaa195e3004e88a1.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

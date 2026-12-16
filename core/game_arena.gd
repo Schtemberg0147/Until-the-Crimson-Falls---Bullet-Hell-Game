@@ -49,6 +49,7 @@ var _debug_hud_timer: float = 0.0
 
 
 func _ready() -> void:
+	AudioManager.play_music(AudioManager.IN_GAME_MUSIC, 2.0) # run music fades in once the arena is up
 	GameState.reset_run_stats()
 	PickupManager.clear_all()
 	boss_bar_container.visible = false
@@ -261,6 +262,7 @@ func _open_level_up_modal() -> void:
 func _on_custom_upgrade_selected(upgrade_id: String) -> void:
 	if not upgrade_id.is_empty():
 		player.apply_upgrade(upgrade_id)
+		AudioManager.play("sfx_blessing_pick", 1.0) # a gate swinging open as the blessing is taken
 	if _pending_custom_level_ups > 0 and not run_result_overlay.visible:
 		_pending_custom_level_ups -= 1
 		_open_level_up_modal()

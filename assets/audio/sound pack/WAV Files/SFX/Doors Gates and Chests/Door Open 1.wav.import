@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dn4p0bk11mow7"
+path="res://.godot/imported/Door Open 1.wav-410a4716229f5c6e19e7e945b59dcc56.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Doors Gates and Chests/Door Open 1.wav"
+dest_files=["res://.godot/imported/Door Open 1.wav-410a4716229f5c6e19e7e945b59dcc56.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

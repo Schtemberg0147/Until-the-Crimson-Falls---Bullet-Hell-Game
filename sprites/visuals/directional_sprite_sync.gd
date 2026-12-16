@@ -33,6 +33,13 @@ const MOVE_STRIPS: Dictionary = {
 	"bow2": "attacks/bow/strips/bow2_spin_slide_volley",
 	"bow3": "attacks/bow/strips/bow3_charged_heavy_shot",
 }
+## Frey's cast poses (adult_mc/source/gen_casts.py); Kyle's and Shirou's are baked into their visual scenes.
+const FREY_CASTS: PackedStringArray = ["starfall_cast", "convergence_cast", "lightning_cast"]
+const FREY_CAST_STRIPS: String = "attacks/magic/cast/strips/"
+const CAST_FPS: float = 16.0
+## The cast each character plays when F (tactical) or E (ultimate) fires; the first one the sprite has wins.
+const F_CASTS: PackedStringArray = ["starfall_cast", "aura_implosion", "catalyst_concoction"]
+const E_CASTS: PackedStringArray = ["convergence_cast", "sovereign_overdrive", "transmutation_circle"]
 
 ## Element sets: a character's same frames redone per element, in <root>elements/<element>/ mirroring <root>.
 ## Swapped in with the active element. Each root is listed with a sheet every one of its element folders has.
@@ -63,6 +70,8 @@ var _special: String = ""
 var _special_time: float = 0.0
 var _special_length: float = 0.0
 var _was_morphing: bool = false
+var _q_cd: float = INF # INF until the first tick, so a cooldown already running at spawn plays nothing
+var _ult_left: float = INF
 var _element_frames: Dictionary = {} # element -> SpriteFrames; "" is the plain set
 var _element: String = ""
 var _last_pos: Vector2 = Vector2.ZERO
@@ -127,6 +136,8 @@ func _add_derived_animations() -> void:
 		for pose in CHARGE_POSES:
 			_add_sheet(frames, "%s_charge_%s" % [pose, dir],
 				DERIVED_ROOT + "%s_charge_%s.png" % [MOVE_STRIPS[pose], dir], STRIDE_FPS)
+		for cast in FREY_CASTS:
+			_add_sheet(frames, "%s_%s" % [cast, dir], DERIVED_ROOT + FREY_CAST_STRIPS + "%s_%s.png" % [cast, dir], CAST_FPS)
 
 
 ## Frames read left to right, then top to bottom; only the charge sheets have more than one row.
@@ -266,11 +277,12 @@ func _physics_process(delta: float) -> void:
 		_body.bow_visual.visible = false
 		_sync_element()
 		_track_attacks(delta)
+		_track_casts()
 		if _body.charge_bar.visible:
 			charge = _body.charge_bar.value
 
 	var facing: Vector2 = _get_aim()
-	if _attack.is_empty() and charge < 0.0:
+	if _attack.is_empty() and _special.is_empty() and charge < 0.0: # casts face the cursor too
 		if moving:
 			facing = move
 		elif armed and not (_body.is_blocking or _body.is_parrying):
@@ -369,6 +381,27 @@ func _track_attacks(delta: float) -> void:
 		_start_attack("bow3" if _charge_was_ready else ("bow1" if _shots % 2 == 1 else "bow2"), _body._ranged_cooldown)
 	_shot_cooldown = _body._ranged_cooldown
 	_charge_was_ready = _body._charge_ready_flashed
+
+
+## F and E reset their timers when they fire (q_cd_left to the cooldown, ult_active_left to the duration):
+## a jump up in either one plays that skill's cast.
+func _track_casts() -> void:
+	var q_cd: float = float(_body.get("q_cd_left"))
+	var ult_left: float = float(_body.get("ult_active_left"))
+	if q_cd > _q_cd + 0.01:
+		_play_cast(F_CASTS)
+	if ult_left > _ult_left + 0.01:
+		_play_cast(E_CASTS)
+	_q_cd = q_cd
+	_ult_left = ult_left
+
+
+func _play_cast(casts: PackedStringArray) -> void:
+	for cast in casts:
+		var key: String = "%s_s" % cast
+		if _sprite.sprite_frames.has_animation(key):
+			play_action(cast, _sprite.sprite_frames.get_frame_count(key) / _sprite.sprite_frames.get_animation_speed(key))
+			return
 
 
 func _start_attack(attack: String, length: float) -> void:

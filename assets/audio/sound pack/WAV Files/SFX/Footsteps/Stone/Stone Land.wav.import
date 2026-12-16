@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://0ins47gckjua"
+path="res://.godot/imported/Stone Land.wav-e1e7a4bbf152ec87b43c29c7b0799ebb.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Footsteps/Stone/Stone Land.wav"
+dest_files=["res://.godot/imported/Stone Land.wav-e1e7a4bbf152ec87b43c29c7b0799ebb.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

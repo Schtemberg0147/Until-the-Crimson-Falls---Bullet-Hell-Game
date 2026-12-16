@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bhdg8usu6ll8e"
+path="res://.godot/imported/Ice Wall 2.wav-34d972680c10ee17eb6bd40d5eabef5e.sample"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/WAV Files/SFX/Spells/Ice Wall 2.wav"
+dest_files=["res://.godot/imported/Ice Wall 2.wav-34d972680c10ee17eb6bd40d5eabef5e.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

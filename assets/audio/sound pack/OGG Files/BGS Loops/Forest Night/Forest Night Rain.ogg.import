@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://olreo3mu36fs"
+path="res://.godot/imported/Forest Night Rain.ogg-53918384689ad4470433a8490082a093.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/audio/sound pack/OGG Files/BGS Loops/Forest Night/Forest Night Rain.ogg"
+dest_files=["res://.godot/imported/Forest Night Rain.ogg-53918384689ad4470433a8490082a093.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

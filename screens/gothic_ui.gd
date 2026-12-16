@@ -313,6 +313,8 @@ class GothicButton extends Button:
 		)
 		mouse_exited.connect(func() -> void:
 			_hovered = false
+			if has_focus():
+				release_focus() # hover lent the focus; give it back when the mouse leaves
 			queue_redraw()
 		)
 		focus_entered.connect(queue_redraw)
@@ -646,6 +648,8 @@ class GothicSliderRow extends Control:
 		)
 		mouse_exited.connect(func() -> void:
 			_hovered = false
+			if has_focus():
+				release_focus() # hover lent the focus; give it back when the mouse leaves
 			queue_redraw()
 		)
 		focus_entered.connect(queue_redraw)
@@ -740,6 +744,8 @@ class GothicStepperRow extends Control:
 		)
 		mouse_exited.connect(func() -> void:
 			_hovered = false
+			if has_focus():
+				release_focus() # hover lent the focus; give it back when the mouse leaves
 			queue_redraw()
 		)
 		focus_entered.connect(queue_redraw)
@@ -1116,6 +1122,8 @@ class GothicLoadoutTile extends Button:
 		)
 		mouse_exited.connect(func() -> void:
 			_hovered = false
+			if has_focus():
+				release_focus() # hover lent the focus; give it back when the mouse leaves
 			queue_redraw()
 		)
 		focus_entered.connect(queue_redraw)

@@ -14,6 +14,9 @@ const ORB := {
 	"ice_charged": preload("res://sprites/vfx/elements/ice_charged_orb.png"),
 	"wind_charged": preload("res://sprites/vfx/elements/wind_charged_orb.png"),
 	"lightning_charged": preload("res://sprites/vfx/elements/lightning_charged_orb.png"),
+	# Shirou's kit shots (vfx/source/build_formulas.py): brass needles and homing ward bolts.
+	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_orb.png"),
+	"ward": preload("res://sprites/vfx/formulas/ward_orb.png"),
 }
 const HIT := {
 	"fire": preload("res://sprites/vfx/elements/fire_hit.png"),
@@ -22,6 +25,11 @@ const HIT := {
 	"lightning": preload("res://sprites/vfx/elements/lightning_hit.png"),
 	"fire_arrow": preload("res://sprites/vfx/elements/fire_arrow_hit.png"),
 	"fire_arrow_charged": preload("res://sprites/vfx/elements/fire_arrow_charged_hit.png"),
+	# Shirou's kits: acid splash, phosphor starburst, needle burst, ward rune pulse.
+	"acid": preload("res://sprites/vfx/formulas/acid_hit.png"),
+	"flare": preload("res://sprites/vfx/formulas/flare_hit.png"),
+	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_hit.png"),
+	"ward": preload("res://sprites/vfx/formulas/ward_hit.png"),
 }
 ## Frey's dash trails, drawn along +x over DASH_LENGTH sheet pixels from the start of the dash to its end.
 const DASH := {
@@ -54,9 +62,11 @@ const FLY_FRAMES := 6
 const HIT_FRAMES := 8
 ## Lightning flickers fastest, ice holds steadiest.
 const FPS := {"fire": 14.0, "ice": 10.0, "wind": 16.0, "lightning": 20.0, "fire_arrow": 16.0, "fire_arrow_charged": 12.0,
-		"ice_charged": 10.0, "wind_charged": 16.0, "lightning_charged": 20.0}
+		"ice_charged": 10.0, "wind_charged": 16.0, "lightning_charged": 20.0,
+		"acid": 12.0, "flare": 16.0, "shrapnel": 18.0, "ward": 12.0}
 ## How far each hit burst reaches in sheet pixels, so it can be scaled to a blast radius.
-const HIT_REACH := {"fire": 55.0, "ice": 42.0, "wind": 40.0, "lightning": 42.0, "fire_arrow": 42.0, "fire_arrow_charged": 56.0}
+const HIT_REACH := {"fire": 55.0, "ice": 42.0, "wind": 40.0, "lightning": 42.0, "fire_arrow": 42.0, "fire_arrow_charged": 56.0,
+		"acid": 40.0, "flare": 42.0, "shrapnel": 43.0, "ward": 43.0}
 
 var _fps: float = 14.0
 var _t: float = 0.0

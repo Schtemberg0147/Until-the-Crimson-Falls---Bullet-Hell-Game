@@ -11,7 +11,7 @@ build() { # name, blend file, output folder
     "$BLENDER" -b "$2" --python-exit-code 1 -P source/combat_render.py -- "$1" "$RAW/$1" --dirs $d > "$RAW/$1_$d.log" 2>&1 & pids+=($!)
   done
   for p in "${pids[@]}"; do wait "$p" || { echo "$1 render failed, see $RAW/$1_*.log"; exit 1; }; done
-  python source/combat_pixelize.py "$1" "$RAW/$1" "$3"
+  python source/combat_pixelize.py "$1" "$RAW/$1" "$3" --no-fx
 }
 build kyle mentor/source/mentor.blend mentor/combat
 build shirou shirou/source/shirou.blend shirou/combat

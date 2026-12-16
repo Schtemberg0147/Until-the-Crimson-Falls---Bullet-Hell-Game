@@ -72,6 +72,16 @@ const XP_STREAK_RESET_SEC: float = 0.35
 const XP_STREAK_PITCHES: Array[float] = [1.0, 1.06, 1.12, 1.19, 1.26, 1.33, 1.41, 1.50]
 const RIPOSTE_DURATION: float = 3.0
 const RIPOSTE_ATTACK_SPEED_BONUS: float = 0.20
+const LEVEL_DAMAGE_GROWTH: float = 0.02 # +2% base damage per level past 1 (linear)
+const LEVEL_HP_GROWTH: float = 2.0 # +2 max HP per level past 1
+const SHIROU_KIT_COOLDOWN: float = 2.0 # flat RMB formula cooldown, normal and charged alike
+# Fully charged LMB multiplier per character, set against each one's base damage so a level-1 charged hit
+# lands just under a fresh Thrall (38 HP): Frey 16 x2.0 = 32, Kyle 24 x0.92 x1.65 = 36, Shirou 20 x1.05 x1.8 = 38
+const HEAVY_MELEE_MULT: Dictionary = {"frey": 2.0, "kyle": 1.65, "shirou": 1.8}
+const CHARGED_ATTACK_COOLDOWN: float = 4.0 # shared by fully charged LMB and RMB; normal attacks ignore it
+const COLOR_CHARGE_LOCKED: Color = Color(0.62, 0.36, 0.5, 0.85)
+const KIT_SWITCH_COOLDOWN: float = 1.5 # between element / form changes, all characters
+const ATTACK_SWITCH_DELAY: float = 1.0 # LMB <-> RMB transition lock, separate from each attack's own cooldown
 const BASE_VISION_LIGHT_SCALE: float = 2.2
 const BASE_VISION_LIGHT_ENERGY: float = 0.85
 
@@ -219,6 +229,14 @@ var _swing_dir: int = 1 # 1: +70° -> -70°, -1: -70° -> +70°
 var _is_attacking: bool = false
 var _attack_cooldown: float = 0.0
 var _ranged_cooldown: float = 0.0
+var _ranged_cooldown_total: float = 0.0
+var _switch_lock_timer: float = 0.0
+var _charged_cd_timer: float = 0.0
+var _kit_switch_cd: float = 0.0
+var _kit_switch_nag_cd: float = 0.0 # throttles the 'not ready' pop-up
+var _switch_locked_mode: String = "" # the attack side that is locked: "melee" or "ranged"
+var _melee_waiting: bool = false # LMB was pressed during the lock
+var _ranged_waiting: bool = false
 
 # Dash state
 var _is_dashing: bool = false
@@ -532,15 +550,10 @@ func get_active_kit_data() -> Dictionary:
 
 
 static func calculate_xp_for_level(lvl: int) -> int:
-	var safe_lvl: int = maxi(1, lvl)
-	if safe_lvl <= 10:
-		# Deliberate early ramp (~2.7x previous curve so level-ups feel earned)
-		return 55 + (safe_lvl - 1) * 30
-	if safe_lvl <= 25:
-		# Steady mid-run progression (Lv 11 = 380, Lv 25 = 1150)
-		return 325 + (safe_lvl - 10) * 55
-	# Smooth uncapped endless ramp (Levels 26+)
-	return 1150 + (safe_lvl - 25) * 90 + int(pow(float(safe_lvl - 25), 1.45) * 6.0)
+	# Quadratic curve paced against the wave director's XP income: Lv 10 ~5:00, Lv 20 ~11:00, Lv 25 ~15:00.
+	# Lv 1 = 156, Lv 10 = 1020, Lv 20 = 3120, Lv 30 = 6420.
+	var l: int = maxi(1, lvl)
+	return 120 + 30 * l + 6 * l * l
 
 
 func _ensure_unique_magnet_shape() -> void:
@@ -756,8 +769,9 @@ func recalculate_stats() -> void:
 
 	var kyle_ult_mult: float = 1.25 if _is_kyle_overdrive_active() else 1.0
 	var frey_ult_mult: float = 1.20 if _is_frey_convergence_active() else 1.0
-	max_hp = maxf(40.0, (_base_max_hp + legacy_vit_hp + b_hp_bonus) * b_hp_mult)
-	attack_damage = _base_attack_damage * legacy_might * b_dmg_mult
+	var lvl_steps: float = float(maxi(0, level - 1))
+	max_hp = maxf(40.0, (_base_max_hp + legacy_vit_hp + b_hp_bonus + LEVEL_HP_GROWTH * lvl_steps) * b_hp_mult)
+	attack_damage = _base_attack_damage * legacy_might * b_dmg_mult * (1.0 + LEVEL_DAMAGE_GROWTH * lvl_steps)
 	draw_speed_multiplier = clampf(legacy_vel * b_draw_mult * kit_draw_mult, 0.50, 2.50)
 	attack_speed = clampf(
 		_base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * legacy_vel * b_as_mult * kit_as_mult * riposte_mult * resonance_mult * frey_awake_as * kyle_ult_mult * frey_ult_mult,
@@ -912,6 +926,28 @@ func _update_timers(delta: float) -> void:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	if _ranged_cooldown > 0.0:
 		_ranged_cooldown = maxf(0.0, _ranged_cooldown - delta)
+		if character_id == "shirou" and _ranged_cooldown_total > 0.0 and not _charging_melee and not _charging_ranged and is_instance_valid(charge_bar):
+			# Grey refilling bar under Shirou while his formula throw recharges
+			charge_bar.visible = _ranged_cooldown > 0.0
+			charge_bar.value = 1.0 - _ranged_cooldown / _ranged_cooldown_total
+			charge_bar.modulate = Color(0.55, 0.58, 0.66, 0.75)
+	_kit_switch_cd = maxf(0.0, _kit_switch_cd - delta)
+	_kit_switch_nag_cd = maxf(0.0, _kit_switch_nag_cd - delta)
+	if _charged_cd_timer > 0.0:
+		_charged_cd_timer = maxf(0.0, _charged_cd_timer - delta)
+		if _charged_cd_timer <= 0.0 and not _charging_melee and not _charging_ranged:
+			# Weapon flash = charged attacks are available again (while charging, the charge code flashes instead)
+			if _active_weapon_mode == "ranged":
+				_flash_charge_ready(_get_active_bow_node(), Color.WHITE)
+			else:
+				_flash_charge_ready(_get_active_sword_node(), Color.WHITE if is_instance_valid(_custom_sword_visual) else _default_weapon_color)
+	if _switch_lock_timer > 0.0:
+		_switch_lock_timer = maxf(0.0, _switch_lock_timer - delta)
+		if (_melee_waiting or _ranged_waiting) and not _charging_melee and not _charging_ranged and is_instance_valid(charge_bar):
+			# Red refilling bar when the player tries the other attack too soon
+			charge_bar.visible = _switch_lock_timer > 0.0
+			charge_bar.value = 1.0 - _switch_lock_timer / ATTACK_SWITCH_DELAY
+			charge_bar.modulate = Color(0.95, 0.42, 0.42, 0.8)
 	if _dash_invuln_timer > 0.0:
 		_dash_invuln_timer = maxf(0.0, _dash_invuln_timer - delta)
 
@@ -1003,6 +1039,12 @@ func switch_kit_slot(slot_index: int) -> void:
 		return
 	if _is_morphing and target == _pending_morph_slot:
 		return
+	if _kit_switch_cd > 0.0:
+		if _kit_switch_nag_cd <= 0.0:
+			_kit_switch_nag_cd = 0.5
+			_show_float_text("%.1fs" % _kit_switch_cd, Color(0.7, 0.7, 0.76), -58.0, -64.0, 11)
+		return
+	_kit_switch_cd = KIT_SWITCH_COOLDOWN
 
 	# Kyle Form-Switch Morph Delay (0.22s, -30% with Surge Tempo, Dash-cancellable!)
 	if character_id == "kyle":
@@ -1020,7 +1062,7 @@ func switch_kit_slot(slot_index: int) -> void:
 
 		var audio: Node = get_node_or_null("/root/AudioManager")
 		if audio != null and audio.has_method("play"):
-			audio.play("sfx_aura_cast", 1.18)
+			audio.play("sfx_form_switch")
 
 		kit_morph_started.emit(target, morph_dur)
 		var bus: Node = get_node_or_null("/root/EventBus")
@@ -1053,7 +1095,8 @@ func _play_kyle_morph_visual(accent: Color, duration: float) -> void:
 
 func _commit_kit_slot(slot_index: int) -> void:
 	var target: int = clampi(slot_index, 1, 4)
-	if target != active_kit_slot:
+	var switched: bool = target != active_kit_slot
+	if switched:
 		previous_kit_slot = active_kit_slot
 		active_kit_slot = target
 
@@ -1068,6 +1111,8 @@ func _commit_kit_slot(slot_index: int) -> void:
 
 	_apply_element_visuals()
 	recalculate_stats()
+	if switched: # the new element's name pops above the head in its own colour
+		_show_float_text(String(kit_data.get("label", active_kit_id.to_upper())), kit_data.get("accent_color", Color.WHITE), -58.0, -70.0, 13)
 	element_changed.emit(active_element, previous_element)
 	kit_slot_changed.emit(active_kit_slot, kit_data)
 	var bus: Node = get_node_or_null("/root/EventBus")
@@ -1358,7 +1403,7 @@ func _activate_ultimate() -> void:
 		feel_ult.shake_radial(9.0, 0.18)
 	var audio_ult: Node = get_node_or_null("/root/AudioManager")
 	if audio_ult != null and audio_ult.has_method("play"):
-		audio_ult.play("sfx_aura_cast", 0.76, 2.0)
+		audio_ult.play("sfx_ult_" + character_id, -1.0, 2.0)
 
 	match character_id:
 		"kyle":
@@ -1740,6 +1785,15 @@ func _handle_combat_input(delta: float) -> void:
 	var can_start_new_action: bool = (not _is_attacking) or (_swing_phase == SwingPhase.RECOVERY and _attack_cooldown <= 0.0)
 
 	# Melee input (Left-Click — supports 0.12s input buffering and immediate recovery cancel)
+	# Locked for ATTACK_SWITCH_DELAY after a right-click; a press during the lock fires once it ends if still held
+	if _switch_lock_timer > 0.0 and _switch_locked_mode == "melee":
+		if _buffer_attack > 0.0:
+			_melee_waiting = true
+		_buffer_attack = 0.0
+	elif _melee_waiting:
+		_melee_waiting = false
+		if Input.is_action_pressed("attack"):
+			_buffer_attack = INPUT_BUFFER_WINDOW
 	if _buffer_attack > 0.0 and can_start_new_action and not _charging_ranged and not _charging_melee:
 		_buffer_attack = 0.0
 		if _swing_phase == SwingPhase.RECOVERY:
@@ -1758,19 +1812,21 @@ func _handle_combat_input(delta: float) -> void:
 		if Input.is_action_pressed("attack"):
 			_melee_charge_time += delta
 			var ratio: float = clampf(_melee_charge_time / melee_threshold, 0.0, 1.0)
+			# Full but on the charged cooldown: the bar turns muted and shows the cooldown refilling instead
+			var charge_ready: bool = ratio >= 1.0 and _charged_cd_timer <= 0.0
 			if _melee_charge_time >= CHARGE_BAR_SHOW_DELAY:
 				charge_bar.visible = true
-				charge_bar.value = ratio
-				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.85, 0.85, 0.95, 0.9)
+				charge_bar.value = ratio if (ratio < 1.0 or charge_ready) else 1.0 - _charged_cd_timer / CHARGED_ATTACK_COOLDOWN
+				charge_bar.modulate = Color("#ffd95a") if charge_ready else (COLOR_CHARGE_LOCKED if ratio >= 1.0 else Color(0.85, 0.85, 0.95, 0.9))
 
-			var pulse: float = 1.0 + 0.18 * ratio + (0.06 * sin(_melee_charge_time * 26.0) if ratio >= 1.0 else 0.0)
+			var pulse: float = 1.0 + 0.18 * ratio + (0.06 * sin(_melee_charge_time * 26.0) if charge_ready else 0.0)
 			_get_active_sword_node().scale = Vector2.ONE * _slash_scale * pulse
 
-			if ratio >= 1.0 and not _charge_ready_flashed:
+			if charge_ready and not _charge_ready_flashed:
 				_charge_ready_flashed = true
 				_flash_charge_ready(_get_active_sword_node(), Color.WHITE if is_instance_valid(_custom_sword_visual) else _default_weapon_color)
 		else:
-			var is_heavy: bool = _melee_charge_time >= melee_threshold
+			var is_heavy: bool = _melee_charge_time >= melee_threshold and _charged_cd_timer <= 0.0 # on cooldown it lands as a normal swing
 			_cancel_charge()
 			if is_heavy or _attack_cooldown <= 0.0:
 				_start_swing(is_heavy)
@@ -1779,6 +1835,20 @@ func _handle_combat_input(delta: float) -> void:
 		return
 
 	# Ranged input (Right-Click — supports 0.12s input buffering)
+	# Shirou's formula throw is locked for its whole cooldown; holding RMB through it starts the next charge once it ends
+	var kit_locked: bool = character_id == "shirou" and _ranged_cooldown > 0.0
+	var switch_locked: bool = _switch_lock_timer > 0.0 and _switch_locked_mode == "ranged"
+	if switch_locked or kit_locked:
+		if switch_locked and _buffer_ranged > 0.0:
+			_ranged_waiting = true
+		_buffer_ranged = 0.0
+	elif character_id == "shirou" and not _charging_ranged and Input.is_action_pressed("attack_ranged"):
+		_buffer_ranged = maxf(_buffer_ranged, 0.01)
+	elif _ranged_waiting:
+		if Input.is_action_pressed("attack_ranged"):
+			_buffer_ranged = INPUT_BUFFER_WINDOW
+	if not switch_locked:
+		_ranged_waiting = false
 	if _buffer_ranged > 0.0 and can_start_new_action and not _charging_melee and not _charging_ranged:
 		_buffer_ranged = 0.0
 		if _swing_phase == SwingPhase.RECOVERY:
@@ -1797,24 +1867,25 @@ func _handle_combat_input(delta: float) -> void:
 		if Input.is_action_pressed("attack_ranged"):
 			_ranged_charge_time += delta
 			var ratio: float = clampf(_ranged_charge_time / ranged_threshold, 0.0, 1.0)
+			var charge_ready: bool = ratio >= 1.0 and _charged_cd_timer <= 0.0
 			if _ranged_charge_time >= CHARGE_BAR_SHOW_DELAY:
 				charge_bar.visible = true
-				charge_bar.value = ratio
-				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.75, 0.65, 1.0, 0.9)
+				charge_bar.value = ratio if (ratio < 1.0 or charge_ready) else 1.0 - _charged_cd_timer / CHARGED_ATTACK_COOLDOWN
+				charge_bar.modulate = Color("#ffd95a") if charge_ready else (COLOR_CHARGE_LOCKED if ratio >= 1.0 else Color(0.75, 0.65, 1.0, 0.9))
 
 			_get_active_bow_node().position = _default_bow_pos - Vector2(8.0 * ratio, 0.0)
 			if character_id == "shirou":
 				FormulaVfx.charge_aura(self, active_kit_id, ratio)
 
-			if ratio >= 1.0 and not _charge_ready_flashed:
+			if charge_ready and not _charge_ready_flashed:
 				_charge_ready_flashed = true
 				_flash_charge_ready(_get_active_bow_node(), Color.WHITE)
 		else:
-			var is_charged: bool = _ranged_charge_time >= ranged_threshold
+			var is_charged: bool = _ranged_charge_time >= ranged_threshold and _charged_cd_timer <= 0.0
 			_cancel_charge()
-			if is_charged or _ranged_cooldown <= 0.0:
+			if _ranged_cooldown <= 0.0 or (is_charged and character_id != "shirou"):
 				_fire_ranged_attack(is_charged)
-			else:
+			elif character_id != "shirou":
 				_buffer_ranged = INPUT_BUFFER_WINDOW
 
 
@@ -1914,6 +1985,9 @@ func _update_blade_aura() -> void:
 
 func _start_swing(is_heavy: bool = false) -> void:
 	_set_weapon_mode("melee")
+	_lock_attack_switch("ranged")
+	if is_heavy:
+		_charged_cd_timer = CHARGED_ATTACK_COOLDOWN
 	_is_attacking = true
 	_hit_bodies.clear()
 	swing_counter += 1
@@ -1931,7 +2005,7 @@ func _start_swing(is_heavy: bool = false) -> void:
 		vengeful_mult = VENGEFUL_MULT_TABLE[mini(v_rank - 1, VENGEFUL_MULT_TABLE.size() - 1)]
 	_current_swing_is_vengeful = is_vengeful
 
-	var heavy_dmg_mult: float = 2.2 if is_heavy else 1.0
+	var heavy_dmg_mult: float = float(HEAVY_MELEE_MULT.get(character_id, 1.8)) if is_heavy else 1.0
 	var heavy_kb_mult: float = 1.24 if is_heavy else 1.0 # 340 normal -> ~420 heavy melee cleave impulse
 	var heavy_scale_mult: float = 1.5 if is_heavy else 1.0
 	var vengeful_scale_mult: float = 1.4 if is_vengeful else 1.0
@@ -2030,11 +2104,13 @@ func _execute_swing_active_snap() -> void:
 	if audio != null and audio.has_method("play"):
 		var w_id: String = String(primary_weapon.get("id", ""))
 		if character_id == "kyle" and not is_heavy and w_id != "aura_greatsword":
-			audio.play("sfx_aura_cast")
+			audio.play("sfx_aura_swing")
 		elif is_heavy or (w_id in HEAVY_MELEE_WEAPONS):
 			audio.play("sfx_swing_heavy")
 		else:
 			audio.play("sfx_swing_light")
+		if character_id == "frey" and is_heavy: # Frey's charged blade carries her element's spell under the swing
+			audio.play("sfx_cast_" + active_kit_id, -1.0, -3.0)
 
 	if is_heavy:
 		_flash_heavy_burst()
@@ -2164,8 +2240,17 @@ func _on_swing_finished() -> void:
 	_swing_phase_timer = 0.075 * rec_mult
 
 
+func _lock_attack_switch(locked_mode: String) -> void:
+	# Starts at the attack itself, so the lock never cuts an animation short: the other side opens once it runs out
+	_switch_locked_mode = locked_mode
+	_switch_lock_timer = ATTACK_SWITCH_DELAY
+
+
 func _fire_ranged_attack(is_charged: bool) -> void:
 	_set_weapon_mode("ranged")
+	_lock_attack_switch("melee")
+	if is_charged:
+		_charged_cd_timer = CHARGED_ATTACK_COOLDOWN
 	var mouse_pos: Vector2 = get_global_mouse_position()
 	var aim_dir: Vector2 = (mouse_pos - global_position).normalized()
 	if aim_dir.length_squared() == 0.0:
@@ -2194,7 +2279,7 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 		_try_trigger_phantom_feathers(aim_dir)
 		var audio_kit: Node = get_node_or_null("/root/AudioManager")
 		if audio_kit != null and audio_kit.has_method("play"):
-			audio_kit.play("sfx_aura_cast" if active_kit_id == "ward" else "sfx_flask_shatter")
+			audio_kit.play("sfx_formula_" + active_kit_id) # Acid hiss / Flare spray / Shrapnel crack / Ward ice-wall
 		if is_charged: # a full-charge throw kicks back like the charged bow shot
 			_recoil_velocity = -aim_dir * 120.0
 			_apply_body_squash(Vector2(0.9, 1.08), 0.1)
@@ -2202,7 +2287,11 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			if feel_kit != null and feel_kit.has_method("shake_directional"):
 				feel_kit.shake_directional(-aim_dir, 4.0, 0.1)
 		var kit_cd_pen: float = 1.20 if (_blessing_fx != null and _blessing_fx.has_b("needle_storm")) else 1.0
-		_ranged_cooldown = ((0.68 if is_charged else 0.82) * kit_cd_pen) / maxf(attack_speed * w_spd_mult, 0.1)
+		if character_id == "shirou":
+			_ranged_cooldown = SHIROU_KIT_COOLDOWN * kit_cd_pen
+		else:
+			_ranged_cooldown = ((0.68 if is_charged else 0.82) * kit_cd_pen) / maxf(attack_speed * w_spd_mult, 0.1)
+		_ranged_cooldown_total = _ranged_cooldown
 		return
 
 	# Aegis Buckler restores +10 Guard on cast
@@ -2334,6 +2423,8 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			audio_r.play("sfx_aura_cast")
 		else:
 			audio_r.play("sfx_bow_release", 0.86 if is_charged else -1.0)
+			if character_id == "frey": # element layer under the string snap, louder on charged shots
+				audio_r.play("sfx_cast_" + active_kit_id, -1.0, -2.0 if is_charged else -7.0)
 	if is_charged or (sec_id in HEAVY_RANGED_WEAPONS):
 		_recoil_velocity = -aim_dir * (145.0 if is_charged else 85.0)
 		_apply_body_squash(Vector2(0.92, 1.06), 0.08)
@@ -2965,12 +3056,48 @@ func gain_xp(amount: int) -> void:
 		level += 1
 		GameState.current_level = level
 		xp_to_next_level = calculate_xp_for_level(level)
+		_apply_level_growth()
+		_show_level_up_text()
 		if _blessing_fx != null:
 			_blessing_fx.on_level_up()
 		print("[Player] LEVEL UP! LV %d (next: %d XP)" % [level, xp_to_next_level])
 		leveled_up.emit(level)
 
 	xp_changed.emit(current_xp, xp_to_next_level, level)
+
+
+func _apply_level_growth() -> void:
+	# The max HP gained on a level-up is also healed, so the stat bump is felt at once
+	var old_max: float = max_hp
+	recalculate_stats()
+	current_hp = minf(max_hp, current_hp + maxf(0.0, max_hp - old_max))
+	hp_changed.emit(current_hp, max_hp)
+
+
+func _show_level_up_text() -> void:
+	_show_float_text("LEVEL UP!", Color("#ffd95a"), 46.0, 38.0) # just under the charge bar
+
+
+func _show_float_text(text: String, col: Color, y_from: float, y_to: float, font_size: int = 12) -> void:
+	# Child of the player so it follows them; fades in, drifts, fades out
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.1, 0.9))
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.size = Vector2(120.0, 18.0)
+	lbl.position = Vector2(-60.0, y_from)
+	lbl.z_index = 60
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.modulate.a = 0.0
+	add_child(lbl)
+	var tw := lbl.create_tween()
+	tw.tween_property(lbl, "modulate:a", 1.0, 0.15)
+	tw.parallel().tween_property(lbl, "position:y", y_to, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(lbl.queue_free)
 
 
 func full_heal() -> void:
@@ -2992,6 +3119,8 @@ func grant_free_level_ups(count: int) -> void:
 		level += 1
 		GameState.current_level = level
 		xp_to_next_level = calculate_xp_for_level(level)
+		_apply_level_growth()
+		_show_level_up_text()
 		print("[Player] BONUS LEVEL UP! LV %d" % level)
 		leveled_up.emit(level)
 	xp_changed.emit(current_xp, xp_to_next_level, level)

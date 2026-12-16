@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild Shirou's elemental throw sheets (flask, bomb, zones, charge aura): model and render -> pixel art. Run in Git Bash.
-# FORMULA_ONLY=fire,wind bash build_formulas.sh rebuilds only those elements.
+# Rebuild Shirou's kit throw sheets (acid, flare, shrapnel, ward: flask, bomb, zones, charge aura, hit, orbs): model and render -> pixel art. Run in Git Bash.
+# FORMULA_ONLY=acid,ward bash build_formulas.sh rebuilds only those kits.
 set -e
 cd "$(dirname "$0")/../.."
 BLENDER="${BLENDER:-/c/Program Files/Blender Foundation/Blender 5.3/blender.exe}"
