@@ -3,14 +3,16 @@ extends Node2D
 
 const ORBIT_RADIUS: float = 95.0
 const ROTATION_SPEED_DEG: float = 180.0
-const HIT_COOLDOWN: float = 0.35
-const DAMAGE_MULTIPLIER: float = 0.65
+const HIT_COOLDOWN: float = 0.45
+const DAMAGE_MULTIPLIER: float = 0.45
 const KNOCKBACK_FORCE: float = 85.0
 
 var owner_player: Node2D = null
 
 var _blades: Array[Area2D] = []
 var _blade_cooldowns: Array[Dictionary] = []
+var _expired_keys: Array = []
+var _query_candidates: Array[EnemyBase] = []
 
 
 func set_blade_count(count: int, player_node: Node2D) -> void:
@@ -38,6 +40,7 @@ func _create_blade_node(angle: float) -> Area2D:
 	var blade := Area2D.new()
 	blade.collision_layer = 16 # Layer 5 player_attacks
 	blade.collision_mask = 4   # Layer 3 enemies
+	blade.monitoring = false
 	blade.monitorable = false
 	blade.position = Vector2.from_angle(angle) * ORBIT_RADIUS
 	blade.rotation = angle + PI * 0.5 # Tangent to orbit ring
@@ -46,6 +49,7 @@ func _create_blade_node(angle: float) -> Area2D:
 	var shape := RectangleShape2D.new()
 	shape.size = Vector2(30.0, 12.0)
 	col.shape = shape
+	col.disabled = true
 	blade.add_child(col)
 
 	var sprite_slot := Sprite2D.new()
@@ -89,33 +93,48 @@ func _physics_process(delta: float) -> void:
 
 	for idx in range(_blades.size()):
 		var cd_map: Dictionary = _blade_cooldowns[idx]
-		var expired: Array = []
+		_expired_keys.clear()
 		for key in cd_map.keys():
 			cd_map[key] = float(cd_map[key]) - delta
 			if float(cd_map[key]) <= 0.0:
-				expired.append(key)
-		for key in expired:
+				_expired_keys.append(key)
+		for key in _expired_keys:
 			cd_map.erase(key)
 
+	if (Engine.get_physics_frames() & 1) != 0:
+		return
+
+	var pool := PlayerProjectilePool.get_or_create(get_tree())
+	if pool == null:
+		return
+	var orbit_r: float = ORBIT_RADIUS * scale.x + 28.0
+	var hit_r: float = 24.0 * scale.x
+	var hit_r_sq: float = hit_r * hit_r
+	pool.query_enemies_radius(owner_player.global_position, orbit_r, _query_candidates)
+	if _query_candidates.is_empty():
+		return
+
+	for idx in range(_blades.size()):
 		var blade: Area2D = _blades[idx]
 		if not is_instance_valid(blade):
 			continue
-
-		for body in blade.get_overlapping_bodies():
-			if not is_instance_valid(body):
+		var cd_map: Dictionary = _blade_cooldowns[idx]
+		var b_pos: Vector2 = blade.global_position
+		for body in _query_candidates:
+			if body == null or not is_instance_valid(body) or body._is_dead:
 				continue
 			var id: int = body.get_instance_id()
 			if cd_map.has(id):
 				continue
+			if b_pos.distance_squared_to(body.global_position) > hit_r_sq:
+				continue
 
 			cd_map[id] = HIT_COOLDOWN
 			body.set_meta("last_hit_by", "companion")
+			body.set_meta("last_hit_proc_depth", 1)
 
 			var push: Vector2 = (body.global_position - owner_player.global_position).normalized()
-			if body is EnemyBase:
-				body.take_damage(dmg, push, KNOCKBACK_FORCE)
-			elif body.has_method("take_damage"):
-				body.take_damage(dmg)
+			body.take_damage(dmg, push, KNOCKBACK_FORCE)
 
 			if owner_player.has_method("apply_on_hit_buffs"):
 				owner_player.apply_on_hit_buffs(body, false)

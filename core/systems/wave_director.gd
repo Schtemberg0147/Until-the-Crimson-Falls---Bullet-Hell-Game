@@ -34,9 +34,14 @@ const ENDLESS_DUAL_PAIRS: Array = [
 @export var relic_chest_scene: PackedScene = preload("res://core/pickups/relic_chest.tscn")
 @export var projectile_scene: PackedScene = preload("res://core/projectiles/projectile.tscn")
 
+const MAX_SPAWNS_PER_FRAME: int = 1
+const MAX_POOLED_SPAWNS_PER_FRAME: int = 4
+const MAX_POOL_PER_MOB: int = 48
+const MAX_SPAWN_QUEUE: int = 40
+
 @export var arena_half_size: Vector2 = Vector2(1160.0, 1160.0)
 @export var spawn_margin: float = 80.0
-@export var max_active_enemies: int = 220
+@export var max_active_enemies: int = 75
 @export var enemies_container_path: NodePath = NodePath("../EnemiesContainer")
 @export var player_path: NodePath = NodePath("../Player")
 
@@ -49,7 +54,11 @@ var _recycle_timer: float = 0.6
 var _sep_grid: Dictionary = {}
 var _sep_mobs: Array[EnemyBase] = []
 var _sep_cursor: int = 0
+var _sep_bucket_pool: Array[Array] = []
+var _sep_bucket_used: int = 0
 var _last_emitted_minute: int = 0
+var _spawn_queue: Array[Dictionary] = []
+var _mob_pools: Dictionary = {}
 
 var _briar_spawned: bool = false
 var _censer_spawned: bool = false
@@ -68,12 +77,24 @@ var _active_bosses: Dictionary = {}
 # Original crystal PointLight2D energies dimmed by Censer Wardens (light_instance_id -> float)
 var _dimmed_crystal_lights: Dictionary = {}
 
+static var _shared_rim_mat: CanvasItemMaterial = null
+
+
+static func _get_shared_rim_mat() -> CanvasItemMaterial:
+	if _shared_rim_mat == null:
+		_shared_rim_mat = CanvasItemMaterial.new()
+		_shared_rim_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _shared_rim_mat
+
 
 func _ready() -> void:
 	_enemies_container = get_node_or_null(enemies_container_path) as Node2D
 	_player = get_node_or_null(player_path) as Node2D
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as Node2D
+	EnemyBase.prewarm_visual_scenes(["thrall", "rift_hound", "acolyte", "weaver"])
+	PickupManager.ensure_xp_pool(get_tree())
+	Projectile._ensure_pool(get_tree())
 
 
 func _process(delta: float) -> void:
@@ -97,6 +118,7 @@ func _process(delta: float) -> void:
 		_spawn_timer = get_current_spawn_interval()
 
 	_update_encirclement_rings(delta)
+	_drain_spawn_queue()
 	_recycle_timer -= delta
 	if _recycle_timer <= 0.0:
 		_recycle_timer = 0.6
@@ -106,7 +128,8 @@ func _process(delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if is_run_finished or not is_instance_valid(_player) or _player.get("is_dead") == true:
 		return
-	_update_crowd_separation()
+	if (Engine.get_physics_frames() & 1) == 0:
+		_update_crowd_separation()
 
 
 func skip_seconds(amount: float) -> void:
@@ -250,18 +273,16 @@ func get_time_hp_multiplier(time_sec: float = -1.0) -> float:
 func get_current_active_cap(time_sec: float = -1.0) -> int:
 	var t: float = elapsed_time if time_sec < 0.0 else time_sec
 	if t < 180.0: # 00:00 - 03:00
-		return 70
+		return 36
 	if t < 300.0: # 03:00 - 05:00
-		return 95
+		return 45
 	if t < 480.0: # 05:00 - 08:00
-		return 125
+		return 55
 	if t < 660.0: # 08:00 - 11:00
-		return 155
+		return 65
 	if t < 720.0: # 11:00 - 12:00
-		return 180
-	if t < 900.0: # 12:00 - 15:00
-		return 210
-	return 220
+		return 70
+	return 75
 
 
 func get_current_spawn_interval(time_sec: float = -1.0) -> float:
@@ -350,8 +371,8 @@ func _spawn_wave_entry() -> void:
 		return
 
 	var cap: int = mini(get_current_active_cap(), max_active_enemies)
-	var current_count: int = _enemies_container.get_child_count()
-	if current_count >= cap:
+	var current_count: int = _get_active_enemy_count() + _spawn_queue.size()
+	if current_count >= cap or _spawn_queue.size() >= MAX_SPAWN_QUEUE:
 		return
 
 	var batch: int = mini(get_current_batch_size(), cap - current_count)
@@ -397,7 +418,7 @@ func _spawn_wave_entry() -> void:
 			angle = arc_center_rad + randf_range(-0.75, 0.75)
 
 		var pos: Vector2 = _pick_vision_perimeter_position(angle)
-		_spawn_mob(scene, pos, is_elite, is_endless_phase and is_elite)
+		_enqueue_mob(scene, pos, is_elite, is_endless_phase and is_elite)
 
 
 func _update_encirclement_rings(delta: float) -> void:
@@ -415,11 +436,11 @@ func _update_encirclement_rings(delta: float) -> void:
 		_encirclement_timer = 22.0
 
 	var cap: int = mini(get_current_active_cap(), max_active_enemies)
-	var available: int = cap - _enemies_container.get_child_count()
-	if available <= 2:
+	var available: int = cap - (_get_active_enemy_count() + _spawn_queue.size())
+	if available <= 2 or _spawn_queue.size() >= MAX_SPAWN_QUEUE:
 		return
 
-	var ring_count: int = mini(available, 18 if elapsed_time < TIME_THRALLS_RETIRE else 22)
+	var ring_count: int = mini(available, mini(16, MAX_SPAWN_QUEUE - _spawn_queue.size()))
 	var is_endless_phase: bool = elapsed_time >= TIME_STANDARD_CLEAR
 	var base_rot: float = randf() * TAU
 	for i in range(ring_count):
@@ -427,7 +448,79 @@ func _update_encirclement_rings(delta: float) -> void:
 		var mob_id: String = pick_regular_mob_id(elapsed_time)
 		var scene: PackedScene = _scene_for_mob_id(mob_id)
 		var pos: Vector2 = _pick_vision_perimeter_position(angle)
-		_spawn_mob(scene, pos, false, is_endless_phase)
+		_enqueue_mob(scene, pos, false, is_endless_phase)
+
+
+func _enqueue_mob(scene: PackedScene, pos: Vector2, is_elite: bool, is_corrupted: bool) -> void:
+	if _spawn_queue.size() >= MAX_SPAWN_QUEUE:
+		return
+	_spawn_queue.append({
+		"scene": scene,
+		"pos": pos,
+		"is_elite": is_elite,
+		"is_corrupted": is_corrupted,
+	})
+
+
+func _get_active_enemy_count() -> int:
+	return get_tree().get_nodes_in_group("enemies").size()
+
+
+func _mob_id_for_scene(scene: PackedScene) -> String:
+	if scene == thrall_scene:
+		return "thrall"
+	if scene == acolyte_scene:
+		return "acolyte"
+	if scene == weaver_scene:
+		return "weaver"
+	if scene == rift_hound_scene:
+		return "rift_hound"
+	return ""
+
+
+func return_pooled_mob(mob_id: String, enemy: EnemyBase) -> void:
+	if mob_id.is_empty() or not is_instance_valid(enemy):
+		return
+	if mob_id == "thrall" and elapsed_time >= TIME_THRALLS_RETIRE:
+		enemy.queue_free()
+		return
+	var bucket: Array
+	if _mob_pools.has(mob_id):
+		bucket = _mob_pools[mob_id] as Array
+	else:
+		bucket = []
+		_mob_pools[mob_id] = bucket
+	if bucket.size() < MAX_POOL_PER_MOB:
+		bucket.append(enemy)
+	else:
+		enemy.queue_free()
+
+
+func _drain_spawn_queue() -> void:
+	if _spawn_queue.is_empty() or not is_instance_valid(_enemies_container):
+		return
+	var cap: int = mini(get_current_active_cap(), max_active_enemies)
+	var active_cnt: int = _get_active_enemy_count()
+	if active_cnt >= cap:
+		_spawn_queue.clear()
+		return
+	var new_instantiates: int = 0
+	var pooled_spawns: int = 0
+	while not _spawn_queue.is_empty() and pooled_spawns < MAX_POOLED_SPAWNS_PER_FRAME and active_cnt < cap:
+		var spec: Dictionary = _spawn_queue[0]
+		var scene := spec["scene"] as PackedScene
+		var is_elite: bool = bool(spec["is_elite"])
+		var mob_id: String = _mob_id_for_scene(scene)
+		var has_pooled: bool = (not is_elite) and (not mob_id.is_empty()) and _mob_pools.has(mob_id) and not (_mob_pools[mob_id] as Array).is_empty()
+		if not has_pooled and new_instantiates >= MAX_SPAWNS_PER_FRAME:
+			break
+		_spawn_queue.pop_front()
+		_spawn_mob(scene, spec["pos"] as Vector2, is_elite, bool(spec["is_corrupted"]))
+		active_cnt += 1
+		if has_pooled:
+			pooled_spawns += 1
+		else:
+			new_instantiates += 1
 
 
 func _update_crowd_separation() -> void:
@@ -437,10 +530,11 @@ func _update_crowd_separation() -> void:
 	const SEP_RADIUS: float = 28.0
 	const SEP_RADIUS_SQ: float = SEP_RADIUS * SEP_RADIUS
 	const MAX_SEP_SPEED: float = 65.0
-	const BATCH_SIZE: int = 42
+	const BATCH_SIZE: int = 32
 
-	# Rebuild spatial hash every 6 frames (~10 Hz) using zero-allocation int cell keys
+	# Rebuild spatial hash using pooled bucket arrays (zero-allocation grid clear)
 	if _sep_cursor == 0 or _sep_cursor >= _sep_mobs.size():
+		_sep_bucket_used = 0
 		_sep_grid.clear()
 		_sep_mobs.clear()
 		_sep_cursor = 0
@@ -456,7 +550,16 @@ func _update_crowd_separation() -> void:
 			if _sep_grid.has(key):
 				(_sep_grid[key] as Array).append(e)
 			else:
-				_sep_grid[key] = [e]
+				var bucket: Array
+				if _sep_bucket_used < _sep_bucket_pool.size():
+					bucket = _sep_bucket_pool[_sep_bucket_used]
+					bucket.clear()
+				else:
+					bucket = []
+					_sep_bucket_pool.append(bucket)
+				_sep_bucket_used += 1
+				_sep_grid[key] = bucket
+				bucket.append(e)
 
 	if _sep_mobs.is_empty():
 		return
@@ -509,7 +612,7 @@ func _recycle_distant_mobs() -> void:
 
 	for child in _enemies_container.get_children():
 		var e := child as EnemyBase
-		if e == null or e.is_boss or e.get("_is_dead") == true:
+		if e == null or e.is_boss or e._is_dead:
 			continue
 		if e.global_position.distance_squared_to(p_pos) > RECYCLE_DIST_SQ:
 			var angle: float = base_angle + randf_range(-1.35, 1.35)
@@ -520,21 +623,28 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 	if scene == null or not is_instance_valid(_enemies_container):
 		return
 
+	var mob_id: String = _mob_id_for_scene(scene)
+	var hp_mult: float = get_time_hp_multiplier()
+	var density_bonus: int = _get_endless_bullet_density_bonus()
+	var spawn_pos: Vector2 = explicit_pos if explicit_pos != Vector2.INF else _pick_spawn_position()
+	var clamped_pos: Vector2 = spawn_pos.clamp(-arena_half_size, arena_half_size)
+
+	if not is_elite_variant and not mob_id.is_empty() and _mob_pools.has(mob_id):
+		var pool_arr: Array = _mob_pools[mob_id] as Array
+		while not pool_arr.is_empty():
+			var pooled_enemy := pool_arr.pop_back() as EnemyBase
+			if is_instance_valid(pooled_enemy) and not pooled_enemy.is_queued_for_deletion():
+				pooled_enemy.reactivate_from_pool(clamped_pos, hp_mult, density_bonus)
+				return
+
 	var enemy := scene.instantiate() as EnemyBase
 	if enemy == null:
 		return
 
 	# Assign explicit canonical visual_id before add_child()
-	if scene == thrall_scene:
-		enemy.visual_id = "thrall"
-	elif scene == acolyte_scene:
-		enemy.visual_id = "acolyte"
-	elif scene == weaver_scene:
-		enemy.visual_id = "weaver"
-	elif scene == rift_hound_scene:
-		enemy.visual_id = "rift_hound"
+	if not mob_id.is_empty():
+		enemy.visual_id = mob_id
 
-	var hp_mult: float = get_time_hp_multiplier()
 	if is_elite_variant:
 		enemy.scale *= Vector2(1.28, 1.28)
 		enemy.max_hp *= 3.5 if is_corrupted_elite else 3.0
@@ -545,9 +655,7 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 		if is_corrupted_elite:
 			enemy.set_meta("base_tint", Color(1.0, 0.68, 0.74, 1.0))
 			var rim := Line2D.new()
-			var mat := CanvasItemMaterial.new()
-			mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-			rim.material = mat
+			rim.material = _get_shared_rim_mat()
 			rim.closed = true
 			rim.width = 2.0
 			rim.default_color = Color(0.95, 0.14, 0.34, 0.68)
@@ -560,15 +668,18 @@ func _spawn_mob(scene: PackedScene, explicit_pos: Vector2 = Vector2.INF, is_elit
 		if body_poly != null:
 			body_poly.color = COLOR_CORRUPTED_TINT if is_corrupted_elite else COLOR_ELITE_THRALL
 		enemy.enemy_died.connect(_on_elite_died)
+	elif not mob_id.is_empty():
+		enemy._is_pooled_mob = true
+		enemy._pool_mob_id = mob_id
+		enemy._pool_owner = self
+		enemy._base_max_hp = enemy.max_hp
 
 	# Apply Endless bullet density scaling to radial casters
-	var density_bonus: int = _get_endless_bullet_density_bonus()
 	if density_bonus > 0 and "ring_projectile_count" in enemy:
 		enemy.ring_projectile_count += density_bonus
 
 	enemy.max_hp *= hp_mult
-	var spawn_pos: Vector2 = explicit_pos if explicit_pos != Vector2.INF else _pick_spawn_position()
-	enemy.global_position = spawn_pos.clamp(-arena_half_size, arena_half_size)
+	enemy.global_position = clamped_pos
 	_enemies_container.add_child(enemy)
 
 
@@ -850,7 +961,7 @@ func _tick_censer_warden(boss: EnemyBase, entry: Dictionary, delta: float) -> vo
 		var call_timer: float = float(entry.get("reinforce_timer", 4.5)) - delta * boss.get_cooldown_rate()
 		if call_timer <= 0.0:
 			var cap: int = mini(get_current_active_cap(), max_active_enemies)
-			if is_instance_valid(_enemies_container) and _enemies_container.get_child_count() < cap:
+			if is_instance_valid(_enemies_container) and _get_active_enemy_count() < cap:
 				var squad_scene: PackedScene = rift_hound_scene if elapsed_time >= TIME_THRALLS_RETIRE else thrall_scene
 				var base_a: float = (_player.global_position - boss.global_position).angle()
 				for s_off in [-0.7, -0.25, 0.25, 0.7]:
@@ -868,7 +979,7 @@ func _tick_hollow_lieutenant(boss: EnemyBase, entry: Dictionary, delta: float) -
 	var reinforce_timer: float = float(entry.get("reinforce_timer", 7.5)) - delta
 	if reinforce_timer <= 0.0:
 		var cap: int = mini(get_current_active_cap(), max_active_enemies)
-		if is_instance_valid(_enemies_container) and _enemies_container.get_child_count() < cap:
+		if is_instance_valid(_enemies_container) and _get_active_enemy_count() < cap:
 			var escort_scene: PackedScene = rift_hound_scene if elapsed_time >= TIME_THRALLS_RETIRE else thrall_scene
 			for i in range(3):
 				var angle: float = TAU * float(i) / 3.0 + randf_range(-0.25, 0.25)
@@ -888,7 +999,7 @@ func _on_architect_singularity_elites(center: Vector2, count: int) -> void:
 	if not is_instance_valid(_enemies_container):
 		return
 	var cap: int = mini(get_current_active_cap(), max_active_enemies)
-	var room: int = maxi(0, cap - _enemies_container.get_child_count())
+	var room: int = maxi(0, cap - _get_active_enemy_count())
 	var n_spawn: int = mini(count, room)
 	for i in range(n_spawn):
 		var a: float = TAU * float(i) / float(maxi(1, n_spawn))

@@ -164,20 +164,24 @@ func _detonate() -> void:
 			var proj_pool := PlayerProjectilePool.get_or_create(get_tree())
 			if proj_pool != null:
 				var fx: Variant = owner_player.get("_blessing_fx") if is_instance_valid(owner_player) else null
-				var count: int = 32 if has_needle_storm else 16
+				var count: int = 12 if has_needle_storm else 8
+				var shard_dmg_mult: float = 0.75 if has_needle_storm else 1.0
 				var spd_mult: float = float(fx.get_projectile_speed_mult()) if fx != null else 1.0
 				var kb_mult: float = float(fx.get_knockback_multiplier()) if fx != null else 1.0
 				var size_mult: float = float(fx.get_size_multiplier()) if fx != null else 1.0
-				var bonus_pierce: int = int(fx.get_bonus_pierce()) if fx != null else 0
-				var bonus_ricochet: int = int(fx.get_ricochet_count()) if fx != null else 0
+				var bonus_pierce: int = mini(4, int(fx.get_bonus_pierce())) if fx != null else 0
+				var bonus_ricochet: int = mini(2, int(fx.get_ricochet_count())) if fx != null else 0
 				var params: Dictionary = {
 					"kind": "shard",
-					"damage": base_damage * 1.15,
+					"damage": base_damage * 1.10 * shard_dmg_mult,
 					"speed": 660.0 * spd_mult,
 					"knockback_force": 230.0 * kb_mult,
 					"size_scale": size_mult,
-					"pierce_left": 3 + bonus_pierce,
+					"pierce_left": 2 + bonus_pierce,
 					"ricochet_left": bonus_ricochet,
+					"infinite_pierce_on_kill": false,
+					"proc_depth": 1,
+					"can_refract": false,
 					"lifetime": 1.45,
 					"is_charged": true,
 					"is_crit": true,

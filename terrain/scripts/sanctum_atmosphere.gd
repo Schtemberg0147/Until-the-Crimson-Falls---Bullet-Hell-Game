@@ -15,6 +15,8 @@ func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
 	_elapsed += delta
+	if (Engine.get_process_frames() & 3) != 0:
+		return
 	for entry in _shafts:
 		var sprite: Sprite2D = entry["sprite"]
 		if not is_instance_valid(sprite):

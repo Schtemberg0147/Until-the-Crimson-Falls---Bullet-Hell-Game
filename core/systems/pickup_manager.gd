@@ -1,19 +1,92 @@
 class_name PickupManager
 extends RefCounted
 
-const MAX_GROUND_SHARDS: int = 120
+const MAX_GROUND_SHARDS: int = 80
 const MERGE_BATCH_SIZE: int = 24
 const MERGE_MIN_DIST_FROM_PLAYER: float = 240.0
+const XP_POOL_SIZE: int = 96
 
+const XP_GEM_SCENE_PATH: String = "res://core/projectiles/xp_gem.tscn"
 const MAGNET_ORB_SCENE_PATH: String = "res://core/pickups/magnet_orb.tscn"
 const SUSTAIN_SHARD_SCENE_PATH: String = "res://core/pickups/sustain_shard.tscn"
 
 static var _active_shards: Array[XpGem] = []
 static var _consolidating: bool = false
+static var _xp_pool_host: Node = null
+static var _xp_pool: Array[XpGem] = []
+static var _xp_pool_cursor: int = 0
+static var _xp_gem_scene: PackedScene = null
 
 
 static func clear_all() -> void:
 	_active_shards.clear()
+	_xp_pool_cursor = 0
+	if is_instance_valid(_xp_pool_host) and _xp_pool_host.is_inside_tree():
+		for gem: XpGem in _xp_pool:
+			if is_instance_valid(gem):
+				gem.deactivate_pooled()
+		return
+	_xp_pool.clear()
+	_xp_pool_host = null
+
+
+static func ensure_xp_pool(tree: SceneTree) -> void:
+	if is_instance_valid(_xp_pool_host) and _xp_pool_host.is_inside_tree():
+		return
+	if tree == null:
+		return
+	var host: Node = _get_pickups_parent(tree)
+	if host == null:
+		return
+	_xp_pool_host = host
+	_xp_pool.clear()
+	_xp_pool_cursor = 0
+	if _xp_gem_scene == null and ResourceLoader.exists(XP_GEM_SCENE_PATH):
+		_xp_gem_scene = load(XP_GEM_SCENE_PATH) as PackedScene
+	if _xp_gem_scene == null:
+		return
+	for _i in range(XP_POOL_SIZE):
+		var gem := _xp_gem_scene.instantiate() as XpGem
+		if gem == null:
+			continue
+		gem._is_pooled = true
+		gem._collected = true
+		host.add_child(gem)
+		_xp_pool.append(gem)
+
+
+static func spawn_xp_gem(tree: SceneTree, world_pos: Vector2, value: int) -> XpGem:
+	if value <= 0 or tree == null:
+		return null
+	ensure_xp_pool(tree)
+	if _xp_pool.is_empty():
+		return null
+	var chosen: XpGem = null
+	for i in range(_xp_pool.size()):
+		var idx: int = (_xp_pool_cursor + i) % _xp_pool.size()
+		var cand := _xp_pool[idx]
+		if is_instance_valid(cand) and cand._collected:
+			chosen = cand
+			_xp_pool_cursor = (idx + 1) % _xp_pool.size()
+			break
+	if chosen == null:
+		consolidate_if_needed(tree)
+		for i in range(_xp_pool.size()):
+			var idx: int = (_xp_pool_cursor + i) % _xp_pool.size()
+			var cand := _xp_pool[idx]
+			if is_instance_valid(cand) and cand._collected:
+				chosen = cand
+				_xp_pool_cursor = (idx + 1) % _xp_pool.size()
+				break
+	if chosen != null:
+		chosen.activate_pooled(world_pos, value)
+		return chosen
+	if not _active_shards.is_empty():
+		var anchor := _active_shards[0]
+		if is_instance_valid(anchor):
+			anchor.set_xp_value(anchor.xp_value + value)
+			return anchor
+	return null
 
 
 static func register_shard(shard: XpGem) -> void:

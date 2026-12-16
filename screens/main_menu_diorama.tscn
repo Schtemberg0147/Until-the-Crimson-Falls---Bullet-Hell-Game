@@ -1,0 +1,452 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://screens/main_menu_diorama.gd" id="1_script"]
+[ext_resource type="Theme" path="res://screens/theme/gothic_theme.tres" id="2_theme"]
+[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/sky_mood.gdshader" id="3_sky_sh"]
+[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/pixel_scroll.gdshader" id="4_scroll_sh"]
+[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/wind_cloth.gdshader" id="5_wind_sh"]
+[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/hero_rim_flash.gdshader" id="6_rim_sh"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/sky_backdrop.png" id="7_sky_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/clouds_far.png" id="8_cfar_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/clouds_near.png" id="9_cnear_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/citadel_mid.png" id="10_cit_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/citadel_windows.png" id="11_win_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/monolith_1.png" id="12_m1_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/monolith_2.png" id="13_m2_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/monolith_3.png" id="14_m3_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/ruins_mid.png" id="15_ruins_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/cliff_fg.png" id="16_cliff_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/hanging_lantern.png" id="17_lan_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/lantern_glow.png" id="18_glow_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/ember_px.png" id="19_ember_tex"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("3_sky_sh")
+shader_parameter/endless_blend = 0.0
+shader_parameter/lightning_flash = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_cfar"]
+shader = ExtResource("4_scroll_sh")
+shader_parameter/scroll_speed = 0.006
+shader_parameter/endless_blend = 0.0
+shader_parameter/lightning_flash = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_cnear"]
+shader = ExtResource("4_scroll_sh")
+shader_parameter/scroll_speed = 0.014
+shader_parameter/endless_blend = 0.0
+shader_parameter/lightning_flash = 0.0
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_unshaded"]
+light_mode = 1
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_add"]
+blend_mode = 1
+light_mode = 1
+
+[sub_resource type="Gradient" id="Gradient_embers"]
+offsets = PackedFloat32Array(0, 0.28, 0.68, 1)
+colors = PackedColorArray(1, 0.92, 0.72, 0.95, 0.96, 0.45, 0.34, 0.85, 0.82, 0.72, 0.76, 0.55, 0.45, 0.25, 0.3, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_embers"]
+gradient = SubResource("Gradient_embers")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers_far"]
+emission_shape = 3
+emission_box_extents = Vector3(250, 140, 1)
+direction = Vector3(1, -0.18, 0)
+spread = 16.0
+initial_velocity_min = 24.0
+initial_velocity_max = 46.0
+gravity = Vector3(10, -4, 0)
+scale_min = 0.75
+scale_max = 1.0
+color_ramp = SubResource("GradientTexture1D_embers")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers_near"]
+emission_shape = 3
+emission_box_extents = Vector3(240, 130, 1)
+direction = Vector3(1, -0.22, 0)
+spread = 18.0
+initial_velocity_min = 42.0
+initial_velocity_max = 72.0
+gravity = Vector3(16, -6, 0)
+scale_min = 1.0
+scale_max = 1.4
+color_ramp = SubResource("GradientTexture1D_embers")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hero_back"]
+shader = ExtResource("6_rim_sh")
+shader_parameter/swap_flash = 0.0
+shader_parameter/lightning_rim = 0.0
+shader_parameter/endless_blend = 0.0
+shader_parameter/rim_color = Color(1, 0.94, 0.8, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wind_cloth"]
+shader = ExtResource("5_wind_sh")
+shader_parameter/wind_speed = 7.4
+shader_parameter/wind_strength_px = 3.4
+shader_parameter/pin_x = 0.48
+shader_parameter/swap_flash = 0.0
+shader_parameter/lightning_rim = 0.0
+shader_parameter/endless_blend = 0.0
+shader_parameter/flash_color = Color(1, 0.95, 0.82, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hero_body"]
+shader = ExtResource("6_rim_sh")
+shader_parameter/swap_flash = 0.0
+shader_parameter/lightning_rim = 0.0
+shader_parameter/endless_blend = 0.0
+shader_parameter/rim_color = Color(1, 0.94, 0.8, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hero_weapon"]
+shader = ExtResource("6_rim_sh")
+shader_parameter/swap_flash = 0.0
+shader_parameter/lightning_rim = 0.0
+shader_parameter/endless_blend = 0.0
+shader_parameter/rim_color = Color(1, 0.94, 0.8, 1)
+
+[sub_resource type="Gradient" id="Gradient_kyle_fire"]
+offsets = PackedFloat32Array(0, 0.25, 0.65, 1)
+colors = PackedColorArray(0.91, 0.98, 1, 1, 0.36, 0.91, 1, 0.95, 0.22, 0.71, 1, 0.72, 0.12, 0.35, 0.88, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_kyle_fire"]
+gradient = SubResource("Gradient_kyle_fire")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_kyle_fire"]
+emission_shape = 3
+emission_box_extents = Vector3(8, 5, 1)
+direction = Vector3(0.45, -1, 0)
+spread = 28.0
+initial_velocity_min = 18.0
+initial_velocity_max = 36.0
+gravity = Vector3(26, -18, 0)
+scale_min = 0.8
+scale_max = 1.6
+color_ramp = SubResource("GradientTexture1D_kyle_fire")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_kyle_sparks"]
+emission_shape = 3
+emission_box_extents = Vector3(12, 10, 1)
+direction = Vector3(0.9, -0.5, 0)
+spread = 24.0
+initial_velocity_min = 24.0
+initial_velocity_max = 52.0
+gravity = Vector3(28, -12, 0)
+scale_min = 0.7
+scale_max = 1.1
+color_ramp = SubResource("GradientTexture1D_kyle_fire")
+
+[sub_resource type="Gradient" id="Gradient_left_scrim"]
+offsets = PackedFloat32Array(0, 0.28, 0.44, 1)
+colors = PackedColorArray(0.055, 0.06, 0.085, 0.84, 0.055, 0.06, 0.085, 0.56, 0.055, 0.06, 0.085, 0, 0.055, 0.06, 0.085, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_left_scrim"]
+gradient = SubResource("Gradient_left_scrim")
+width = 512
+height = 8
+
+[node name="MainMenuDiorama" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="PixelViewport" type="SubViewport" parent="."]
+disable_3d = true
+snap_2d_transforms_to_pixel = true
+snap_2d_vertices_to_pixel = true
+canvas_item_default_texture_filter = 0
+size = Vector2i(480, 270)
+render_target_update_mode = 4
+
+[node name="DioramaCamera" type="Camera2D" parent="PixelViewport"]
+position = Vector2(240, 135)
+
+[node name="SkyBackdrop" type="Sprite2D" parent="PixelViewport"]
+z_index = 0
+material = SubResource("ShaderMaterial_sky")
+position = Vector2(240, 135)
+texture = ExtResource("7_sky_tex")
+
+[node name="CloudsFar" type="Sprite2D" parent="PixelViewport"]
+z_index = 2
+texture_repeat = 2
+material = SubResource("ShaderMaterial_cfar")
+position = Vector2(240, 135)
+texture = ExtResource("8_cfar_tex")
+
+[node name="CloudsNear" type="Sprite2D" parent="PixelViewport"]
+z_index = 4
+texture_repeat = 2
+material = SubResource("ShaderMaterial_cnear")
+position = Vector2(240, 135)
+texture = ExtResource("9_cnear_tex")
+
+[node name="CitadelGroup" type="Node2D" parent="PixelViewport"]
+z_index = 10
+position = Vector2(240, 135)
+
+[node name="CitadelMid" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+texture = ExtResource("10_cit_tex")
+
+[node name="CitadelWindows" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+material = SubResource("CanvasItemMaterial_unshaded")
+texture = ExtResource("11_win_tex")
+
+[node name="Monolith1" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+position = Vector2(-76, -34)
+texture = ExtResource("12_m1_tex")
+
+[node name="Monolith2" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+position = Vector2(46, -68)
+texture = ExtResource("13_m2_tex")
+
+[node name="Monolith3" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+position = Vector2(74, -22)
+texture = ExtResource("14_m3_tex")
+
+[node name="LightningLayer" type="Node2D" parent="PixelViewport"]
+z_index = 6
+material = SubResource("CanvasItemMaterial_unshaded")
+
+[node name="BoltGlow1" type="Line2D" parent="PixelViewport/LightningLayer"]
+visible = false
+use_parent_material = true
+width = 3.0
+default_color = Color(0.95, 0.52, 0.56, 0.45)
+
+[node name="BoltCore1" type="Line2D" parent="PixelViewport/LightningLayer"]
+visible = false
+use_parent_material = true
+width = 1.0
+default_color = Color(1, 0.96, 0.88, 1)
+
+[node name="BoltGlow2" type="Line2D" parent="PixelViewport/LightningLayer"]
+visible = false
+use_parent_material = true
+width = 2.0
+default_color = Color(0.95, 0.52, 0.56, 0.4)
+
+[node name="BoltCore2" type="Line2D" parent="PixelViewport/LightningLayer"]
+visible = false
+use_parent_material = true
+width = 1.0
+default_color = Color(1, 0.95, 0.86, 0.95)
+
+[node name="RuinsMid" type="Sprite2D" parent="PixelViewport"]
+z_index = 20
+position = Vector2(240, 135)
+texture = ExtResource("15_ruins_tex")
+
+[node name="EmbersFar" type="GPUParticles2D" parent="PixelViewport"]
+z_index = 25
+material = SubResource("CanvasItemMaterial_unshaded")
+position = Vector2(180, 135)
+amount = 42
+texture = ExtResource("19_ember_tex")
+lifetime = 5.5
+preprocess = 2.5
+process_material = SubResource("ParticleProcessMaterial_embers_far")
+
+[node name="HeroStage" type="Node2D" parent="PixelViewport"]
+z_index = 30
+position = Vector2(362, 234)
+
+[node name="SecondaryBackSocket" type="Sprite2D" parent="PixelViewport/HeroStage"]
+material = SubResource("ShaderMaterial_hero_back")
+offset = Vector2(0, -72)
+
+[node name="SecondaryGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage/SecondaryBackSocket"]
+material = SubResource("CanvasItemMaterial_unshaded")
+offset = Vector2(0, -72)
+
+[node name="WindClothSprite" type="Sprite2D" parent="PixelViewport/HeroStage"]
+material = SubResource("ShaderMaterial_wind_cloth")
+offset = Vector2(0, -72)
+
+[node name="BodySprite" type="Sprite2D" parent="PixelViewport/HeroStage"]
+material = SubResource("ShaderMaterial_hero_body")
+offset = Vector2(0, -72)
+
+[node name="PrimaryHandSocket" type="Node2D" parent="PixelViewport/HeroStage"]
+
+[node name="PrimaryWeaponSprite" type="Sprite2D" parent="PixelViewport/HeroStage/PrimaryHandSocket"]
+material = SubResource("ShaderMaterial_hero_weapon")
+offset = Vector2(0, -72)
+
+[node name="PrimaryGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage/PrimaryHandSocket"]
+material = SubResource("CanvasItemMaterial_unshaded")
+offset = Vector2(0, -72)
+
+[node name="KyleSpectralFX" type="Node2D" parent="PixelViewport/HeroStage/PrimaryHandSocket"]
+visible = false
+
+[node name="BlueFlameParticles" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/KyleSpectralFX"]
+material = SubResource("CanvasItemMaterial_add")
+position = Vector2(-28, -58)
+amount = 38
+texture = ExtResource("19_ember_tex")
+lifetime = 0.72
+preprocess = 1.5
+process_material = SubResource("ParticleProcessMaterial_kyle_fire")
+
+[node name="AuraSparks" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/KyleSpectralFX"]
+material = SubResource("CanvasItemMaterial_unshaded")
+position = Vector2(-32, -52)
+amount = 18
+texture = ExtResource("19_ember_tex")
+lifetime = 0.9
+preprocess = 1.5
+process_material = SubResource("ParticleProcessMaterial_kyle_sparks")
+
+[node name="CliffFG" type="Sprite2D" parent="PixelViewport"]
+z_index = 40
+position = Vector2(240, 135)
+texture = ExtResource("16_cliff_tex")
+
+[node name="HangingLanternPivot" type="Node2D" parent="PixelViewport"]
+z_index = 41
+position = Vector2(430, 66)
+
+[node name="LanternGlow" type="Sprite2D" parent="PixelViewport/HangingLanternPivot"]
+modulate = Color(1, 0.78, 0.45, 0.64)
+material = SubResource("CanvasItemMaterial_add")
+position = Vector2(0, 24)
+texture = ExtResource("18_glow_tex")
+
+[node name="LanternSprite" type="Sprite2D" parent="PixelViewport/HangingLanternPivot"]
+material = SubResource("CanvasItemMaterial_unshaded")
+position = Vector2(0, 18)
+texture = ExtResource("17_lan_tex")
+
+[node name="EmbersNear" type="GPUParticles2D" parent="PixelViewport"]
+z_index = 45
+material = SubResource("CanvasItemMaterial_unshaded")
+position = Vector2(260, 160)
+amount = 24
+texture = ExtResource("19_ember_tex")
+lifetime = 3.6
+preprocess = 2.0
+process_material = SubResource("ParticleProcessMaterial_embers_near")
+
+[node name="DioramaDisplay" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+layer = 1
+
+[node name="UIRoot" type="Control" parent="UILayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+
+[node name="LeftScrim" type="TextureRect" parent="UILayer/UIRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_left_scrim")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="SafeMargin" type="MarginContainer" parent="UILayer/UIRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 24
+
+[node name="LeftColumn" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin"]
+custom_minimum_size = Vector2(368, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="ViewHolder" type="Control" parent="UILayer/UIRoot/SafeMargin/LeftColumn"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="TitleView" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin/LeftColumn/ViewHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="LoadoutView" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin/LeftColumn/ViewHolder"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Footer" type="Label" parent="UILayer/UIRoot/SafeMargin/LeftColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.81, 0.75, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.03, 0.05, 0.92)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 13
+text = "[ENTER] SELECT  ·  [↑↓] NAVIGATE"
+
+[node name="ModalHost" type="Control" parent="UILayer/UIRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Blackout" type="ColorRect" parent="."]
+modulate = Color(1, 1, 1, 0)
+z_index = 20
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)

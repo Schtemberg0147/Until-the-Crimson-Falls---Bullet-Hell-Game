@@ -28,20 +28,19 @@ float value_noise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-float fbm3(vec2 p) {
+float fbm2(vec2 p) {
 	float n = 0.0;
-	n += 0.55 * value_noise(p);
-	n += 0.30 * value_noise(p * 2.07 + vec2(17.1, 31.7));
-	n += 0.15 * value_noise(p * 4.13 + vec2(53.4, 11.9));
+	n += 0.65 * value_noise(p);
+	n += 0.35 * value_noise(p * 2.11 + vec2(17.1, 31.7));
 	return n;
 }
 
 void fragment() {
 	vec2 world_pos = u_rect_origin + UV * u_rect_size;
 
-	// Swirling 3-octave billowing obsidian mist
-	float n1 = fbm3(world_pos * 0.0052 + vec2(u_time * 0.16, -u_time * 0.10));
-	float n2 = fbm3(world_pos * 0.0092 + vec2(-u_time * 0.12, u_time * 0.08) + vec2(6.4, 12.1));
+	// Swirling 2-octave billowing obsidian mist
+	float n1 = fbm2(world_pos * 0.0052 + vec2(u_time * 0.16, -u_time * 0.10));
+	float n2 = fbm2(world_pos * 0.0092 + vec2(-u_time * 0.12, u_time * 0.08) + vec2(6.4, 12.1));
 	float smoke = n1 * 0.60 + n2 * 0.40;
 
 	// Two-stage player spotlight cutout: lower-opacity near-player mist -> deep outer shroud
@@ -59,7 +58,13 @@ void fragment() {
 		}
 		vec4 pkt = u_pockets[i];
 		float r = max(pkt.z, 1.0);
-		float d = distance(world_pos, pkt.xy);
+		vec2 diff = world_pos - pkt.xy;
+		float max_r = r * 1.45;
+		float d_sq = dot(diff, diff);
+		if (d_sq >= max_r * max_r) {
+			continue;
+		}
+		float d = sqrt(d_sq);
 		float p_warp = (smoke - 0.5) * (r * 0.34);
 		float clear_amt = 1.0 - smoothstep(r * 0.42, r * 1.12, d + p_warp);
 		fog_factor *= (1.0 - clear_amt * clamp(pkt.w, 0.0, 1.0));

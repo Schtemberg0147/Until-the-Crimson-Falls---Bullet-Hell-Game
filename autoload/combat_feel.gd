@@ -17,7 +17,7 @@ const HITSTOP_COOLDOWN_SEC: float = 0.06
 
 const SHAKE_SPRING_STIFFNESS: float = 950.0
 const SHAKE_SPRING_DAMPING: float = 38.0
-const SETTINGS_POLL_INTERVAL: float = 0.4
+const SETTINGS_POLL_INTERVAL: float = 4.0
 
 # Comfort settings (auto-loaded from user://settings.cfg & user://screen_preferences.cfg)
 var shake_multiplier: float = 1.0 # Off = 0.0, Med = 0.65, High = 1.0

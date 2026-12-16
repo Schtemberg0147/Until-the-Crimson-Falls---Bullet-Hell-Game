@@ -45,6 +45,7 @@ var _custom_level_up_modal: Node = null
 var _pending_custom_level_ups: int = 0
 var _morph_banner_timer: float = 0.0
 var _morph_target_slot: int = 0
+var _debug_hud_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -171,11 +172,15 @@ func _process(delta: float) -> void:
 		_morph_banner_timer = maxf(0.0, _morph_banner_timer - delta)
 		if _morph_banner_timer <= 0.0:
 			_refresh_kit_bar()
-	_refresh_hud()
-	if _ult_energy_cached >= 100.0 and _ult_active_cached <= 0.0:
-		_ult_ready_pulse += delta * 7.0
-		var glow: float = 0.5 + 0.5 * sin(_ult_ready_pulse)
-		ult_label.modulate = Color("#ffd95a").lerp(Color(1.0, 1.0, 1.0, 1.0), glow)
+	if debug_hud.visible:
+		_debug_hud_timer -= delta
+		if _debug_hud_timer <= 0.0:
+			_debug_hud_timer = 0.10
+			_refresh_hud()
+		if _ult_energy_cached >= 100.0 and _ult_active_cached <= 0.0:
+			_ult_ready_pulse += delta * 7.0
+			var glow: float = 0.5 + 0.5 * sin(_ult_ready_pulse)
+			ult_label.modulate = Color("#ffd95a").lerp(Color(1.0, 1.0, 1.0, 1.0), glow)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -264,6 +269,8 @@ func _on_custom_upgrade_selected(upgrade_id: String) -> void:
 func _on_skills_updated(dash_cd: float, _dash_max: float, parry_cd: float, q_cd: float, _q_max: float, ult_energy: float, ult_active_left: float) -> void:
 	_ult_energy_cached = ult_energy
 	_ult_active_cached = ult_active_left
+	if not debug_hud.visible:
+		return
 	var overdrive: bool = ult_active_left > 0.0
 	var gold: Color = Color("#ffd95a")
 

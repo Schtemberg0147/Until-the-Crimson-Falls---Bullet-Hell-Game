@@ -61,6 +61,8 @@ func _process(delta: float) -> void:
 	if Engine.is_editor_hint() or is_freed:
 		return
 	_pulse_time += delta
+	if (Engine.get_process_frames() & 3) != 0:
+		return
 	var wave: float = 0.5 + 0.5 * sin(_pulse_time * 2.6)
 	if is_instance_valid(beacon_light):
 		beacon_light.energy = lerpf(0.68, 0.96, wave)

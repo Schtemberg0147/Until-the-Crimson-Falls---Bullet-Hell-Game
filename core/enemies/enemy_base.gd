@@ -32,7 +32,11 @@ const COLOR_FROZEN_TINT: Color = Color(0.58, 0.93, 1.0, 1.0)
 const BURN_TICK_INTERVAL: float = 0.5
 
 static var _visual_bounds_cache: Dictionary = {}
+static var _visual_scene_cache: Dictionary = {}
 static var _ai_slot_counter: int = 0
+static var _shared_flash_material: ShaderMaterial = null
+
+const SQUASH_DURATION: float = 0.08
 
 @export var visual_id: String = ""
 @export var is_boss: bool = false
@@ -53,6 +57,7 @@ static var _ai_slot_counter: int = 0
 
 @onready var body_visual: Polygon2D = $BodyVisual
 @onready var contact_area: Area2D = $ContactArea
+@onready var body_collision: CollisionShape2D = get_node_or_null("BodyCollision") as CollisionShape2D
 
 var current_hp: float = 35.0
 var target_player: Node2D = null
@@ -67,8 +72,8 @@ var _contact_cooldown: float = 0.0
 var _is_dead: bool = false
 var _default_body_color: Color = Color.WHITE
 var _hit_flash_tween: Tween
-var _squash_tween: Tween
-var _flash_material: ShaderMaterial = null
+var _squash_timer: float = 0.0
+var _squash_start_scale: Vector2 = Vector2.ONE
 var _flash_timer: float = 0.0
 var _last_hit_dir: Vector2 = Vector2.UP
 var _custom_visual: Node2D = null
@@ -86,10 +91,36 @@ var _frost_slow_percent: float = 0.0
 var _freeze_timer: float = 0.0
 var _ice_trap: IceCrystalTrap = null
 var _visual_local_rect: Rect2 = Rect2(-16.0, -24.0, 32.0, 40.0)
+var _hurt_center_offset: Vector2 = Vector2.ZERO
+var _hurt_size: Vector2 = Vector2(32.0, 40.0)
+var _death_pop_timer: float = 0.0
+var _death_pop_target: Node2D = null
+var _is_pooled_mob: bool = false
+var _pool_mob_id: String = ""
+var _pool_owner: Node = null
+var _base_scale: Vector2 = Vector2.ONE
+var _base_max_hp: float = -1.0
+var _base_xp_drop: int = 10
+var _base_kb_resistance: float = 0.0
+var _base_kb_multiplier: float = 1.0
+
+
+static func prewarm_visual_scenes(visual_ids: Array[String]) -> void:
+	for vid in visual_ids:
+		if _visual_scene_cache.has(vid):
+			continue
+		var path: String = VISUAL_SCENE_MAP.get(vid, "res://sprites/visuals/%s_visual.tscn" % vid)
+		_visual_scene_cache[vid] = load(path) as PackedScene if ResourceLoader.exists(path) else null
 
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_base_scale = scale
+	if _base_max_hp < 0.0:
+		_base_max_hp = max_hp
+	_base_xp_drop = xp_drop
+	_base_kb_resistance = knockback_resistance
+	_base_kb_multiplier = knockback_multiplier
 	current_hp = max_hp
 	_ai_slot = _ai_slot_counter % 3
 	_ai_slot_counter += 1
@@ -101,13 +132,16 @@ func _ready() -> void:
 		set_meta("boss_phase", 1)
 		set_meta("boss_phase_thresholds", boss_phase_thresholds)
 	else:
-		# Disable heavy mob-to-mob rigid collision on Layer 3 & Area2D broadphase monitors so 200+ active mobs stay at 60 FPS
-		collision_mask = collision_mask & ~4
+		# Disable heavy mob-to-mob/player rigid collision & Area2D broadphase monitors so swarms stay at 60 FPS
+		collision_mask = 1
 		motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 		max_slides = 2
 		if is_instance_valid(contact_area):
 			contact_area.monitoring = false
 			contact_area.monitorable = false
+			var cc := contact_area.get_node_or_null("ContactCollision") as CollisionShape2D
+			if cc != null:
+				cc.disabled = true
 	if is_instance_valid(body_visual):
 		_default_body_color = body_visual.color
 	_load_visual_socket()
@@ -150,13 +184,10 @@ func _clear_custom_visual() -> void:
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		_hit_flash_tween.kill()
 		_hit_flash_tween = null
-	if _squash_tween and _squash_tween.is_valid():
-		_squash_tween.kill()
-		_squash_tween = null
+	_squash_timer = 0.0
 	if _freeze_timer > 0.0 or is_instance_valid(_ice_trap):
 		_break_ice_trap(true)
 	_flash_timer = 0.0
-	_flash_material = null
 	if is_instance_valid(_custom_visual):
 		if _custom_visual.get_parent() == self:
 			remove_child(_custom_visual)
@@ -173,15 +204,16 @@ func _load_visual_socket() -> void:
 		return
 
 	var visual_path: String = _resolve_visual_scene_path(visual_id)
-	if not ResourceLoader.exists(visual_path):
-		_show_placeholder_visuals()
-		push_warning("EnemyBase: Missing visual scene for visual_id '%s' (%s); using placeholder." % [visual_id, visual_path])
-		return
-
-	var scene := load(visual_path) as PackedScene
+	var scene: PackedScene = null
+	if _visual_scene_cache.has(visual_id):
+		scene = _visual_scene_cache[visual_id] as PackedScene
+	else:
+		if ResourceLoader.exists(visual_path):
+			scene = load(visual_path) as PackedScene
+		_visual_scene_cache[visual_id] = scene
 	if scene == null:
 		_show_placeholder_visuals()
-		push_warning("EnemyBase: Failed to load visual scene '%s'; using placeholder." % visual_path)
+		push_warning("EnemyBase: Missing or failed visual scene for visual_id '%s'; using placeholder." % visual_id)
 		return
 
 	var inst := scene.instantiate() as Node2D
@@ -193,10 +225,8 @@ func _load_visual_socket() -> void:
 	var anim := inst.get_node_or_null("Sprite") as AnimatedSprite2D
 	if anim != null and anim.sprite_frames != null and anim.sprite_frames.get_animation_names().size() > 0:
 		anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_flash_material = ShaderMaterial.new()
-		_flash_material.shader = HIT_FLASH_SHADER
-		_flash_material.set_shader_parameter("flash_amount", 0.0)
-		anim.material = _flash_material
+		# Keep anim.material null at rest so Godot batches 200+ enemy sprites; attach shared flash shader only while flashing
+		anim.material = null
 		add_child(inst)
 		_custom_visual = inst
 		_custom_sprite = anim
@@ -251,12 +281,14 @@ func _refresh_visual_bounds() -> void:
 	if is_instance_valid(_custom_sprite) and _custom_sprite.sprite_frames != null:
 		if not visual_id.is_empty() and _visual_bounds_cache.has(visual_id):
 			_visual_local_rect = _visual_bounds_cache[visual_id]
+			_update_cached_hurt_bounds()
 			return
 		var computed: Rect2 = _measure_sprite_local_rect(_custom_sprite)
 		if computed.size.x >= 4.0 and computed.size.y >= 4.0:
 			_visual_local_rect = computed
 			if not visual_id.is_empty():
 				_visual_bounds_cache[visual_id] = computed
+			_update_cached_hurt_bounds()
 			return
 
 	# Fallback to placeholder BodyVisual polygon extents
@@ -272,6 +304,13 @@ func _refresh_visual_bounds() -> void:
 		_visual_local_rect = Rect2(min_v + body_visual.position, sz)
 	else:
 		_visual_local_rect = Rect2(-16.0, -24.0, 32.0, 40.0)
+	_update_cached_hurt_bounds()
+
+
+func _update_cached_hurt_bounds() -> void:
+	var g_scale := Vector2(absf(scale.x), absf(scale.y))
+	_hurt_size = Vector2(maxf(_visual_local_rect.size.x * g_scale.x, 26.0), maxf(_visual_local_rect.size.y * g_scale.y, 30.0))
+	_hurt_center_offset = _visual_local_rect.get_center() * scale
 
 
 func _measure_sprite_local_rect(anim: AnimatedSprite2D) -> Rect2:
@@ -316,14 +355,12 @@ func get_visual_local_rect() -> Rect2:
 
 
 func get_hurt_center_global() -> Vector2:
-	return to_global(_visual_local_rect.get_center())
+	return global_position + _hurt_center_offset
 
 
 func get_hurt_world_rect() -> Rect2:
-	var g_scale := Vector2(absf(global_scale.x), absf(global_scale.y))
-	var sz: Vector2 = Vector2(maxf(_visual_local_rect.size.x * g_scale.x, 26.0), maxf(_visual_local_rect.size.y * g_scale.y, 30.0))
-	var center: Vector2 = get_hurt_center_global()
-	return Rect2(center - sz * 0.5, sz)
+	var center: Vector2 = global_position + _hurt_center_offset
+	return Rect2(center - _hurt_size * 0.5, _hurt_size)
 
 
 func get_hurt_radius_global() -> float:
@@ -373,7 +410,32 @@ func _acquire_player() -> void:
 func _physics_process(delta: float) -> void:
 	if _flash_timer > 0.0:
 		_update_hit_flash_timer(delta)
+	if _squash_timer > 0.0:
+		_update_squash_timer(delta)
 	if _is_dead:
+		if _death_pop_timer > 0.0:
+			_death_pop_timer = maxf(0.0, _death_pop_timer - delta)
+			var p: float = 1.0 - (_death_pop_timer / DEATH_POP_DURATION)
+			if is_instance_valid(_death_pop_target):
+				_death_pop_target.scale = Vector2.ONE * lerpf(1.0, 1.26, p)
+				_death_pop_target.modulate.a = 1.0 - p
+			if _death_pop_timer <= 0.0:
+				if _is_pooled_mob:
+					deactivate_to_pool()
+				else:
+					queue_free()
+		return
+
+	var frame: int = Engine.get_physics_frames()
+	var is_ai_tick: bool = ((frame + _ai_slot) % 3) == 0
+	var is_half_tick: bool = ((frame + _ai_slot) & 1) == 0
+	if not is_boss and not is_ai_tick and _freeze_timer <= 0.0 and _stun_timer <= 0.0 and _kb_stagger_timer <= 0.0 and _knockback_velocity.length_squared() <= 36.0 and not _needs_full_rate_ai():
+		if _burn_timer > 0.0 or _frost_timer > 0.0:
+			_update_status_effects(delta)
+			if _is_dead:
+				return
+		if _contact_cooldown > 0.0:
+			_contact_cooldown = maxf(0.0, _contact_cooldown - delta)
 		return
 
 	if not is_instance_valid(target_player):
@@ -399,7 +461,10 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(_ice_trap):
 			_ice_trap.set_cracking(_freeze_timer <= 0.45)
 		velocity = _knockback_velocity * 0.35
-		move_and_slide()
+		if is_boss:
+			move_and_slide()
+		elif is_half_tick and velocity.length_squared() > 1.0:
+			move_and_collide(velocity * (delta * 2.0))
 		if _freeze_timer <= 0.0:
 			_break_ice_trap(false)
 		return
@@ -407,7 +472,10 @@ func _physics_process(delta: float) -> void:
 	if _stun_timer > 0.0:
 		_stun_timer = maxf(0.0, _stun_timer - delta)
 		velocity = _knockback_velocity
-		move_and_slide()
+		if is_boss:
+			move_and_slide()
+		elif is_half_tick and velocity.length_squared() > 1.0:
+			move_and_collide(velocity * (delta * 2.0))
 		if not _has_directional_sync:
 			_update_custom_sprite_animation()
 		if _stun_timer <= 0.0:
@@ -418,7 +486,10 @@ func _physics_process(delta: float) -> void:
 	if _kb_stagger_timer > 0.0:
 		_kb_stagger_timer = maxf(0.0, _kb_stagger_timer - delta)
 		velocity = _knockback_velocity
-		move_and_slide()
+		if is_boss:
+			move_and_slide()
+		elif is_half_tick and velocity.length_squared() > 1.0:
+			move_and_collide(velocity * (delta * 2.0))
 		if not _has_directional_sync:
 			_update_custom_sprite_animation()
 		return
@@ -426,7 +497,7 @@ func _physics_process(delta: float) -> void:
 	var full_rate: bool = _needs_full_rate_ai()
 	if full_rate:
 		_update_ai(delta)
-	elif ((Engine.get_physics_frames() + _ai_slot) % 3) == 0:
+	elif is_ai_tick:
 		_update_ai(delta * 3.0)
 
 	if _soft_separation.length_squared() > 1.0:
@@ -440,23 +511,30 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 	else:
 		var dist_sq_player: float = global_position.distance_squared_to(target_player.global_position) if is_instance_valid(target_player) else 0.0
-		# Pause unseen sprite animation ticks beyond Fog-of-War radius (>480px) to keep 210+ mobs locked at 60 FPS
-		if is_instance_valid(_custom_visual):
-			var should_pause_vis: bool = dist_sq_player > 230400.0
+		var has_vis: bool = is_instance_valid(_custom_visual)
+		# Pause unseen sprite animation ticks beyond Fog-of-War radius (>420px) to keep mobs locked at 60 FPS
+		if has_vis:
+			var should_pause_vis: bool = dist_sq_player > 176400.0
 			if should_pause_vis != _visual_offscreen_paused:
 				_visual_offscreen_paused = should_pause_vis
-				_custom_visual.set_physics_process(not should_pause_vis)
-				_custom_visual.set_process(not should_pause_vis)
+				if not _has_directional_sync:
+					_custom_visual.set_physics_process(not should_pause_vis)
+					_custom_visual.set_process(not should_pause_vis)
+			if is_ai_tick and _has_directional_sync and not _visual_offscreen_paused:
+				_custom_visual.step_mob_anim(delta * 3.0)
 
-		var use_full_step: bool = full_rate or _knockback_velocity.length_squared() > 1.0 or dist_sq_player <= 6400.0
+		var use_full_step: bool = full_rate or _knockback_velocity.length_squared() > 1.0
 		if use_full_step:
-			var col: KinematicCollision2D = move_and_collide(velocity * delta)
-			if col != null:
-				move_and_collide(col.get_remainder().slide(col.get_normal()))
-		elif ((Engine.get_physics_frames() + _ai_slot) & 1) == 0:
-			var col_o: KinematicCollision2D = move_and_collide(velocity * (delta * 2.0))
-			if col_o != null:
-				move_and_collide(col_o.get_remainder().slide(col_o.get_normal()))
+			if velocity.length_squared() > 1.0:
+				if full_rate:
+					move_and_collide(velocity * delta)
+				elif is_half_tick:
+					move_and_collide(velocity * (delta * 2.0))
+		elif dist_sq_player > 176400.0:
+			if is_ai_tick and velocity.length_squared() > 1.0:
+				global_position = (global_position + velocity * (delta * 3.0)).clamp(Vector2(-1160.0, -1160.0), Vector2(1160.0, 1160.0))
+		elif is_ai_tick and velocity.length_squared() > 1.0:
+			move_and_collide(velocity * (delta * 3.0))
 
 	if not _has_directional_sync and not _visual_offscreen_paused:
 		_update_custom_sprite_animation()
@@ -480,14 +558,36 @@ func _update_hit_flash_timer(delta: float) -> void:
 			_sync_body_color()
 
 
+static func _get_shared_flash_material(intensity: float) -> ShaderMaterial:
+	if _shared_flash_material == null:
+		_shared_flash_material = ShaderMaterial.new()
+		_shared_flash_material.shader = HIT_FLASH_SHADER
+	_shared_flash_material.set_shader_parameter("flash_amount", clampf(intensity, 0.0, 1.0))
+	return _shared_flash_material
+
+
 func _set_flash_amount(val: float) -> void:
-	if _flash_material != null:
-		_flash_material.set_shader_parameter("flash_amount", clampf(val, 0.0, 1.0))
+	if is_instance_valid(_custom_sprite):
+		var boost: float = 1.0 + 1.8 * clampf(val, 0.0, 1.0)
+		_custom_sprite.modulate = Color(boost, boost, boost, 1.0) if val > 0.01 else Color.WHITE
 	elif is_instance_valid(body_visual):
 		if val > 0.01:
 			body_visual.color = _get_status_body_color().lerp(Color.WHITE, clampf(val, 0.0, 1.0))
 		else:
 			body_visual.color = _get_status_body_color()
+
+
+func _update_squash_timer(delta: float) -> void:
+	_squash_timer = maxf(0.0, _squash_timer - delta)
+	var target: Node2D = _custom_visual if is_instance_valid(_custom_visual) else body_visual
+	if not is_instance_valid(target):
+		_squash_timer = 0.0
+		return
+	if _squash_timer <= 0.0:
+		target.scale = Vector2.ONE
+		return
+	var t: float = 1.0 - (_squash_timer / SQUASH_DURATION)
+	target.scale = _squash_start_scale.lerp(Vector2.ONE, t * t)
 
 
 func _update_status_effects(delta: float) -> void:
@@ -589,8 +689,9 @@ func _break_ice_trap(from_death: bool) -> void:
 	if not from_death and not _is_dead:
 		if is_instance_valid(_custom_visual):
 			_visual_offscreen_paused = false
-			_custom_visual.set_process(true)
-			_custom_visual.set_physics_process(true)
+			if not _has_directional_sync:
+				_custom_visual.set_process(true)
+				_custom_visual.set_physics_process(true)
 		if is_instance_valid(_custom_sprite):
 			_custom_sprite.play()
 		apply_frost(0.35, 1.5)
@@ -725,14 +826,12 @@ func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, knockback
 		_apply_impact_squash(hit_dir)
 		var spark_col: Color = Color("#ffd95a") if is_crit else Color(1.0, 0.9, 0.72, 1.0)
 		CombatVfx.spawn_hit_sparks(get_tree(), global_position, hit_dir, spark_col, is_crit)
-		var audio: Node = get_node_or_null("/root/AudioManager")
-		if audio != null and audio.has_method("play"):
-			if is_crit:
-				audio.play("sfx_crit_impact")
-			elif is_boss or knockback_resistance >= 0.4:
-				audio.play("sfx_hit_armor")
-			else:
-				audio.play("sfx_hit_flesh")
+		if is_crit:
+			AudioManager.play("sfx_crit_impact")
+		elif is_boss or knockback_resistance >= 0.4:
+			AudioManager.play("sfx_hit_armor")
+		else:
+			AudioManager.play("sfx_hit_flesh")
 
 	CombatVfx.spawn_damage_number(get_tree(), global_position, amount, is_crit, is_dot)
 
@@ -778,11 +877,7 @@ func _on_knockback_interrupt() -> void:
 
 
 func _flash_white() -> void:
-	var intensity: float = 1.0
-	var feel: Node = get_node_or_null("/root/CombatFeel")
-	if feel != null and feel.has_method("get_flash_intensity"):
-		intensity = float(feel.get_flash_intensity())
-
+	var intensity: float = CombatFeel.get_flash_intensity()
 	_flash_timer = HIT_FLASH_HOLD_DURATION
 	_set_flash_amount(intensity)
 
@@ -791,13 +886,10 @@ func _apply_impact_squash(hit_dir: Vector2) -> void:
 	var target: Node2D = _custom_visual if is_instance_valid(_custom_visual) else body_visual
 	if not is_instance_valid(target):
 		return
-	if _squash_tween and _squash_tween.is_valid():
-		_squash_tween.kill()
-	# Stretch perpendicular to hit direction, compress along hit axis, spring back cleanly
 	var horiz_hit: bool = absf(hit_dir.x) >= absf(hit_dir.y)
-	target.scale = Vector2(0.84, 1.18) if horiz_hit else Vector2(1.18, 0.84)
-	_squash_tween = create_tween()
-	_squash_tween.tween_property(target, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_squash_start_scale = Vector2(0.84, 1.18) if horiz_hit else Vector2(1.18, 0.84)
+	target.scale = _squash_start_scale
+	_squash_timer = SQUASH_DURATION
 
 
 func _on_hit_flash_finished() -> void:
@@ -813,16 +905,13 @@ func _die() -> void:
 	if _hit_flash_tween and _hit_flash_tween.is_valid():
 		_hit_flash_tween.kill()
 		_hit_flash_tween = null
-	if _squash_tween and _squash_tween.is_valid():
-		_squash_tween.kill()
-		_squash_tween = null
+	_squash_timer = 0.0
 	if _freeze_timer > 0.0 or is_instance_valid(_ice_trap):
 		_break_ice_trap(true)
 
 	# Disable collisions immediately so dying enemies never hurt or block the player
-	var body_col := get_node_or_null("BodyCollision") as CollisionShape2D
-	if body_col != null:
-		body_col.set_deferred("disabled", true)
+	if is_instance_valid(body_collision):
+		body_collision.set_deferred("disabled", true)
 	if is_instance_valid(contact_area):
 		contact_area.set_deferred("monitoring", false)
 		var contact_col := contact_area.get_node_or_null("ContactCollision") as CollisionShape2D
@@ -841,45 +930,108 @@ func _die() -> void:
 	_spawn_xp_gem()
 
 	# Satisfying death burst + audio + brief 0.06s white pop-expand
-	var audio: Node = get_node_or_null("/root/AudioManager")
-	if audio != null and audio.has_method("play"):
-		audio.play("sfx_enemy_death_pop", 0.78 if is_boss else -1.0, 2.0 if is_boss else 0.0)
+	AudioManager.play("sfx_enemy_death_pop", 0.78 if is_boss else -1.0, 2.0 if is_boss else 0.0)
 
-	var feel: Node = get_node_or_null("/root/CombatFeel")
-	if feel != null:
-		if is_boss:
-			feel.hitstop_parry()
-			feel.shake_directional(_last_hit_dir, 11.0, 0.18)
-		else:
-			feel.hitstop_light()
-			feel.shake_directional(_last_hit_dir, 3.6, 0.09)
+	if is_boss:
+		CombatFeel.hitstop_parry()
+		CombatFeel.shake_directional(_last_hit_dir, 11.0, 0.18)
+	else:
+		CombatFeel.hitstop_light()
+		CombatFeel.shake_directional(_last_hit_dir, 3.6, 0.09)
 
 	var burst_tint: Color = Color(1.0, 0.72, 0.36, 1.0) if is_boss else Color(0.86, 0.24, 0.44, 1.0)
 	CombatVfx.spawn_death_burst(get_tree(), global_position, _last_hit_dir, burst_tint, is_boss)
 
-	var flash_val: float = float(feel.get_flash_intensity()) if (feel != null and feel.has_method("get_flash_intensity")) else 1.0
+	var flash_val: float = CombatFeel.get_flash_intensity()
 	_set_flash_amount(flash_val)
 	var pop_target: Node2D = _custom_visual if is_instance_valid(_custom_visual) else body_visual
 	if is_instance_valid(pop_target):
-		var tw := create_tween().set_parallel(true)
-		tw.tween_property(pop_target, "scale", Vector2(1.26, 1.26), DEATH_POP_DURATION).set_ease(Tween.EASE_OUT)
-		tw.tween_property(pop_target, "modulate:a", 0.0, DEATH_POP_DURATION)
-		tw.chain().tween_callback(queue_free)
+		_death_pop_target = pop_target
+		_death_pop_timer = DEATH_POP_DURATION
+	elif _is_pooled_mob:
+		deactivate_to_pool()
 	else:
 		queue_free()
 
 
-func _spawn_xp_gem() -> void:
-	if xp_gem_scene == null or xp_drop <= 0:
-		return
-	var gem := xp_gem_scene.instantiate() as XpGem
-	if gem == null:
-		return
-	gem.global_position = global_position
-	gem.xp_value = xp_drop
+func _reset_subclass_state(_density_bonus: int = 0) -> void:
+	pass
 
-	var pickups_parent: Node = get_tree().get_first_node_in_group("pickups_container")
-	if pickups_parent == null:
-		pickups_parent = get_parent()
-	if pickups_parent != null:
-		pickups_parent.call_deferred("add_child", gem)
+
+func deactivate_to_pool() -> void:
+	visible = false
+	set_physics_process(false)
+	set_process(false)
+	if is_in_group("enemies"):
+		remove_from_group("enemies")
+	global_position = Vector2(99999.0, 99999.0)
+	_death_pop_timer = 0.0
+	_death_pop_target = null
+	_flash_timer = 0.0
+	_squash_timer = 0.0
+	_set_flash_amount(0.0)
+	_reset_subclass_state(0)
+	if is_instance_valid(_pool_owner) and _pool_owner.has_method("return_pooled_mob"):
+		_pool_owner.call("return_pooled_mob", _pool_mob_id, self)
+	else:
+		queue_free()
+
+
+func reactivate_from_pool(spawn_pos: Vector2, hp_mult: float, density_bonus: int = 0) -> void:
+	_is_dead = false
+	scale = _base_scale
+	max_hp = _base_max_hp * hp_mult
+	current_hp = max_hp
+	xp_drop = _base_xp_drop
+	knockback_resistance = _base_kb_resistance
+	knockback_multiplier = _base_kb_multiplier
+	_move_velocity = Vector2.ZERO
+	_knockback_velocity = Vector2.ZERO
+	_soft_separation = Vector2.ZERO
+	_kb_stagger_timer = 0.0
+	_stun_timer = 0.0
+	_contact_cooldown = 0.0
+	_burn_timer = 0.0
+	_burn_tick_accum = 0.0
+	_burn_damage_per_tick = 0.0
+	_frost_timer = 0.0
+	_frost_slow_percent = 0.0
+	_freeze_timer = 0.0
+	_flash_timer = 0.0
+	_squash_timer = 0.0
+	_death_pop_timer = 0.0
+	_death_pop_target = null
+	_visual_offscreen_paused = false
+	if has_meta("last_hit_by"):
+		remove_meta("last_hit_by")
+	if has_meta("last_hit_proc_depth"):
+		remove_meta("last_hit_proc_depth")
+	if has_meta("armor_shred_until"):
+		remove_meta("armor_shred_until")
+	_set_flash_amount(0.0)
+	if is_instance_valid(_custom_visual):
+		_custom_visual.scale = Vector2.ONE
+		_custom_visual.modulate = Color.WHITE
+	if is_instance_valid(_custom_sprite):
+		_custom_sprite.modulate = Color.WHITE
+		_custom_sprite.material = null
+		_custom_sprite.play()
+	if is_instance_valid(body_visual):
+		body_visual.scale = Vector2.ONE
+		body_visual.modulate = Color.WHITE
+	_sync_body_color()
+	_update_cached_hurt_bounds()
+	if is_instance_valid(body_collision):
+		body_collision.set_deferred("disabled", false)
+	_reset_subclass_state(density_bonus)
+	global_position = spawn_pos
+	if not is_in_group("enemies"):
+		add_to_group("enemies")
+	visible = true
+	set_physics_process(true)
+
+
+func _spawn_xp_gem() -> void:
+	if xp_drop <= 0:
+		return
+	PickupManager.spawn_xp_gem(get_tree(), global_position, xp_drop)

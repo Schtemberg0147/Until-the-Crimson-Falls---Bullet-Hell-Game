@@ -10,6 +10,10 @@ var _tether_container: Node2D
 var _polygon_fill: Polygon2D
 var _perimeter_light: PointLight2D
 var _enemy_cooldowns: Dictionary = {}
+var _outer_lines: Array[Line2D] = []
+var _inner_lines: Array[Line2D] = []
+var _last_points: PackedVector2Array = PackedVector2Array()
+var _line_mat: CanvasItemMaterial = null
 
 
 func _ready() -> void:
@@ -20,6 +24,9 @@ func _ready() -> void:
 
 	_tether_container = Node2D.new()
 	add_child(_tether_container)
+
+	_line_mat = CanvasItemMaterial.new()
+	_line_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 
 	_perimeter_light = PointLight2D.new()
 	_perimeter_light.texture = SanctumDeployable.create_radial_light_texture(256)
@@ -72,31 +79,54 @@ func _physics_process(delta: float) -> void:
 
 
 func _clear_visuals() -> void:
-	for child in _tether_container.get_children():
-		child.queue_free()
+	for line in _outer_lines:
+		if is_instance_valid(line):
+			line.visible = false
+	for inner in _inner_lines:
+		if is_instance_valid(inner):
+			inner.visible = false
+	_last_points = PackedVector2Array()
 	_polygon_fill.polygon = PackedVector2Array()
 	_perimeter_light.enabled = false
 
 
 func _rebuild_tethers(points: Array[Vector2], centroid: Vector2) -> void:
-	for child in _tether_container.get_children():
-		child.queue_free()
+	var changed: bool = _last_points.size() != points.size()
+	if not changed:
+		for i in range(points.size()):
+			if _last_points[i].distance_squared_to(points[i]) > 0.25:
+				changed = true
+				break
+	if not changed:
+		return
 
+	_last_points = PackedVector2Array(points)
 	var edge_count: int = points.size() if points.size() >= 3 else points.size() - 1
-	for i in range(edge_count):
-		var a: Vector2 = points[i]
-		var b: Vector2 = points[(i + 1) % points.size()]
+	while _outer_lines.size() < edge_count:
 		var line := Line2D.new()
-		line.points = PackedVector2Array([to_local(a), to_local(b)])
+		line.material = _line_mat
 		line.width = 4.5
 		line.default_color = Color(0.95, 0.90, 0.38, 0.88)
 		_tether_container.add_child(line)
+		_outer_lines.append(line)
 
 		var inner := Line2D.new()
-		inner.points = line.points
+		inner.material = _line_mat
 		inner.width = 2.0
 		inner.default_color = Color(0.45, 1.0, 0.72, 0.95)
 		_tether_container.add_child(inner)
+		_inner_lines.append(inner)
+
+	for i in range(_outer_lines.size()):
+		var active_edge: bool = i < edge_count
+		_outer_lines[i].visible = active_edge
+		_inner_lines[i].visible = active_edge
+		if active_edge:
+			var a: Vector2 = points[i]
+			var b: Vector2 = points[(i + 1) % points.size()]
+			var seg_pts := PackedVector2Array([to_local(a), to_local(b)])
+			_outer_lines[i].points = seg_pts
+			_inner_lines[i].points = seg_pts
 
 	if points.size() >= 3:
 		var local_poly := PackedVector2Array()

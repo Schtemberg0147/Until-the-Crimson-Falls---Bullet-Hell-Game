@@ -67,10 +67,29 @@ var _element_frames: Dictionary = {} # element -> SpriteFrames; "" is the plain 
 var _element: String = ""
 var _last_pos: Vector2 = Vector2.ZERO
 var _pos: Vector2 = Vector2.ZERO
+var _is_player: bool = false
+var _mob_anim_slot: int = 0
+var _has_walk_s: bool = false
+var _has_idle_s: bool = false
+
+static var _mob_slot_counter: int = 0
+static var _mob_anim_keys: Dictionary = {} # "idle" | "walk" -> Array[StringName] (len 8)
 
 @onready var _sprite: AnimatedSprite2D = $Sprite
 @onready var _body: CharacterBody2D = get_parent() as CharacterBody2D
 @onready var _rest_position: Vector2 = _sprite.position
+
+
+static func _ensure_mob_anim_keys() -> void:
+	if not _mob_anim_keys.is_empty():
+		return
+	var idle_arr: Array[StringName] = []
+	var walk_arr: Array[StringName] = []
+	for d in DIRS:
+		idle_arr.append(StringName("idle_" + d))
+		walk_arr.append(StringName("walk_" + d))
+	_mob_anim_keys["idle"] = idle_arr
+	_mob_anim_keys["walk"] = walk_arr
 
 
 static func direction_suffix(dir: Vector2) -> String:
@@ -79,6 +98,17 @@ static func direction_suffix(dir: Vector2) -> String:
 
 func _ready() -> void:
 	_sprite.speed_scale = 0.0
+	_is_player = _body != null and _body.is_in_group("player")
+	if not _is_player:
+		_ensure_mob_anim_keys()
+		_mob_anim_slot = _mob_slot_counter % 3
+		_mob_slot_counter += 1
+		set_process(false)
+		set_physics_process(false)
+		if _sprite.sprite_frames != null:
+			_has_walk_s = _sprite.sprite_frames.has_animation(&"walk_s")
+			_has_idle_s = _sprite.sprite_frames.has_animation(&"idle_s")
+		return
 	_add_derived_animations()
 	_add_element_sets()
 
@@ -185,7 +215,36 @@ func _process(_delta: float) -> void:
 	_sprite.global_position = to_global(_rest_position) + (_last_pos - _pos) * behind
 
 
+func step_mob_anim(step_dt: float) -> void:
+	if _body == null or _sprite.sprite_frames == null or not _sprite.is_playing():
+		return
+	var eb := _body as EnemyBase
+	var move: Vector2 = _body.velocity - (eb._knockback_velocity if eb != null else Vector2.ZERO)
+	var moving: bool = move.length_squared() > (MOVE_THRESHOLD * MOVE_THRESHOLD)
+	var facing: Vector2 = move
+	if not moving and eb != null and is_instance_valid(eb.target_player):
+		facing = eb.target_player.global_position - eb.global_position
+	var dir_idx: int = wrapi(roundi(rad_to_deg(facing.angle()) / 45.0) + 2, 0, 8) if not facing.is_zero_approx() else 4
+	var action_name: String = "walk" if (moving and _has_walk_s) else "idle"
+	if action_name != _action:
+		_action = action_name
+		_time = 0.0
+	_time += step_dt
+	var keys: Array[StringName] = _mob_anim_keys.get(action_name, _mob_anim_keys["idle"])
+	var key: StringName = keys[dir_idx]
+	var sf: SpriteFrames = _sprite.sprite_frames
+	if sf.has_animation(key):
+		var fc: int = sf.get_frame_count(key)
+		if fc > 0:
+			_sprite.flip_h = false
+			_sprite.animation = key
+			_sprite.frame = int(_time * sf.get_animation_speed(key)) % fc
+
+
 func _physics_process(delta: float) -> void:
+	if not _is_player:
+		return
+
 	_last_pos = _pos
 	_pos = global_position
 	if _last_pos.distance_to(_pos) > 100.0: # spawned or teleported

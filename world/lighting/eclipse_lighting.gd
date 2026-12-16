@@ -45,6 +45,10 @@ var _persistent_vision_mult: float = 1.0
 var _temp_vision_mult: float = 1.0
 var _temp_vision_timer: float = 0.0
 var _seraphim_vision_bonus: float = 0.0
+var _pocket_refresh_timer: float = 0.0
+var _pocket_buffer: Array[Vector4] = []
+var _pocket_candidates: Array[Dictionary] = []
+var _last_pocket_count: int = -1
 
 
 func _ready() -> void:
@@ -87,8 +91,8 @@ func _process(delta: float) -> void:
 
 	_update_vision_ring(delta)
 
-	if not _victory_dawn_active:
-		_update_ambient_color(_get_current_run_time(), delta)
+	if not _victory_dawn_active and (Engine.get_process_frames() & 3) == 0:
+		_update_ambient_color(_get_current_run_time(), delta * 4.0)
 
 	_update_fog_shroud(delta)
 
@@ -246,51 +250,56 @@ func _update_fog_shroud(delta: float) -> void:
 	_fog_mat.set_shader_parameter("u_fog_color", _get_fog_color_for_time(_get_current_run_time()))
 	_fog_mat.set_shader_parameter("u_fog_opacity", _fog_opacity)
 
-	var pockets := _collect_light_pockets(player_pos)
-	_fog_mat.set_shader_parameter("u_pocket_count", pockets.size())
-	if not pockets.is_empty():
-		var padded: Array[Vector4] = pockets.duplicate()
-		while padded.size() < MAX_SHADER_POCKETS:
-			padded.append(Vector4.ZERO)
-		_fog_mat.set_shader_parameter("u_pockets", padded)
+	_pocket_refresh_timer -= delta
+	if _pocket_refresh_timer <= 0.0 or _last_pocket_count < 0:
+		_pocket_refresh_timer = 0.20
+		var pocket_count: int = _collect_light_pockets_into_buffer(player_pos)
+		_fog_mat.set_shader_parameter("u_pocket_count", pocket_count)
+		if pocket_count > 0:
+			_fog_mat.set_shader_parameter("u_pockets", _pocket_buffer)
+		_last_pocket_count = pocket_count
 
 
-func _collect_light_pockets(ref_pos: Vector2) -> Array[Vector4]:
+func _collect_light_pockets_into_buffer(ref_pos: Vector2) -> int:
 	var tree := get_tree()
 	if tree == null:
-		return []
+		return 0
 
-	var candidates: Array[Dictionary] = []
+	_pocket_candidates.clear()
 
 	for node in tree.get_nodes_in_group("sanctum_crystals"):
 		if node is Node2D and is_instance_valid(node) and node.get("is_shattered") != true:
 			var p: Vector2 = (node as Node2D).global_position + Vector2(0.0, -18.0)
-			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 175.0, 0.92)})
+			_pocket_candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 175.0, 0.92)})
 
 	for node in tree.get_nodes_in_group("seraphim_pods"):
 		if node is Node2D and is_instance_valid(node) and node.get("is_freed") != true:
 			var p: Vector2 = (node as Node2D).global_position + Vector2(0.0, -22.0)
-			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 180.0, 0.94)})
+			_pocket_candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 180.0, 0.94)})
 
 	for node in tree.get_nodes_in_group("healing_crystals"):
 		if node is Node2D and is_instance_valid(node) and node.get("is_shattered") != true:
 			var p: Vector2 = (node as Node2D).global_position + Vector2(0.0, -20.0)
-			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 145.0, 0.86)})
+			_pocket_candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 145.0, 0.86)})
 
 	for node in tree.get_nodes_in_group("captive_seraphim"):
 		if node is Node2D and is_instance_valid(node):
 			var p: Vector2 = (node as Node2D).global_position
-			candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 120.0, 0.75)})
+			_pocket_candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 120.0, 0.75)})
 
-	if candidates.size() > MAX_SHADER_POCKETS:
-		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+	if _pocket_candidates.size() > MAX_SHADER_POCKETS:
+		_pocket_candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return float(a["dist_sq"]) < float(b["dist_sq"])
 		)
 
-	var out: Array[Vector4] = []
-	for i in range(mini(MAX_SHADER_POCKETS, candidates.size())):
-		out.append(candidates[i]["vec"] as Vector4)
-	return out
+	if _pocket_buffer.size() < MAX_SHADER_POCKETS:
+		_pocket_buffer.resize(MAX_SHADER_POCKETS)
+	var count: int = mini(MAX_SHADER_POCKETS, _pocket_candidates.size())
+	for i in range(count):
+		_pocket_buffer[i] = _pocket_candidates[i]["vec"] as Vector4
+	for i in range(count, MAX_SHADER_POCKETS):
+		_pocket_buffer[i] = Vector4.ZERO
+	return count
 
 
 func _connect_event_bus() -> void:
@@ -377,9 +386,14 @@ func _scan_existing_tree(root_node: Node) -> void:
 
 
 func _on_tree_node_added(node: Node) -> void:
+	if node is Projectile or node is EnemyBase:
+		call_deferred("_enforce_unshaded_on_node", node)
+		return
+	if node is CanvasItem and (_is_eye_glint_name(node.name) or _is_boss_telegraph_name(node.name)):
+		call_deferred("_enforce_unshaded_on_node", node)
+		return
 	if node.is_in_group("player") and node is Node2D and not is_instance_valid(_player_ref):
 		call_deferred("_attach_to_player", node as Node2D)
-	call_deferred("_enforce_unshaded_on_node", node)
 
 
 func _enforce_unshaded_on_node(node: Node) -> void:
@@ -412,9 +426,13 @@ func _apply_unshaded_to_visual_children(parent: Node, target_z: int = 20) -> voi
 
 
 func _apply_unshaded_to_eye_nodes(enemy_node: Node) -> void:
-	for child in enemy_node.find_children("*", "CanvasItem", true, false):
+	for child in enemy_node.get_children():
 		if child is CanvasItem and (_is_eye_glint_name(child.name) or _is_boss_telegraph_name(child.name)):
 			_set_unshaded(child as CanvasItem, 20)
+		elif child.name == "EyesPivot":
+			for eye_child in child.get_children():
+				if eye_child is CanvasItem and (_is_eye_glint_name(eye_child.name) or _is_boss_telegraph_name(eye_child.name)):
+					_set_unshaded(eye_child as CanvasItem, 20)
 
 
 func _is_eye_glint_name(node_name: String) -> bool:

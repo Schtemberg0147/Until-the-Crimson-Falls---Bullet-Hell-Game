@@ -582,17 +582,20 @@ func get_level_up_choices(count: int = 4) -> Array:
 	return pool
 
 
-func compute_blessing_hit_payload(target: Node2D, raw_damage: float, already_crit: bool) -> Dictionary:
+func compute_blessing_hit_payload(target: Node2D, raw_damage: float, already_crit: bool, proc_depth: int = 0) -> Dictionary:
 	if _blessing_fx != null:
-		return _blessing_fx.compute_hit_payload(target, raw_damage, already_crit)
+		return _blessing_fx.compute_hit_payload(target, raw_damage, already_crit, proc_depth)
 	return {"damage": raw_damage, "is_crit": already_crit, "super_crit": false}
 
 
-func on_projectile_landed(target: Node2D, hit_dir: Vector2, dmg: float, is_crit: bool, elem_type: String, is_charged: bool) -> void:
-	apply_on_hit_buffs(target, is_charged, elem_type)
-	add_ult_energy(2.0)
+func on_projectile_landed(target: Node2D, hit_dir: Vector2, dmg: float, is_crit: bool, elem_type: String, is_charged: bool, proc_depth: int = 0) -> void:
+	if proc_depth == 0:
+		apply_on_hit_buffs(target, is_charged, elem_type)
+		add_ult_energy(2.0)
+	else:
+		add_ult_energy(0.5)
 	if _blessing_fx != null:
-		_blessing_fx.on_hit_landed(target, hit_dir, dmg, is_crit, false)
+		_blessing_fx.on_hit_landed(target, hit_dir, dmg, is_crit, false, proc_depth)
 
 
 func grant_relic_chest_blessing() -> Dictionary:
@@ -619,7 +622,7 @@ func apply_upgrade(upgrade_id: String) -> void:
 		elif upgrade_id == "iron_stance":
 			current_guard += 40.0
 		elif upgrade_id == "mastery_vitality":
-			current_hp += 40.0
+			current_hp += 35.0
 		elif upgrade_id == "aegis_pulse_ward" and _blessing_fx != null:
 			_blessing_fx.aegis_barrier_ready = true
 		recalculate_stats()
@@ -711,7 +714,10 @@ func recalculate_stats() -> void:
 
 	var guard_ratio: float = current_guard / maxf(max_guard, 1.0)
 	var b_hp_bonus: float = _blessing_fx.get_max_hp_bonus() if _blessing_fx != null else 0.0
+	var b_hp_mult: float = _blessing_fx.get_max_hp_multiplier() if _blessing_fx != null else 1.0
 	var b_guard_bonus: float = _blessing_fx.get_max_guard_bonus() if _blessing_fx != null else 0.0
+	var b_guard_mult: float = _blessing_fx.get_max_guard_multiplier() if _blessing_fx != null else 1.0
+	var b_guard_regen_mult: float = _blessing_fx.get_guard_regen_multiplier() if _blessing_fx != null else 1.0
 	var b_dmg_mult: float = _blessing_fx.get_damage_multiplier(guard_ratio) if _blessing_fx != null else 1.0
 	var b_as_mult: float = _blessing_fx.get_attack_speed_multiplier(guard_ratio) if _blessing_fx != null else 1.0
 	var b_draw_mult: float = _blessing_fx.get_draw_speed_multiplier() if _blessing_fx != null else 1.0
@@ -721,6 +727,15 @@ func recalculate_stats() -> void:
 	var b_melee_scale: float = _blessing_fx.get_melee_scale_multiplier() if _blessing_fx != null else 1.0
 	var b_pickup_mult: float = _blessing_fx.get_pickup_radius_multiplier() if _blessing_fx != null else 1.0
 	var b_dash_cd_mult: float = _blessing_fx.get_dash_cd_multiplier() if _blessing_fx != null else 1.0
+
+	# Masteries are owned by BlessingEffects; only use legacy UpgradeDatabase multipliers when _blessing_fx is absent
+	var legacy_might: float = 1.0 if _blessing_fx != null else (1.0 + 0.15 * float(might_rank))
+	var legacy_vel: float = 1.0 if _blessing_fx != null else (1.0 + 0.12 * float(vel_rank))
+	var legacy_force_size: float = 1.0 if _blessing_fx != null else (1.0 + 0.10 * float(force_rank))
+	var legacy_force_kb: float = 1.0 if _blessing_fx != null else (1.0 + 0.25 * float(force_rank))
+	var legacy_reach_ms: float = 1.0 if _blessing_fx != null else (1.0 + 0.06 * float(reach_rank))
+	var legacy_reach_pick: float = 1.0 if _blessing_fx != null else (1.0 + 0.20 * float(reach_rank))
+	var legacy_vit_hp: float = 0.0 if _blessing_fx != null else (20.0 * float(vit_rank))
 
 	var kit_as_mult: float = 1.0
 	var kit_draw_mult: float = 1.0
@@ -741,27 +756,35 @@ func recalculate_stats() -> void:
 
 	var kyle_ult_mult: float = 1.25 if _is_kyle_overdrive_active() else 1.0
 	var frey_ult_mult: float = 1.20 if _is_frey_convergence_active() else 1.0
-	max_hp = _base_max_hp + 20.0 * float(vit_rank) + b_hp_bonus
-	attack_damage = _base_attack_damage * (1.0 + 0.15 * float(might_rank)) * b_dmg_mult
-	draw_speed_multiplier = (1.0 + 0.12 * float(vel_rank)) * b_draw_mult * kit_draw_mult
-	attack_speed = _base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * (1.0 + 0.12 * float(vel_rank)) * b_as_mult * kit_as_mult * riposte_mult * resonance_mult * frey_awake_as * kyle_ult_mult * frey_ult_mult
-	move_speed = _base_move_speed * (1.0 + 0.06 * float(tempo_rank)) * (1.0 + 0.06 * float(reach_rank)) * b_ms_mult * frey_awake_ms * kyle_ult_mult * frey_ult_mult
+	max_hp = maxf(40.0, (_base_max_hp + legacy_vit_hp + b_hp_bonus) * b_hp_mult)
+	attack_damage = _base_attack_damage * legacy_might * b_dmg_mult
+	draw_speed_multiplier = clampf(legacy_vel * b_draw_mult * kit_draw_mult, 0.50, 2.50)
+	attack_speed = clampf(
+		_base_attack_speed * (1.0 + 0.16 * float(tempo_rank)) * legacy_vel * b_as_mult * kit_as_mult * riposte_mult * resonance_mult * frey_awake_as * kyle_ult_mult * frey_ult_mult,
+		_base_attack_speed * 0.45,
+		_base_attack_speed * 2.75
+	)
+	move_speed = clampf(
+		_base_move_speed * (1.0 + 0.06 * float(tempo_rank)) * legacy_reach_ms * b_ms_mult * frey_awake_ms * kyle_ult_mult * frey_ult_mult,
+		_base_move_speed * 0.65,
+		_base_move_speed * 1.85
+	)
 
 	var base_dash_cd: float = float(character_data.get("dash_cd", 2.5))
 	dash_cd_max = base_dash_cd * (0.80 if get_upgrade_rank("eclipse_step") > 0 else 1.0) * b_dash_cd_mult
 
-	aoe_size_multiplier = (1.0 + 0.10 * float(force_rank)) * b_size_mult
-	_slash_scale = (1.0 + 0.18 * float(titan_rank)) * veil_shard_scale * b_melee_scale
-	knockback_force_multiplier = (1.0 + 0.20 * float(titan_rank)) * (1.0 + 0.25 * float(force_rank)) * b_kb_mult * kit_kb_mult
+	aoe_size_multiplier = clampf(legacy_force_size * b_size_mult, 0.65, 2.0)
+	_slash_scale = clampf((1.0 + 0.18 * float(titan_rank)) * veil_shard_scale * b_melee_scale, 0.70, 2.35)
+	knockback_force_multiplier = clampf((1.0 + 0.20 * float(titan_rank)) * legacy_force_kb * b_kb_mult * kit_kb_mult, 0.50, 3.2)
 	_knockback_mult = knockback_force_multiplier
 
-	pickup_radius_multiplier = (1.0 + 0.20 * float(reach_rank)) * b_pickup_mult
+	pickup_radius_multiplier = clampf(legacy_reach_pick * b_pickup_mult, 0.80, 2.5)
 	pickup_radius = BASE_PICKUP_RADIUS * pickup_radius_multiplier
 	_sync_pickup_magnet_radius()
 
 	var vow_guard_bonus: float = 30.0 if get_upgrade_rank("unbroken_vow") > 0 else 0.0
-	max_guard = _base_max_guard + 40.0 * float(ward_rank) + vow_guard_bonus + b_guard_bonus
-	_guard_regen_rate = BASE_GUARD_REGEN_RATE * (1.0 + 0.40 * float(ward_rank)) * kyle_awake_regen
+	max_guard = maxf(35.0, (_base_max_guard + 40.0 * float(ward_rank) + vow_guard_bonus + b_guard_bonus) * b_guard_mult)
+	_guard_regen_rate = BASE_GUARD_REGEN_RATE * (1.0 + 0.40 * float(ward_rank)) * kyle_awake_regen * b_guard_regen_mult
 	_block_speed_multiplier = minf(0.95, BASE_BLOCK_SPEED_MULTIPLIER + 0.12 * float(ward_rank))
 
 	var sword_node: Node2D = _get_active_sword_node()
@@ -826,7 +849,7 @@ func add_ult_energy(amount: float) -> void:
 		gained *= 1.35
 	var prev: float = ult_energy
 	ult_energy = minf(ULT_ENERGY_MAX, ult_energy + gained)
-	if ult_energy != prev:
+	if int(ult_energy) != int(prev) or (ult_energy >= ULT_ENERGY_MAX and prev < ULT_ENERGY_MAX):
 		_emit_skills_updated()
 
 
@@ -1229,6 +1252,7 @@ func _on_tackle_area_body_entered(body: Node2D) -> void:
 	if character_id == "kyle":
 		_tackle_hit_bodies.append(body)
 		body.set_meta("last_hit_by", "player")
+		body.set_meta("last_hit_proc_depth", 0)
 		var dmg: float = attack_damage * 1.6
 		if body is EnemyBase:
 			body.take_damage(dmg, _dash_dir, 320.0)
@@ -1240,6 +1264,7 @@ func _on_tackle_area_body_entered(body: Node2D) -> void:
 	elif character_id == "frey" and (get_upgrade_rank("eclipse_step") > 0 or signature_awakened):
 		_tackle_hit_bodies.append(body)
 		body.set_meta("last_hit_by", "player")
+		body.set_meta("last_hit_proc_depth", 0)
 		if get_upgrade_rank("eclipse_step") > 0:
 			var step_dmg: float = attack_damage * 1.4
 			if body is EnemyBase:
@@ -1574,7 +1599,7 @@ func _spawn_ult_aoe_strike() -> void:
 
 	strike.owner_player = self
 	if character_id == "kyle":
-		var monarch_mult: float = 1.40 if (_blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
+		var monarch_mult: float = 1.25 if (_blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
 		strike.element_type = "azure_aura"
 		strike.damage = attack_damage * monarch_mult
 		strike.radius = 105.0 * aoe_size_multiplier
@@ -2040,7 +2065,7 @@ func _execute_swing_active_snap() -> void:
 		var pool_k := PlayerProjectilePool.get_or_create(get_tree())
 		if pool_k != null:
 			var aim_vec: Vector2 = Vector2.from_angle(_aim_angle)
-			var monarch_mult: float = 1.40 if (_blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
+			var monarch_mult: float = 1.25 if (_blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
 			if active_kit_id == "rend":
 				var rp: Dictionary = _blessing_fx.build_pooled_shot_params("wave", _current_swing_damage * 0.65, 560.0, 220.0 * _knockback_mult, false, is_vengeful, "", Color("#38b6ff"))
 				rp["clears_bullets"] = true
@@ -2176,7 +2201,8 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			var feel_kit: Node = get_node_or_null("/root/CombatFeel")
 			if feel_kit != null and feel_kit.has_method("shake_directional"):
 				feel_kit.shake_directional(-aim_dir, 4.0, 0.1)
-		_ranged_cooldown = (0.68 if is_charged else 0.82) / maxf(attack_speed * w_spd_mult, 0.1)
+		var kit_cd_pen: float = 1.20 if (_blessing_fx != null and _blessing_fx.has_b("needle_storm")) else 1.0
+		_ranged_cooldown = ((0.68 if is_charged else 0.82) * kit_cd_pen) / maxf(attack_speed * w_spd_mult, 0.1)
 		return
 
 	# Aegis Buckler restores +10 Guard on cast
@@ -2260,7 +2286,7 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 
 	# Fire through 210-slot PlayerProjectilePool (supports Multi-Shot, Split Fan, Echo Barrage, Fusillade, Pierce, Ricochet, Prism)
 	var elem_col: Color = get_active_kit_data().get("accent_color", Color("#ffd95a"))
-	var kyle_monarch_mult: float = 1.40 if (_is_kyle_overdrive_active() and _blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
+	var kyle_monarch_mult: float = 1.25 if (_is_kyle_overdrive_active() and _blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
 	var bolt_dmg: float = attack_damage * w_dmg_mult * undertow_dmg_mult * charge_dmg_mult * vengeful_mult * kyle_monarch_mult
 	var active_elem_tag: String = active_kit_id if character_id == "frey" else ""
 	if _blessing_fx != null:
@@ -2446,13 +2472,12 @@ func _on_slash_area_body_entered(body: Node2D) -> void:
 	if body in _hit_bodies:
 		return
 	_hit_bodies.append(body)
-
-	print("[Player] Slash hit enemy '%s' for %.1f damage" % [body.name, _current_swing_damage])
 	_flash_hit()
 	if character_id == "frey":
 		ElementVfx.spawn_hit(_get_projectiles_parent(), body.global_position, "fire_arrow" if _current_swing_element == "fire" else _current_swing_element, _aim_angle, 26.0)
 
 	body.set_meta("last_hit_by", "player")
+	body.set_meta("last_hit_proc_depth", 0)
 	var kb_dir: Vector2 = (body.global_position - global_position).normalized()
 	var w_id: String = String(primary_weapon.get("id", ""))
 	var is_heavy_hit: bool = _current_swing_is_heavy or (w_id in HEAVY_MELEE_WEAPONS)
@@ -2674,7 +2699,8 @@ func on_enemy_killed(enemy: Node2D) -> void:
 	add_ult_energy(1.0 if is_companion_kill else 4.0)
 	if _blessing_fx != null:
 		_blessing_fx.on_enemy_killed(enemy)
-		recalculate_stats()
+		if _blessing_fx.has_b("blood_momentum"):
+			recalculate_stats()
 
 	var siphon_rank: int = get_upgrade_rank("soul_siphon")
 	if siphon_rank <= 0:

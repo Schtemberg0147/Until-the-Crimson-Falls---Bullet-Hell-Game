@@ -58,6 +58,8 @@ func _process(delta: float) -> void:
 	if Engine.is_editor_hint() or is_shattered:
 		return
 	_pulse_time += delta
+	if (Engine.get_process_frames() & 3) != 0:
+		return
 	if is_instance_valid(glow_halo):
 		var pulse: float = 0.5 + 0.5 * sin(_pulse_time * 2.4)
 		glow_halo.modulate = Color(0.24, 0.90, 0.77, lerpf(0.14, 0.24, pulse))

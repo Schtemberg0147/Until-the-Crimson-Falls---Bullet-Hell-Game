@@ -123,21 +123,25 @@ func _detonate_shrapnel_canister() -> void:
 	var pierce: int = 2
 	var ricochet: int = 0
 	var kb: float = 210.0
+	var shard_dmg_mult: float = 1.0
 	if fx != null:
-		count = int(fx.get_total_volley_count(8))
-		pierce += int(fx.get_bonus_pierce())
-		ricochet = int(fx.get_ricochet_count())
+		pierce += mini(4, int(fx.get_bonus_pierce()))
+		ricochet = mini(2, int(fx.get_ricochet_count()))
 		kb *= float(fx.get_knockback_multiplier())
 		if fx.has_b("needle_storm"):
-			count *= 2
+			count = 12
+			shard_dmg_mult = 0.75
 	var params: Dictionary = {
 		"kind": "shard",
-		"damage": tick_damage * 1.25,
+		"damage": tick_damage * 1.15 * shard_dmg_mult,
 		"speed": 620.0 * (float(fx.get_projectile_speed_mult()) if fx != null else 1.0),
 		"knockback_force": kb,
 		"size_scale": float(fx.get_size_multiplier()) if fx != null else 1.0,
 		"pierce_left": pierce,
 		"ricochet_left": ricochet,
+		"infinite_pierce_on_kill": false,
+		"proc_depth": 1,
+		"can_refract": false,
 		"lifetime": 1.35,
 		"is_charged": is_charged,
 		"is_crit": is_charged,
@@ -233,6 +237,8 @@ func _fire_ward_turret() -> void:
 		"pierce_left": 2 + (int(fx.get_bonus_pierce()) if fx != null else 0),
 		"ricochet_left": int(fx.get_ricochet_count()) if fx != null else 0,
 		"homing_turn_speed": 6.5 if (fx != null and fx.has_b("twin_bolt_runes")) else 0.0,
+		"proc_depth": 1,
+		"can_refract": false,
 		"lifetime": 1.4,
 		"color": Color("#ffe853"),
 		"element_type": "lightning", # flies as Frey's lightning orb art

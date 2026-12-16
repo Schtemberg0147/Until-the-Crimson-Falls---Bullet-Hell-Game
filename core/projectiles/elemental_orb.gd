@@ -155,6 +155,8 @@ func _trigger_fire_splash(primary_target: Node2D, splash_dmg: float) -> void:
 	var enemies_container: Node = get_tree().get_first_node_in_group("enemies_container")
 	if enemies_container != null:
 		for child in enemies_container.get_children():
+			if child is EnemyBase and child._is_dead:
+				continue
 			if child is Node2D and child != primary_target and is_instance_valid(child):
 				if child.global_position.distance_to(burst_pos) <= FIRE_SPLASH_RADIUS:
 					child.set_meta("last_hit_by", "player")
@@ -172,6 +174,8 @@ func _trigger_lightning_chain(primary_target: Node2D) -> void:
 	var candidates: Array[Node2D] = []
 	if enemies_container != null:
 		for child in enemies_container.get_children():
+			if child is EnemyBase and child._is_dead:
+				continue
 			if child is Node2D and child != primary_target and is_instance_valid(child) and child.has_method("take_damage"):
 				if child.global_position.distance_to(primary_target.global_position) <= LIGHTNING_CHAIN_RADIUS:
 					candidates.append(child)

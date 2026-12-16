@@ -63,6 +63,80 @@ var _t: float = 0.0
 @onready var _sprite: Sprite2D = $Sprite
 
 static var _unshaded_mat: CanvasItemMaterial = null
+static var _hit_pool: _HitPool = null
+static var _hit_frame: int = -1
+static var _hit_frame_count: int = 0
+const MAX_HITS_PER_FRAME: int = 4
+
+
+class _HitPool:
+	extends Node2D
+
+	const POOL_COUNT: int = 28
+	var _slots: Array[Dictionary] = []
+	var _cursor: int = 0
+	var _active_count: int = 0
+
+	func _ready() -> void:
+		var mat := ElementVfx._get_unshaded_mat()
+		for _i in range(POOL_COUNT):
+			var sp := Sprite2D.new()
+			sp.hframes = ElementVfx.HIT_FRAMES
+			sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			sp.material = mat
+			sp.modulate.a = 0.9
+			sp.visible = false
+			add_child(sp)
+			_slots.append({"sprite": sp, "active": false, "t": 0.0, "fps": 18.0})
+		set_process(false)
+
+	func trigger(pos: Vector2, element: String, angle: float, radius: float) -> void:
+		var chosen: Dictionary = {}
+		var chosen_idx: int = -1
+		for i in range(POOL_COUNT):
+			var idx: int = (_cursor + i) % POOL_COUNT
+			if not bool(_slots[idx]["active"]):
+				chosen = _slots[idx]
+				chosen_idx = idx
+				break
+		if chosen_idx == -1:
+			chosen_idx = _cursor
+			chosen = _slots[chosen_idx]
+		else:
+			_active_count += 1
+		_cursor = (chosen_idx + 1) % POOL_COUNT
+
+		var sp := chosen["sprite"] as Sprite2D
+		sp.texture = ElementVfx.HIT[element]
+		sp.hframes = ElementVfx.HIT_FRAMES
+		sp.frame = 0
+		sp.scale = Vector2.ONE * (radius / float(ElementVfx.HIT_REACH[element])) if radius > 0.0 else Vector2.ONE
+		sp.global_position = pos
+		sp.rotation = angle if element in ["ice", "wind", "fire_arrow"] else 0.0
+		sp.visible = true
+		chosen["active"] = true
+		chosen["t"] = 0.0
+		chosen["fps"] = float(ElementVfx.FPS[element]) + 4.0
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		var still_active: int = 0
+		for entry in _slots:
+			if not bool(entry["active"]):
+				continue
+			var t: float = float(entry["t"]) + delta
+			var f: int = int(t * float(entry["fps"]))
+			var sp := entry["sprite"] as Sprite2D
+			if f >= ElementVfx.HIT_FRAMES:
+				entry["active"] = false
+				sp.visible = false
+			else:
+				entry["t"] = t
+				sp.frame = f
+				still_active += 1
+		_active_count = still_active
+		if still_active == 0:
+			set_process(false)
 
 
 static func _get_unshaded_mat() -> CanvasItemMaterial:
@@ -72,9 +146,27 @@ static func _get_unshaded_mat() -> CanvasItemMaterial:
 	return _unshaded_mat
 
 
+static func _ensure_hit_pool(parent: Node) -> _HitPool:
+	if is_instance_valid(_hit_pool) and _hit_pool.is_inside_tree():
+		return _hit_pool
+	var host: Node = parent
+	var tree := parent.get_tree() if parent != null else null
+	if tree != null:
+		var pc := tree.get_first_node_in_group("projectiles_container")
+		if pc != null:
+			host = pc
+	if host == null:
+		return null
+	_hit_pool = _HitPool.new()
+	_hit_pool.name = "ElementVfxHitPool"
+	host.add_child(_hit_pool)
+	return _hit_pool
+
+
 func _ready() -> void:
 	if is_instance_valid(_sprite):
 		_sprite.material = _get_unshaded_mat()
+	set_process(visible)
 
 
 func setup(element: String) -> void:
@@ -90,28 +182,36 @@ func _process(delta: float) -> void:
 	_sprite.frame = f if f < CAST_FRAMES else CAST_FRAMES + (f - CAST_FRAMES) % FLY_FRAMES
 
 
+func set_externally_driven() -> void:
+	set_process(false)
+
+
+func reset_anim() -> void:
+	_t = 0.0
+	if is_instance_valid(_sprite):
+		_sprite.frame = 0
+
+
+func tick_anim(delta: float) -> void:
+	_t += delta
+	var f: int = int(_t * _fps)
+	_sprite.frame = f if f < CAST_FRAMES else CAST_FRAMES + (f - CAST_FRAMES) % FLY_FRAMES
+
+
 ## radius > 0 scales the burst to cover that blast radius.
 static func spawn_hit(parent: Node, pos: Vector2, element: String, angle: float = 0.0, radius: float = 0.0) -> void:
 	if parent == null or not HIT.has(element):
 		return
-	var s := Sprite2D.new()
-	s.texture = HIT[element]
-	s.hframes = HIT_FRAMES
-	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	s.material = _get_unshaded_mat()
-	s.modulate.a = 0.9 # keeps enemies readable under the burst
-	if radius > 0.0:
-		s.scale = Vector2.ONE * (radius / float(HIT_REACH[element]))
-	parent.add_child(s)
-	s.global_position = pos
-	# Fire smoke and embers rise and lightning is radial, so only these turn with the shot.
-	s.rotation = angle if element in ["ice", "wind", "fire_arrow"] else 0.0
-	var fps: float = FPS[element] + 4.0
-	var step := func(v: float) -> void:
-		s.frame = int(v)
-	var tw := s.create_tween()
-	tw.tween_method(step, 0.0, HIT_FRAMES - 0.01, HIT_FRAMES / fps)
-	tw.tween_callback(s.queue_free)
+	var frame: int = Engine.get_physics_frames()
+	if frame != _hit_frame:
+		_hit_frame = frame
+		_hit_frame_count = 0
+	if _hit_frame_count >= MAX_HITS_PER_FRAME:
+		return
+	_hit_frame_count += 1
+	var pool := _ensure_hit_pool(parent)
+	if pool != null:
+		pool.trigger(pos, element, angle, radius)
 
 
 ## Lays the element's trail along the dash path, stretched to its length; it burns / thaws / blows / fizzles out from the start end.

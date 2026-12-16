@@ -28,22 +28,22 @@ static func _ensure_built() -> void:
 		["quick_hands", "Quick Hands", "+30% Attack Speed and Bow Draw / Cast Speed.", "+30% Attack & Draw Speed"],
 		["relentless_rhythm", "Relentless Rhythm", "+35% Attack Speed; sustained attacks ramp up to +30% extra speed.", "+35% Atk Spd | +30% Ramp"],
 		["sleight_of_steel", "Sleight of Steel", "-35% attack recovery delay and -30% Dash / Guard cooldown.", "-35% Recovery | -30% Dash CD"],
-		["fan_the_eclipse", "Fan the Eclipse", "+50% Attack Speed; every 3rd attack fires an instant zero-delay bonus volley or slash.", "+50% Atk Spd | 3rd Bonus Hit"]
+		["fan_the_eclipse", "Fan the Eclipse", "+30% Attack Speed; every 4th attack fires a bonus volley (-18% Dmg, -15% Guard Regen).", "+30% Atk Spd | 4th Bonus Volley", "-18% Damage | -15% Guard Regen"]
 	)
 
 	# 2. Volley & Multi-Shot
 	_add_tree("volley", "VOLLEY", "",
-		["twin_volley", "Twin Volley", "+1 Projectile or Emitted Wave with +8° spread and 0% damage penalty.", "+1 Projectile | +8° Spread"],
-		["split_fan", "Split Fan", "Adds +2 flanking projectiles at ±25° on every volley and wave.", "+2 Flanking Bolts | ±25° Spread"],
-		["echo_barrage", "Echo Barrage", "Every 2nd attack echoes a delayed duplicate volley at 85% damage.", "2nd Hit Echo | 85% Volley Dmg"],
-		["fusillade", "Fusillade", "Doubles total projectiles (x2) in a wide fan with +15% speed (-5% dmg per bolt).", "x2 Projectiles | +15% Speed"]
+		["twin_volley", "Twin Volley", "+1 Projectile or Emitted Wave with +10° spread (-12% Proj Dmg).", "+1 Projectile | +10° Spread", "-12% Projectile Damage"],
+		["split_fan", "Split Fan", "Adds +2 flanking bolts at ±25° (70% dmg) at -15% Attack Speed.", "+2 Flanking Bolts (70% Dmg)", "-15% Attack Speed"],
+		["echo_barrage", "Echo Barrage", "Every 3rd attack echoes a delayed volley at 65% dmg (+18% recovery).", "3rd Hit Echo | 65% Volley Dmg", "+18% Attack Recovery"],
+		["fusillade", "Fusillade", "+50% Volley Count (min +2, cap 6) at -25% bolt dmg & -15% Atk Spd.", "+50% Volley (Cap 6) | +15% Spd", "-25% Bolt Dmg | -15% Atk Spd"]
 	)
 
 	# 3. Heavy Impact
 	_add_tree("heavy_impact", "HEAVY IMPACT", "",
 		["power_impact", "Power Impact", "+35% Damage, +25% Projectile & Wave Size, and +50% Knockback.", "+35% Dmg | +25% Size | +50% KB"],
-		["colossus_rounds", "Colossus Rounds", "+55% Projectile & AoE Size and +45% Damage.", "+55% Size | +45% Damage"],
-		["splinter_burst", "Splinter Burst", "Killed enemies explode into 6 radial piercing shards at 60% dmg inheriting kit & bounce effects.", "6 Death Shards | 60% Dmg"],
+		["colossus_rounds", "Colossus Rounds", "+40% Size (cap 2.0x) and +35% Damage, at -20% Atk Spd & -18% Proj Spd.", "+40% Size | +35% Damage", "-20% Atk Spd | -18% Proj Spd"],
+		["splinter_burst", "Splinter Burst", "Direct kills burst 4 piercing shards at 45% dmg (0.35s CD, no re-chain).", "4 Death Shards | 45% Dmg", "-12% Direct Hit Damage"],
 		["shattering_force", "Shattering Force", "+65% Knockback; knocked mobs bowl into foes for 100% AoE dmg; bosses take full 30% recoil + 40% posture break.", "+65% KB | Mob Bowling AoE"]
 	)
 
@@ -57,10 +57,10 @@ static func _ensure_built() -> void:
 
 	# 5. Projectile Effects
 	_add_tree("projectile_fx", "PROJECTILE FX", "",
-		["piercing_velocity", "Piercing Velocity", "+2 Pierce, +30% Projectile Speed, and +20% Damage.", "+2 Pierce | +30% Spd | +20% Dmg"],
-		["ricochet", "Ricochet", "Projectiles bounce +3 times toward nearby enemies inside or near Fog of War.", "+3 Ricochet Bounces"],
-		["veil_prism", "Veil Prism", "Summons an orbiting crystal lens; shots passing through gain +45% Dmg, +50% Size & split into 2.", "Orbit Prism | x2 Split +45% Dmg"],
-		["reaper_refraction", "Reaper Refraction", "Infinite pierce on kills, +20% speed & +10% dmg per pierce, plus a 2nd counter-rotating Prism.", "Kill Pierce | 2nd Prism Lens"]
+		["piercing_velocity", "Piercing Velocity", "+2 Pierce (cap +4), +30% Projectile Speed, and +20% Damage.", "+2 Pierce | +30% Spd | +20% Dmg"],
+		["ricochet", "Ricochet", "Projectiles bounce +2 times (cap 3, -20% dmg/bounce) at -10% Proj Spd.", "+2 Ricochet Bounces (Cap 3)", "-10% Projectile Speed"],
+		["veil_prism", "Veil Prism", "Orbiting lens splits primary shots into 2 (+20% Dmg, +25% Size, 0.18s CD).", "Orbit Prism | x2 Split +20% Dmg", "-15% Atk Spd | -15 Max Guard"],
+		["reaper_refraction", "Reaper Refraction", "Up to 4 kill-pierces (+8% dmg/+10% spd each) + 2nd Prism (-20% Max HP & Base Shot Dmg).", "4 Kill-Pierces | 2nd Prism", "-20% Max HP | -20% Shot Dmg"]
 	)
 
 	# 6. Swiftness & Flow
@@ -68,7 +68,7 @@ static func _ensure_built() -> void:
 		["swift_stride", "Swift Stride", "+20% Move Speed and +35% Pickup Magnet Radius.", "+20% Move Spd | +35% Magnet"],
 		["phantom_skirmisher", "Phantom Skirmisher", "Removes move slow while attacking or drawing; +25% Move Speed while attacking.", "No Atk Slow | +25% Atk Move"],
 		["pinwheel_dash", "Pinwheel Dash", "Dashing emits a 10-bolt piercing radial burst at 85% dmg and +30% Move Speed for 2.5s.", "Dash 10-Bolt Burst | +30% Spd"],
-		["eclipse_vortex", "Eclipse Vortex", "Continuously spins a rotating 4-arm bullet spiral around the player while attacking.", "4-Arm Continuous Bullet Spiral"]
+		["eclipse_vortex", "Eclipse Vortex", "Spins a 4-arm spiral while attacking (0.36s, 50% dmg) at -20% Move Spd Firing & -20% Base Dmg.", "4-Arm Spiral While Attacking", "-20% Move Spd Firing | -20% Dmg"]
 	)
 
 	# 7. Sanctum Bulwark
@@ -83,32 +83,32 @@ static func _ensure_built() -> void:
 	_add_tree("orbitals", "ORBITALS", "",
 		["halo_blades_t1", "Halo Blades", "Summons 3 orbiting spectral blades that slice and knock back close mobs.", "3 Orbiting Spectral Blades"],
 		["seraphim_volley", "Seraphim Volley", "Rescued Seraphims & Orbitals fire +3 piercing homing bolts and grant +20% Fog Vision.", "+3 Homing Bolts | +20% Vision"],
-		["blade_storm", "Blade Storm", "+3 Halo Blades, +50% orbit speed, +30% orbit radius; blades destroy incoming crimson bullets.", "+3 Blades | Destroys Bullets"],
-		["celestial_choir", "Celestial Choir", "Orbitals fire synchronized 8-way radial volleys every 2 attacks or on Perfect Parry.", "8-Way Orbital Radial Volley"]
+		["blade_storm", "Blade Storm", "+2 Halo Blades (max 5), +30% orbit speed, blades destroy incoming crimson bullets.", "+2 Blades | Destroys Bullets", "-12% Move Spd | -15% Guard Regen"],
+		["celestial_choir", "Celestial Choir", "Every 3rd attack or Parry fires a 6-way orbital burst (55% dmg) at -15% Atk Spd.", "3rd Hit 6-Way Orbital Volley", "-15% Attack Speed"]
 	)
 
 	# 9. Crit & Execution
 	_add_tree("crit_exec", "CRIT & EXECUTION", "",
 		["keen_eye", "Keen Eye", "+20% Crit Chance and +40% Crit Damage.", "+20% Crit | +40% Crit Dmg"],
-		["heartseeker", "Heartseeker", "+60% Crit Damage; crits fire 2 piercing spark needles through the target.", "+60% Crit Dmg | 2 Spark Needles"],
-		["guillotine", "Guillotine", "Executes enemies below 25% HP (12% HP for bosses) in a crimson-gold slash.", "Execute <25% HP (<12% Boss)"],
-		["eclipse_judgment", "Eclipse Judgment", "Every 4th hit is a Guaranteed Super-Crit at 250% damage with a radial shockwave.", "4th Hit 250% Super-Crit Nova"]
+		["heartseeker", "Heartseeker", "+40% Crit Damage; direct crits fire 2 spark needles (35% dmg, 0.40s CD).", "+40% Crit Dmg | 2 Spark Needles", "-12% Non-Crit Damage"],
+		["guillotine", "Guillotine", "Executes enemies below 18% HP (8% HP for bosses) at -10% Attack Speed.", "Execute <18% HP (<8% Boss)", "-10% Attack Speed"],
+		["eclipse_judgment", "Eclipse Judgment", "Every 5th direct hit is a 200% Super-Crit with a 100px shockwave (-15% Max HP & Crit Dmg).", "5th Hit 200% Super-Crit Nova", "-15% Max HP | -15% Crit Dmg"]
 	)
 
 	# 10. Volatile Chain
 	_add_tree("volatile_chain", "VOLATILE CHAIN", "",
 		["unstable_mark", "Unstable Mark", "Hits apply a 4s Volatile Mark; marked foes take +20% increased damage.", "4s Mark | +20% Taken Dmg"],
-		["chain_rupture", "Chain Rupture", "Marked foes explode on death in a 110px radius for 90% dmg + knockback, spreading Mark.", "110px Death Blast | 90% Dmg"],
+		["chain_rupture", "Chain Rupture", "Marked foes explode on death in 95px for 65% dmg (0.30s CD, depth-1).", "95px Death Blast | 65% Dmg", "-15% Max Guard"],
 		["elemental_contagion", "Elemental Contagion", "Death explosions trigger your active character kit burst.", "Death Blast Triggers Kit Burst"],
-		["supernova_cascade", "Supernova Cascade", "+45% Chain Rupture radius; every 5th kill triggers a screen-lighting bullet-erasing detonation.", "+45% Radius | 5th Kill Supernova"]
+		["supernova_cascade", "Supernova Cascade", "+30% Chain Rupture radius; every 8th kill triggers a bullet-erasing detonation.", "+30% Radius | 8th Kill Supernova", "-15% Max HP"]
 	)
 
 	# 11. Arcane Barrage
 	_add_tree("arcane_barrage", "ARCANE BARRAGE", "",
 		["seeker_wisps", "Seeker Wisps", "Every 3rd attack launches 2 unshaded homing Veil Bolts.", "3rd Hit: 2 Homing Veil Bolts"],
-		["homing_salvo", "Homing Salvo", "+3 Seeker Wisps per trigger, +40% dmg, and +1 Pierce; scales with Multi-Shot.", "+3 Wisps | +40% Dmg | +1 Pierce"],
-		["starfall_calling", "Starfall Calling", "Every 2.5s while attacking, calls down 3 radiant spears at 140% AoE dmg near vision ring.", "2.5s: 3 Radiant Spears 140%"],
-		["seraphim_barrage", "Seraphim Barrage", "Seeker Wisps trigger every 2nd attack, Starfall doubles strikes, kills have 25% chance to spawn an extra wisp.", "2nd Hit Wisps | x2 Starfall"]
+		["homing_salvo", "Homing Salvo", "+2 Seeker Wisps (cap 5), +20% wisp dmg, and +1 Pierce at -15% Direct Dmg.", "+2 Wisps | +20% Wisp Dmg | +1 Pierce", "-15% Direct Weapon Damage"],
+		["starfall_calling", "Starfall Calling", "Every 3.2s while attacking, calls down 2 radiant spears at 110% AoE dmg.", "3.2s: 2 Radiant Spears 110%", "-12% Attack Speed"],
+		["seraphim_barrage", "Seraphim Barrage", "Wisps every 2nd atk, +2 Starfall spears, 15% kill-wisp while attacking (0.60s CD).", "2nd Hit Wisps | +2 Spears", "-20% Direct Dmg | -15% Max Guard"]
 	)
 
 	# 12. Soul Harvest & Momentum
@@ -140,7 +140,7 @@ static func _ensure_built() -> void:
 		["gale_edge", "Gale Edge", "Wind attacks gain +25% projectile speed, +2 Pierce, and extended gale arcs.", "+25% Wind Speed | +2 Pierce"],
 		["curving_sickles", "Curving Sickles", "Wind strikes release twin curving gale sickles that slice through enemy lines.", "+2 Curving Wind Sickles"],
 		["tailwind_rush", "Tailwind Rush", "Wind hits grant +20% Move Speed and +20% Attack Speed bursts for 2.5s.", "+20% Move & Atk Speed Surge"],
-		["hurricane_fan", "Hurricane Fan", "Every 2nd Wind attack unleashes a 5-blade piercing hurricane fan with heavy knockback.", "5-Blade Piercing Hurricane"]
+		["hurricane_fan", "Hurricane Fan", "Every 3rd Wind attack unleashes a 4-blade piercing hurricane fan (-15% Wind dmg).", "3rd Hit: 4-Blade Hurricane", "-15% Wind Damage"]
 	)
 	_add_tree("frey_lightning", "FREY · LIGHTNING", "frey",
 		["arc_conduit", "Arc Conduit", "Lightning attacks zap +2 extra nearby targets with rapid chain arcs.", "+2 Lightning Chains | Fast Zap"],
@@ -172,7 +172,7 @@ static func _ensure_built() -> void:
 		["surge_tempo", "Surge Tempo", "-30% form-morph delay between LMB and RMB plus +20% Attack Speed.", "-30% Morph Delay | +20% Atk Spd"],
 		["swirling_embers", "Swirling Embers", "Switching LMB/RMB spawns 3 orbiting azure embers that launch at nearby foes.", "Form Swap: 3 Azure Embers"],
 		["aura_overflow", "Aura Overflow", "Aura hits brighten Kyle's Fog-of-War light +40% and charge Ultimate +35% faster.", "+40% Vision | +35% Ult Charge"],
-		["ashen_monarch", "Ashen Monarch", "Overdrive floods the arena with echoing spectral strikes at +40% power.", "+40% Echo Strikes | Monarch Aura"]
+		["ashen_monarch", "Ashen Monarch", "Overdrive floods the arena with echoing spectral strikes at +25% power (-15% Max Guard).", "+25% Echo Strikes | Monarch Aura", "-15% Max Guard"]
 	)
 
 	# --- SHIROU (character_lock = "shirou") ---
@@ -192,7 +192,7 @@ static func _ensure_built() -> void:
 		["pressurized_shell", "Pressurized Shell", "Spear thrusts and flasks erupt with +35% knockback and +25% projectile speed.", "+35% KB | +25% Proj Speed"],
 		["ricochet_needles", "Ricochet Needles", "Flask impacts launch 4 bouncing brass needles that ricochet between foes.", "4 Ricochet Brass Needles"],
 		["barbed_scatter", "Barbed Scatter", "LMB Spear strikes emit a forward barbed needle fan scaling with Multi-Shot & Pierce.", "LMB Barbed Fan | Scales Volley"],
-		["needle_storm", "Needle Storm", "Doubles shrapnel needle count and causes every needle kill to split into 2 more.", "x2 Shrapnel | Split On Kill"]
+		["needle_storm", "Needle Storm", "+50% shrapnel needle count (capped at 12 max) at -25% shard dmg & +20% kit CD.", "+50% Shrapnel (Cap 12)", "-25% Shard Dmg | +20% Kit CD"]
 	)
 	_add_tree("shirou_ward", "SHIROU · WARD", "shirou",
 		["inscribed_scroll", "Inscribed Scroll", "Wards gain +30% radius, +3s duration, and grant +15 Guard on deploy.", "+30% Ward Size | +15 Guard"],
@@ -206,12 +206,14 @@ static func _ensure_built() -> void:
 	# =========================================================================
 	_add_synergy("prism_storm", "Prism Storm",
 		["veil_prism", "twin_volley"],
-		"Prism splits multiply by +1 extra bolt and unleash a storm of refracted volleys.",
-		"Synergy: Prism Splits -> 3 Bolts | +25% Dmg")
+		"Prism splits into 3 bolts (max 10 clones/s) at -25% refracted bolt dmg & -15 Max Guard.",
+		"Synergy: Prism Splits -> 3 Bolts",
+		"-25% Refracted Dmg | -15 Max Guard")
 	_add_synergy("shrapnel_ricochet", "Shrapnel Ricochet",
 		["splinter_burst", "ricochet"],
-		"Splinter Burst death shards inherit +3 Ricochet bounces and +35% speed.",
-		"Synergy: Death Shards Ricochet +3x")
+		"Splinter Burst death shards gain +1 Ricochet bounce (cap 2) and +20% speed.",
+		"Synergy: Death Shards Ricochet +1x",
+		"-15% Shard Damage")
 	_add_synergy("tempest_reach", "Tempest Reach",
 		["crescent_gale", "quick_hands"],
 		"Crescent Gale waves launch +35% faster and leave a razor wind wake.",
@@ -222,8 +224,9 @@ static func _ensure_built() -> void:
 		"Synergy: Dash Triggers 12-Bolt Blade Chorus")
 	_add_synergy("chain_supernova", "Chain Supernova",
 		["chain_rupture", "splinter_burst"],
-		"Chain Rupture death explosions fire 8 volatile piercing shards that spread Mark.",
-		"Synergy: Rupture Fires 8 Marking Shards")
+		"Chain Rupture fires 4 piercing shards (0.35s CD, no re-chain) at -15% Move Spd Attacking.",
+		"Synergy: Rupture Fires 4 Shards",
+		"-15% Move Speed Attacking")
 	_add_synergy("starfall_fusillade", "Starfall Fusillade",
 		["starfall_calling", "fusillade"],
 		"Each Starfall spear splits into 4 outward radiant bolts on ground impact.",
@@ -235,29 +238,29 @@ static func _ensure_built() -> void:
 	_add_synergy("homing_prism", "Homing Prism",
 		["seeker_wisps", "veil_prism"],
 		"Seeker Wisps steer through your Veil Prism to double, grow, and pierce +2 foes.",
-		"Synergy: Wisps Split +45% Dmg via Prism")
+		"Synergy: Wisps Split +20% Dmg via Prism")
 
 	# =========================================================================
-	# D. 6 INFINITE MASTERY FALLBACK CARDS (Stackable Infinitely)
+	# D. 6 INFINITE MASTERY FALLBACK CARDS (Diminishing Stacks)
 	# =========================================================================
 	_add_mastery("mastery_might", "Mastery: Might",
-		"+20% Base Damage across all attacks and skills (stackable infinitely).",
-		"+20% Base Damage (∞)")
+		"+15% Base Damage across all attacks and skills (diminishing infinite stacks).",
+		"+15% Base Damage (∞)")
 	_add_mastery("mastery_velocity", "Mastery: Velocity",
-		"+18% Attack Speed and Draw/Cast Speed (stackable infinitely).",
-		"+18% Attack & Draw Speed (∞)")
+		"+14% Attack Speed and Draw/Cast Speed (diminishing infinite stacks, capped).",
+		"+14% Attack & Draw Speed (∞)")
 	_add_mastery("mastery_force", "Mastery: Force",
-		"+30% Knockback and +15% AoE / Projectile Size (stackable infinitely).",
-		"+30% Knockback | +15% Size (∞)")
+		"+20% Knockback and +10% AoE / Projectile Size (diminishing stacks, capped).",
+		"+20% Knockback | +10% Size (∞)")
 	_add_mastery("mastery_barrage", "Mastery: Barrage",
-		"+1 Bonus Seeker Wisp per trigger and +10% Projectile Speed (stackable infinitely).",
-		"+1 Seeker Wisp | +10% Proj Spd (∞)")
+		"+1 Seeker Wisp (up to 5 max, then +8% wisp dmg) and +8% Projectile Speed (∞).",
+		"+1 Seeker Wisp (Cap 5) | +8% Spd (∞)")
 	_add_mastery("mastery_reach", "Mastery: Reach",
-		"+25% Pickup Magnet Radius and +8% Move Speed (stackable infinitely).",
-		"+25% Magnet | +8% Move Spd (∞)")
+		"+18% Pickup Magnet Radius and +6% Move Speed (diminishing stacks, capped).",
+		"+18% Magnet | +6% Move Spd (∞)")
 	_add_mastery("mastery_vitality", "Mastery: Vitality",
-		"+30 Max HP and Instant +40 HP Heal (stackable infinitely).",
-		"+30 Max HP | +40 Instant Heal (∞)")
+		"+25 Max HP and Instant +35 HP Heal (stackable infinitely).",
+		"+25 Max HP | +35 Instant Heal (∞)")
 
 
 static func _add_tree(tree_id: String, tree_name: String, char_lock: String, t1: Array, t2a: Array, t2b: Array, t3: Array) -> void:
@@ -276,18 +279,18 @@ static func _add_tree(tree_id: String, tree_name: String, char_lock: String, t1:
 		"T3": id3,
 	}
 
-	_register_entry(id1, tree_id, tree_name, "T1", char_lock, String(t1[1]), String(t1[2]), String(t1[3]), [])
-	_register_entry(id2a, tree_id, tree_name, "T2A", char_lock, String(t2a[1]), String(t2a[2]), String(t2a[3]), [id1])
-	_register_entry(id2b, tree_id, tree_name, "T2B", char_lock, String(t2b[1]), String(t2b[2]), String(t2b[3]), [id1])
+	_register_entry(id1, tree_id, tree_name, "T1", char_lock, String(t1[1]), String(t1[2]), String(t1[3]), [], String(t1[4]) if t1.size() > 4 else "")
+	_register_entry(id2a, tree_id, tree_name, "T2A", char_lock, String(t2a[1]), String(t2a[2]), String(t2a[3]), [id1], String(t2a[4]) if t2a.size() > 4 else "")
+	_register_entry(id2b, tree_id, tree_name, "T2B", char_lock, String(t2b[1]), String(t2b[2]), String(t2b[3]), [id1], String(t2b[4]) if t2b.size() > 4 else "")
 	# T3 requires T1 AND (T2A or T2B) — requires_ids lists [T1, T2A, T2B] for clear metadata inspection
-	_register_entry(id3, tree_id, tree_name, "T3", char_lock, String(t3[1]), String(t3[2]), String(t3[3]), [id1, id2a, id2b])
+	_register_entry(id3, tree_id, tree_name, "T3", char_lock, String(t3[1]), String(t3[2]), String(t3[3]), [id1, id2a, id2b], String(t3[4]) if t3.size() > 4 else "")
 
 
-static func _add_synergy(id: String, title: String, parents: Array, short_desc: String, delta_text: String) -> void:
+static func _add_synergy(id: String, title: String, parents: Array, short_desc: String, delta_text: String, penalty_text: String = "") -> void:
 	var reqs: Array[String] = []
 	for p in parents:
 		reqs.append(String(p))
-	_register_entry(id, "synergy", "SYNERGY", "SYNERGY", "", title, short_desc, delta_text, reqs)
+	_register_entry(id, "synergy", "SYNERGY", "SYNERGY", "", title, short_desc, delta_text, reqs, penalty_text)
 	_synergy_ids.append(id)
 
 
@@ -305,7 +308,8 @@ static func _register_entry(
 	title: String,
 	short_desc: String,
 	stat_delta_text: String,
-	requires_ids: Array
+	requires_ids: Array,
+	penalty_text: String = ""
 ) -> void:
 	var req_typed: Array[String] = []
 	for r in requires_ids:
@@ -320,6 +324,7 @@ static func _register_entry(
 		"title": title,
 		"short_desc": short_desc,
 		"stat_delta_text": stat_delta_text,
+		"penalty_text": penalty_text,
 		"icon_path": ICON_ROOT + id + ".png",
 		"requires_ids": req_typed,
 		# Backwards-compatible aliases for legacy UI consumers

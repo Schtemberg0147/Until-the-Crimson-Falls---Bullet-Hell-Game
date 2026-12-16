@@ -5,12 +5,17 @@ const LAYER_WORLD: int = 1 << 0
 const LAYER_ENEMIES: int = 1 << 2
 const LAYER_ENEMY_PROJECTILES: int = 1 << 3
 
-const KIND_SHAPES: Dictionary = {
-	"bolt": [Vector2(-10, -2.5), Vector2(6, -3), Vector2(14, 0), Vector2(6, 3), Vector2(-10, 2.5)],
-	"wave": [Vector2(-10, -24), Vector2(6, -18), Vector2(16, 0), Vector2(6, 18), Vector2(-10, 24), Vector2(-2, 0)],
-	"shard": [Vector2(-7, -2), Vector2(2, -3.5), Vector2(11, 0), Vector2(2, 3.5), Vector2(-7, 2)],
-	"wisp": [Vector2(-8, 0), Vector2(0, -6), Vector2(10, 0), Vector2(0, 6)],
-	"vortex": [Vector2(-7, -4), Vector2(8, -2), Vector2(12, 0), Vector2(8, 2), Vector2(-7, 4)],
+static var KIND_POLYS: Dictionary = {
+	"bolt": PackedVector2Array([Vector2(-10, -2.5), Vector2(6, -3), Vector2(14, 0), Vector2(6, 3), Vector2(-10, 2.5)]),
+	"wave": PackedVector2Array([Vector2(-10, -24), Vector2(6, -18), Vector2(16, 0), Vector2(6, 18), Vector2(-10, 24), Vector2(-2, 0)]),
+	"shard": PackedVector2Array([Vector2(-7, -2), Vector2(2, -3.5), Vector2(11, 0), Vector2(2, 3.5), Vector2(-7, 2)]),
+	"wisp": PackedVector2Array([Vector2(-8, 0), Vector2(0, -6), Vector2(10, 0), Vector2(0, 6)]),
+	"vortex": PackedVector2Array([Vector2(-7, -4), Vector2(8, -2), Vector2(12, 0), Vector2(8, 2), Vector2(-7, 4)]),
+}
+static var KIND_TRAIL_POINTS: Dictionary = {
+	"bolt": PackedVector2Array([Vector2.ZERO, Vector2(-34.0, 0.0)]),
+	"wisp": PackedVector2Array([Vector2.ZERO, Vector2(-24.0, 0.0)]),
+	"other": PackedVector2Array([Vector2.ZERO, Vector2(-18.0, 0.0)]),
 }
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -37,6 +42,10 @@ var is_charged: bool = false
 var clears_bullets: bool = false
 var is_crit: bool = false
 var prism_passed: bool = false
+var proc_depth: int = 0
+var can_refract: bool = true
+var max_kill_pierces: int = 4
+var bounce_damage_decay: float = 0.80
 var leaves_frost_trail: bool = false
 var detonate_on_contact: bool = false
 var aoe_blast_radius: float = 0.0
@@ -54,18 +63,36 @@ var _blast_detonated: bool = false
 var _hit_ids: Dictionary = {}
 var _target_enemy: Node2D = null
 var _pierce_count: int = 0
+var _kill_pierces_used: int = 0
 var _circle_shape: CircleShape2D = null
 var _prev_pos: Vector2 = Vector2.ZERO
 var _pending_spawn_sweep: bool = false
 var _spawn_origin: Vector2 = Vector2.ZERO
+var _sweep_candidates: Array[EnemyBase] = []
+var _sweep_hits: Array[Dictionary] = []
+var _last_vfx_look: String = ""
+var _slot_id: int = 0
+var _last_kind: String = ""
+var _last_radius: float = 9.0
+var _last_elemental: int = -1
+var _last_mask: int = -1
+var _want_monitoring: bool = false
+var _want_monitorable: bool = false
+var _last_sweep_pos: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
 	_circle_shape = CircleShape2D.new()
 	_circle_shape.radius = 9.0
 	collision_shape.shape = _circle_shape
+	collision_shape.disabled = false
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
+	if is_instance_valid(element_visual):
+		element_visual.set_externally_driven()
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+	set_physics_process(false)
 	deactivate()
 
 
@@ -78,6 +105,7 @@ func activate(params: Dictionary) -> void:
 	_hit_ids.clear()
 	_target_enemy = null
 	_pierce_count = 0
+	_kill_pierces_used = 0
 
 	kind = String(params.get("kind", "bolt"))
 	global_position = params.get("position", Vector2.ZERO)
@@ -86,6 +114,7 @@ func activate(params: Dictionary) -> void:
 	rotation = direction.angle()
 	_spawn_origin = params.get("origin", global_position)
 	_prev_pos = _spawn_origin
+	_last_sweep_pos = _spawn_origin
 	_frost_trail_from = _spawn_origin
 	_pending_spawn_sweep = _spawn_origin.distance_squared_to(global_position) > 1.0
 
@@ -104,6 +133,10 @@ func activate(params: Dictionary) -> void:
 	clears_bullets = bool(params.get("clears_bullets", is_charged))
 	is_crit = bool(params.get("is_crit", false))
 	prism_passed = bool(params.get("prism_passed", false))
+	proc_depth = int(params.get("proc_depth", 0))
+	can_refract = bool(params.get("can_refract", proc_depth == 0))
+	max_kill_pierces = int(params.get("max_kill_pierces", 4))
+	bounce_damage_decay = float(params.get("bounce_damage_decay", 0.80))
 	leaves_frost_trail = bool(params.get("leaves_frost_trail", false))
 	detonate_on_contact = bool(params.get("detonate_on_contact", false))
 	aoe_blast_radius = float(params.get("aoe_blast_radius", 0.0))
@@ -119,54 +152,75 @@ func activate(params: Dictionary) -> void:
 	_target_enemy = params.get("target_enemy", null)
 
 	_apply_visual_geometry()
-	monitoring = true
-	monitorable = true
-	collision_shape.set_deferred("disabled", false)
-	set_physics_process(true)
+	var desired_mask: int = LAYER_WORLD | (LAYER_ENEMY_PROJECTILES if clears_bullets else 0)
+	if desired_mask != _last_mask:
+		_last_mask = desired_mask
+		collision_mask = desired_mask
+	var want_mon: bool = proc_depth == 0 or clears_bullets
+	if want_mon != _want_monitoring:
+		_want_monitoring = want_mon
+		set_deferred("monitoring", want_mon)
+	var want_monable: bool = can_refract and not prism_passed
+	if want_monable != _want_monitorable:
+		_want_monitorable = want_monable
+		set_deferred("monitorable", want_monable)
 
 
 func deactivate() -> void:
 	active = false
 	visible = false
-	monitoring = false
-	monitorable = false
+	if _want_monitoring:
+		_want_monitoring = false
+		set_deferred("monitoring", false)
+	if _want_monitorable:
+		_want_monitorable = false
+		set_deferred("monitorable", false)
 	_hit_ids.clear()
 	_target_enemy = null
-	if is_instance_valid(collision_shape):
-		collision_shape.set_deferred("disabled", true)
-	set_physics_process(false)
 
 
 func _apply_visual_geometry() -> void:
-	var pts: Array = KIND_SHAPES.get(kind, KIND_SHAPES["bolt"])
-	var poly := PackedVector2Array()
-	for v in pts:
-		poly.append(v as Vector2)
-	outer_visual.polygon = poly
-	outer_visual.color = color.lerp(Color("#ffd95a"), 0.4) if is_crit else color
-	core_visual.polygon = poly
-	core_visual.scale = Vector2(0.65, 0.55)
-	core_visual.color = Color(1.0, 1.0, 1.0, 0.96)
-
 	var base_r: float = 20.0 if kind == "wave" else (7.0 if kind == "shard" else 9.5)
-	_circle_shape.radius = base_r
-	scale = Vector2.ONE * clampf(size_scale, 0.5, 3.6)
+	if not is_equal_approx(base_r, _last_radius):
+		_last_radius = base_r
+		_circle_shape.radius = base_r
+	scale = Vector2.ONE * clampf(size_scale, 0.5, 2.4)
 
-	if is_instance_valid(trail_line):
-		var trail_len: float = 34.0 if kind == "bolt" else (24.0 if kind == "wisp" else 18.0)
-		trail_line.points = PackedVector2Array([Vector2.ZERO, Vector2(-trail_len, 0.0)])
-		trail_line.width = 5.0 if kind == "wave" else (3.0 if is_charged or is_crit else 2.2)
-		trail_line.default_color = Color(outer_visual.color.r, outer_visual.color.g, outer_visual.color.b, 0.62)
+	var look: String = _vfx_look()
+	var elemental: bool = ElementVfx.ORB.has(look)
+	var elem_flag: int = 1 if elemental else 0
+	if elem_flag != _last_elemental:
+		_last_elemental = elem_flag
+		element_visual.visible = elemental
+		outer_visual.visible = not elemental
+		core_visual.visible = not elemental
+		if is_instance_valid(trail_line):
+			trail_line.visible = not elemental
 
-	# Elemental shots (Frey's right-click) swap the plain shape for the element's animated sprite.
-	var elemental: bool = ElementVfx.ORB.has(_vfx_look())
-	element_visual.visible = elemental
-	outer_visual.visible = not elemental
-	core_visual.visible = not elemental
-	trail_line.visible = not elemental
 	if elemental:
-		var look: String = _vfx_look()
-		element_visual.setup(look + "_charged" if is_charged and ElementVfx.ORB.has(look + "_charged") else look)
+		var target_look: String = look + "_charged" if is_charged and ElementVfx.ORB.has(look + "_charged") else look
+		if target_look != _last_vfx_look:
+			_last_vfx_look = target_look
+			element_visual.setup(target_look)
+		else:
+			element_visual.reset_anim()
+		return
+
+	if kind != _last_kind:
+		_last_kind = kind
+		var poly: PackedVector2Array = KIND_POLYS.get(kind, KIND_POLYS["bolt"])
+		outer_visual.polygon = poly
+		core_visual.polygon = poly
+		core_visual.scale = Vector2(0.65, 0.55)
+		core_visual.color = Color(1.0, 1.0, 1.0, 0.96)
+		if is_instance_valid(trail_line):
+			trail_line.points = KIND_TRAIL_POINTS.get(kind, KIND_TRAIL_POINTS["other"])
+
+	var out_col: Color = color.lerp(Color("#ffd95a"), 0.4) if is_crit else color
+	outer_visual.color = out_col
+	if is_instance_valid(trail_line):
+		trail_line.width = 5.0 if kind == "wave" else (3.0 if is_charged or is_crit else 2.2)
+		trail_line.default_color = Color(out_col.r, out_col.g, out_col.b, 0.62)
 
 
 ## Fire shots fly as a burning arrow (Frey's bow), not the ult's fireball.
@@ -174,12 +228,16 @@ func _vfx_look() -> String:
 	return "fire_arrow" if element_type == "fire" else element_type
 
 
-func apply_prism_refraction(extra_dmg_mult: float = 1.45, extra_size_mult: float = 1.50, extra_splits: int = 1) -> void:
-	if not active or prism_passed:
+func apply_prism_refraction(extra_dmg_mult: float = 1.20, extra_size_mult: float = 1.25, extra_splits: int = 1, clone_dmg_mult: float = 1.0) -> void:
+	if not active or prism_passed or not can_refract:
 		return
 	prism_passed = true
+	can_refract = false
+	if _want_monitorable:
+		_want_monitorable = false
+		set_deferred("monitorable", false)
 	damage *= extra_dmg_mult
-	size_scale *= extra_size_mult
+	size_scale = minf(2.4, size_scale * extra_size_mult)
 	color = color.lerp(Color("#ffd95a"), 0.35)
 	_apply_visual_geometry()
 
@@ -192,8 +250,8 @@ func apply_prism_refraction(extra_dmg_mult: float = 1.45, extra_size_mult: float
 				"kind": kind,
 				"position": global_position,
 				"direction": direction.rotated(spread),
-				"speed": speed * 1.06,
-				"damage": damage,
+				"speed": speed * 1.04,
+				"damage": damage * clone_dmg_mult,
 				"knockback_force": knockback_force,
 				"size_scale": size_scale,
 				"pierce_left": 0 if detonate_on_contact else pierce_left + 1,
@@ -208,6 +266,8 @@ func apply_prism_refraction(extra_dmg_mult: float = 1.45, extra_size_mult: float
 				"clears_bullets": clears_bullets,
 				"is_crit": is_crit,
 				"prism_passed": true, # Prevent infinite Prism loop!
+				"proc_depth": 1,
+				"can_refract": false,
 				"leaves_frost_trail": leaves_frost_trail,
 				"aoe_blast_radius": aoe_blast_radius,
 				"aoe_blast_type": aoe_blast_type,
@@ -219,12 +279,12 @@ func apply_prism_refraction(extra_dmg_mult: float = 1.45, extra_size_mult: float
 			pool_ref.spawn_shot(clone_params)
 
 
-func _physics_process(delta: float) -> void:
+func step_physics(delta: float, frame: int) -> void:
 	if not active:
 		return
 
 	if homing_turn_speed > 0.0:
-		if not is_instance_valid(_target_enemy) or _target_enemy.is_queued_for_deletion() or _target_enemy.get("_is_dead") == true:
+		if ((frame + _slot_id) & 3) == 0 and (not is_instance_valid(_target_enemy) or _target_enemy.is_queued_for_deletion() or _target_enemy._is_dead):
 			_target_enemy = _find_nearest_enemy(560.0)
 		if is_instance_valid(_target_enemy):
 			var desired: Vector2 = (_target_enemy.global_position - global_position).normalized()
@@ -232,11 +292,19 @@ func _physics_process(delta: float) -> void:
 				direction = direction.lerp(desired, clampf(homing_turn_speed * delta, 0.0, 1.0)).normalized()
 				rotation = direction.angle()
 
-	var prev_pos: Vector2 = _spawn_origin if _pending_spawn_sweep else global_position
-	_pending_spawn_sweep = false
+	if element_visual.visible and ((frame + _slot_id) & 1) == 0:
+		element_visual.tick_anim(delta * 2.0)
+
 	global_position += direction * speed * delta
-	_prev_pos = prev_pos
-	_sweep_enemies_segment(prev_pos, global_position)
+	if proc_depth == 0 or _pending_spawn_sweep:
+		_pending_spawn_sweep = false
+		_prev_pos = _last_sweep_pos
+		_sweep_enemies_segment(_last_sweep_pos, global_position)
+		_last_sweep_pos = global_position
+	elif ((frame + _slot_id) & 1) == 0:
+		_prev_pos = _last_sweep_pos
+		_sweep_enemies_segment(_last_sweep_pos, global_position)
+		_last_sweep_pos = global_position
 	if not active:
 		return
 	if leaves_frost_trail:
@@ -248,30 +316,83 @@ func _physics_process(delta: float) -> void:
 	_time_alive += delta
 	if _time_alive >= lifetime:
 		deactivate()
+		return
+	if not _want_monitoring and (absf(global_position.x) > 1180.0 or absf(global_position.y) > 1180.0):
+		deactivate()
 
 
 func _sweep_enemies_segment(from_pos: Vector2, to_pos: Vector2) -> void:
 	if not active:
 		return
-	var proj_r: float = (_circle_shape.radius if _circle_shape != null else 9.5) * clampf(size_scale, 0.65, 3.6) + 5.0
-	var hits: Array[Dictionary] = []
-	for n in get_tree().get_nodes_in_group("enemies"):
-		var e := n as EnemyBase
-		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
-			continue
-		if _hit_ids.has(e.get_instance_id()):
-			continue
-		var wr: Rect2 = e.get_hurt_world_rect().grow(proj_r)
-		var closest_t: float = _segment_intersects_rect_t(from_pos, to_pos, wr)
-		if closest_t >= 0.0:
-			hits.append({"enemy": e, "t": closest_t})
-	if hits.is_empty():
+	var proj_r: float = (_circle_shape.radius if _circle_shape != null else 9.5) * clampf(size_scale, 0.65, 2.4) + 5.0
+	var first_enemy: EnemyBase = null
+	var first_t: float = 2.0
+	var multi_hit: bool = false
+
+	var min_pt := Vector2(minf(from_pos.x, to_pos.x), minf(from_pos.y, to_pos.y))
+	var max_pt := Vector2(maxf(from_pos.x, to_pos.x), maxf(from_pos.y, to_pos.y))
+
+	if pool_ref != null:
+		var query_rect := Rect2(min_pt, max_pt - min_pt).grow(proj_r + 36.0)
+		pool_ref.query_enemies_aabb(query_rect, _sweep_candidates)
+		for e in _sweep_candidates:
+			if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e._is_dead:
+				continue
+			if _hit_ids.has(e.get_instance_id()):
+				continue
+			var half_x: float = e._hurt_size.x * 0.5 + proj_r
+			var half_y: float = e._hurt_size.y * 0.5 + proj_r
+			var cx: float = e.global_position.x + e._hurt_center_offset.x
+			var cy: float = e.global_position.y + e._hurt_center_offset.y
+			if cx + half_x < min_pt.x or cx - half_x > max_pt.x or cy + half_y < min_pt.y or cy - half_y > max_pt.y:
+				continue
+			var wr := Rect2(cx - half_x, cy - half_y, half_x * 2.0, half_y * 2.0)
+			var closest_t: float = _segment_intersects_rect_t(from_pos, to_pos, wr)
+			if closest_t >= 0.0:
+				if first_enemy == null:
+					first_enemy = e
+					first_t = closest_t
+				else:
+					if not multi_hit:
+						multi_hit = true
+						_sweep_hits.clear()
+						_sweep_hits.append({"enemy": first_enemy, "t": first_t})
+					_sweep_hits.append({"enemy": e, "t": closest_t})
+	else:
+		for n in get_tree().get_nodes_in_group("enemies"):
+			var e := n as EnemyBase
+			if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e._is_dead:
+				continue
+			if _hit_ids.has(e.get_instance_id()):
+				continue
+			var half_x: float = e._hurt_size.x * 0.5 + proj_r
+			var half_y: float = e._hurt_size.y * 0.5 + proj_r
+			var cx: float = e.global_position.x + e._hurt_center_offset.x
+			var cy: float = e.global_position.y + e._hurt_center_offset.y
+			if cx + half_x < min_pt.x or cx - half_x > max_pt.x or cy + half_y < min_pt.y or cy - half_y > max_pt.y:
+				continue
+			var wr := Rect2(cx - half_x, cy - half_y, half_x * 2.0, half_y * 2.0)
+			var closest_t: float = _segment_intersects_rect_t(from_pos, to_pos, wr)
+			if closest_t >= 0.0:
+				if first_enemy == null:
+					first_enemy = e
+					first_t = closest_t
+				else:
+					if not multi_hit:
+						multi_hit = true
+						_sweep_hits.clear()
+						_sweep_hits.append({"enemy": first_enemy, "t": first_t})
+					_sweep_hits.append({"enemy": e, "t": closest_t})
+
+	if first_enemy == null:
 		return
-	if hits.size() > 1:
-		hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return float(a["t"]) < float(b["t"])
-		)
-	for entry in hits:
+	if not multi_hit:
+		_on_body_entered(first_enemy)
+		return
+	_sweep_hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["t"]) < float(b["t"])
+	)
+	for entry in _sweep_hits:
 		if not active:
 			break
 		var target_enemy := entry["enemy"] as Node2D
@@ -340,13 +461,14 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 	_hit_ids[bid] = true
 	body.set_meta("last_hit_by", "player")
+	body.set_meta("last_hit_proc_depth", proc_depth)
 
 	var final_damage: float = damage
 	if boss_dmg_mult > 1.0 and ((body is EnemyBase and body.is_boss) or body.get_meta("is_elite", false) == true):
 		final_damage *= boss_dmg_mult
 	var final_crit: bool = is_crit
 	if is_instance_valid(owner_player) and owner_player.has_method("compute_blessing_hit_payload"):
-		var resolved: Dictionary = owner_player.compute_blessing_hit_payload(body, final_damage, final_crit)
+		var resolved: Dictionary = owner_player.compute_blessing_hit_payload(body, final_damage, final_crit, proc_depth)
 		final_damage = float(resolved.get("damage", final_damage))
 		final_crit = bool(resolved.get("is_crit", final_crit))
 
@@ -368,8 +490,8 @@ func _on_body_entered(body: Node2D) -> void:
 
 	if is_instance_valid(owner_player):
 		if owner_player.has_method("on_projectile_landed"):
-			owner_player.on_projectile_landed(body, direction, final_damage, final_crit, element_type, is_charged)
-		elif owner_player.has_method("apply_on_hit_buffs"):
+			owner_player.on_projectile_landed(body, direction, final_damage, final_crit, element_type, is_charged, proc_depth)
+		elif owner_player.has_method("apply_on_hit_buffs") and proc_depth == 0:
 			owner_player.apply_on_hit_buffs(body, is_charged, element_type)
 			if owner_player.has_method("add_ult_energy"):
 				owner_player.add_ult_energy(2.0)
@@ -379,22 +501,25 @@ func _on_body_entered(body: Node2D) -> void:
 		deactivate()
 		return
 
-	# Reaper Refraction: infinite pierce on kill + speed/dmg escalation per pierce
-	if infinite_pierce_on_kill and killed_target:
+	# Reaper Refraction: capped kill-pierce + bounded speed/dmg escalation
+	if infinite_pierce_on_kill and killed_target and _kill_pierces_used < max_kill_pierces:
+		_kill_pierces_used += 1
 		_pierce_count += 1
-		if speed_per_pierce_bonus > 0.0:
-			speed *= (1.0 + speed_per_pierce_bonus)
-		if dmg_per_pierce_bonus > 0.0:
-			damage *= (1.0 + dmg_per_pierce_bonus)
+		if _pierce_count <= 4:
+			if speed_per_pierce_bonus > 0.0:
+				speed *= (1.0 + speed_per_pierce_bonus)
+			if dmg_per_pierce_bonus > 0.0:
+				damage *= (1.0 + dmg_per_pierce_bonus)
 		return
 
 	if pierce_left > 0:
 		pierce_left -= 1
 		_pierce_count += 1
-		if speed_per_pierce_bonus > 0.0:
-			speed *= (1.0 + speed_per_pierce_bonus)
-		if dmg_per_pierce_bonus > 0.0:
-			damage *= (1.0 + dmg_per_pierce_bonus)
+		if _pierce_count <= 4:
+			if speed_per_pierce_bonus > 0.0:
+				speed *= (1.0 + speed_per_pierce_bonus)
+			if dmg_per_pierce_bonus > 0.0:
+				damage *= (1.0 + dmg_per_pierce_bonus)
 		return
 
 	if ricochet_left > 0:
@@ -403,7 +528,7 @@ func _on_body_entered(body: Node2D) -> void:
 			ricochet_left -= 1
 			direction = (next_target.global_position - global_position).normalized()
 			rotation = direction.angle()
-			speed *= 1.05
+			damage *= bounce_damage_decay
 			return
 
 	deactivate()
@@ -420,7 +545,13 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 
 	var r_sq: float = aoe_blast_radius * aoe_blast_radius
 	var splash_dmg: float = hit_damage * (0.75 if aoe_blast_type == "fire" else (0.55 if aoe_blast_type == "ice" else 0.40))
-	for n in get_tree().get_nodes_in_group("enemies"):
+	var targets: Array = []
+	if pool_ref != null and pool_ref.has_method("query_enemies_radius"):
+		pool_ref.query_enemies_radius(center, aoe_blast_radius + 32.0, _sweep_candidates)
+		targets = _sweep_candidates
+	else:
+		targets = get_tree().get_nodes_in_group("enemies")
+	for n in targets:
 		var e := n as Node2D
 		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
 			continue
@@ -428,6 +559,7 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 			var push: Vector2 = (e.global_position - center).normalized()
 			if e != primary_body:
 				e.set_meta("last_hit_by", "player")
+				e.set_meta("last_hit_proc_depth", maxi(1, proc_depth))
 				var kb_val: float = 160.0 if aoe_blast_type == "fire" else (90.0 if aoe_blast_type == "ice" else 70.0)
 				if e is EnemyBase:
 					e.take_damage(splash_dmg, push, kb_val, false)
@@ -448,6 +580,8 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 
 
 func _find_nearest_enemy(max_range: float) -> Node2D:
+	if pool_ref != null and pool_ref.has_method("query_nearest_enemy"):
+		return pool_ref.query_nearest_enemy(global_position, max_range, _hit_ids)
 	var best: Node2D = null
 	var best_sq: float = max_range * max_range
 	for n in get_tree().get_nodes_in_group("enemies"):

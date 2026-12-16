@@ -33,10 +33,20 @@ var _pop_hop_dir: Vector2 = Vector2.UP
 var _collected: bool = false
 var _pulse_phase: float = 0.0
 var _tier_scale: float = 1.0
+var _is_pooled: bool = false
+
+static var _shared_unshaded_mat: CanvasItemMaterial = null
+static var _last_flash_usec: int = 0
+
+
+static func _get_shared_unshaded_mat() -> CanvasItemMaterial:
+	if _shared_unshaded_mat == null:
+		_shared_unshaded_mat = CanvasItemMaterial.new()
+		_shared_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _shared_unshaded_mat
 
 
 func _ready() -> void:
-	add_to_group("xp_shards")
 	_pulse_phase = randf() * TAU
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
@@ -44,15 +54,53 @@ func _ready() -> void:
 		if is_instance_valid(outer_diamond) and outer_diamond.material != null:
 			shard_sprite.material = outer_diamond.material
 		else:
-			var mat := CanvasItemMaterial.new()
-			mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-			shard_sprite.material = mat
+			shard_sprite.material = _get_shared_unshaded_mat()
 		if is_instance_valid(outer_diamond):
 			outer_diamond.visible = false
 		if is_instance_valid(inner_glow):
 			inner_glow.visible = false
+	if _is_pooled and _collected:
+		visible = false
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+		set_physics_process(false)
+		return
+	add_to_group("xp_shards")
 	_apply_tier_visuals()
 	PickupManager.register_shard(self)
+	if _magnet_target == null and not global_vacuum:
+		set_physics_process(false)
+
+
+func activate_pooled(world_pos: Vector2, value: int) -> void:
+	_collected = false
+	_magnet_target = null
+	global_vacuum = false
+	_current_speed = 0.0
+	_pop_hop_timer = 0.0
+	global_position = world_pos
+	xp_value = maxi(1, value)
+	_apply_tier_visuals()
+	visible = true
+	set_deferred("monitoring", true)
+	set_deferred("monitorable", true)
+	set_physics_process(false)
+	if not is_in_group("xp_shards"):
+		add_to_group("xp_shards")
+	PickupManager.register_shard(self)
+
+
+func deactivate_pooled() -> void:
+	_collected = true
+	_magnet_target = null
+	global_vacuum = false
+	visible = false
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+	set_physics_process(false)
+	if is_in_group("xp_shards"):
+		remove_from_group("xp_shards")
+	PickupManager.unregister_shard(self)
 
 
 func _exit_tree() -> void:
@@ -81,8 +129,11 @@ func is_magnetized() -> bool:
 
 
 func mark_merged_and_free() -> void:
-	_collected = true
-	queue_free()
+	if _is_pooled:
+		deactivate_pooled()
+	else:
+		_collected = true
+		queue_free()
 
 
 func _apply_tier_visuals() -> void:
@@ -160,6 +211,7 @@ func start_magnet(target_player: Node2D, is_vacuum: bool = false) -> void:
 	_pop_hop_timer = POP_HOP_DURATION
 	var away: Vector2 = global_position - target_player.global_position
 	_pop_hop_dir = away.normalized() if away.length_squared() > 0.01 else Vector2.from_angle(randf() * TAU)
+	set_physics_process(true)
 
 
 func _on_body_entered(body: Node2D) -> void:
@@ -179,29 +231,22 @@ func _on_area_entered(area: Area2D) -> void:
 func _collect(player_node: Node) -> void:
 	if _collected:
 		return
-	_collected = true
-	PickupManager.unregister_shard(self)
 	_spawn_collect_flash(player_node)
 	if player_node.has_method("gain_xp"):
 		player_node.gain_xp(xp_value)
-	queue_free()
+	if _is_pooled:
+		deactivate_pooled()
+	else:
+		_collected = true
+		PickupManager.unregister_shard(self)
+		queue_free()
 
 
 func _spawn_collect_flash(player_node: Node) -> void:
-	var host: Node = get_parent()
-	if host == null:
+	var now_usec: int = Time.get_ticks_usec()
+	if now_usec - _last_flash_usec < 50_000:
 		return
-	var flash := Polygon2D.new()
-	var mat := CanvasItemMaterial.new()
-	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	flash.material = mat
-	flash.z_index = 10
-	flash.color = (outer_diamond.color if is_instance_valid(outer_diamond) else TIER_MED_OUTER).lerp(Color.WHITE, 0.45)
-	flash.polygon = PackedVector2Array([Vector2(0, -10), Vector2(7, 0), Vector2(0, 10), Vector2(-7, 0)])
-	flash.global_position = (player_node as Node2D).global_position if player_node is Node2D else global_position
-	host.add_child(flash)
-
-	var tw := flash.create_tween().set_parallel(true)
-	tw.tween_property(flash, "scale", Vector2(1.9, 1.9), 0.14).set_ease(Tween.EASE_OUT)
-	tw.tween_property(flash, "modulate:a", 0.0, 0.14)
-	tw.chain().tween_callback(flash.queue_free)
+	_last_flash_usec = now_usec
+	var pos: Vector2 = (player_node as Node2D).global_position if player_node is Node2D else global_position
+	var col: Color = (outer_diamond.color if is_instance_valid(outer_diamond) else TIER_MED_OUTER).lerp(Color.WHITE, 0.45)
+	CombatVfx.spawn_ring(get_tree(), pos, 14.0, col, 2.5, 0.14, 0.4, 1.35)

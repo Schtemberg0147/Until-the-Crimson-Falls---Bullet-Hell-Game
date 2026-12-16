@@ -83,9 +83,13 @@ var _flash_tweens: Dictionary = {}
 var _elapsed := 0
 var _endless := false
 var _kills := 0
+var _counters_dirty: bool = false
+var _skills_dirty: bool = false
+var _counters_refresh_timer: float = 0.0
 
 
 func _ready() -> void:
+	set_process(false)
 	_survival.draw.connect(_draw_survival)
 	_meta.draw.connect(_draw_meta)
 	_counters.draw.connect(_draw_counters)
@@ -176,7 +180,22 @@ func _watch_enemy(enemy: Node) -> void:
 
 func _on_enemy_died(_enemy: Node) -> void:
 	_kills = GameState.kills
-	_counters.queue_redraw()
+	_counters_dirty = true
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_counters_refresh_timer += delta
+	if _counters_refresh_timer < 0.10:
+		return
+	_counters_refresh_timer = 0.0
+	if _counters_dirty:
+		_counters_dirty = false
+		_counters.queue_redraw()
+	if _skills_dirty:
+		_skills_dirty = false
+		_skills.queue_redraw()
+	set_process(false)
 
 
 func _on_clock_timeout() -> void:
@@ -337,12 +356,18 @@ func _on_skills_updated(dash: float, dash_max: float, parry: float, tactical: fl
 func _set_skill(index: int, value: String, sweep: float, ready: bool) -> void:
 	if _skill_values[index] == value and is_equal_approx(_skill_sweeps[index], sweep) and _skill_ready[index] == ready:
 		return
+	var ready_flipped: bool = ready != _skill_ready[index]
 	if ready and not _skill_ready[index]:
 		_flash_skill(index)
 	_skill_values[index] = value
 	_skill_sweeps[index] = sweep
 	_skill_ready[index] = ready
-	_skills.queue_redraw()
+	if ready_flipped:
+		_skills_dirty = false
+		_skills.queue_redraw()
+	else:
+		_skills_dirty = true
+		set_process(true)
 
 
 func _flash_skill(index: int) -> void:

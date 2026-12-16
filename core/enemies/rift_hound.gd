@@ -28,14 +28,17 @@ var _lunge_dir: Vector2 = Vector2.RIGHT
 var _chain_remaining: int = 0
 var _bramble_timer: float = 0.0
 
+static var _shared_telegraph_mat: CanvasItemMaterial = null
+
 
 func _ready() -> void:
 	super._ready()
 	if is_instance_valid(telegraph_line):
 		telegraph_line.visible = false
-		var mat := CanvasItemMaterial.new()
-		mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-		telegraph_line.material = mat
+		if _shared_telegraph_mat == null:
+			_shared_telegraph_mat = CanvasItemMaterial.new()
+			_shared_telegraph_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		telegraph_line.material = _shared_telegraph_mat
 		telegraph_line.width = 4.0 if is_boss else 2.5
 
 
@@ -133,24 +136,12 @@ func _end_lunge() -> void:
 
 
 func _fire_radial_thorn_burst() -> void:
-	if PROJECTILE_SCENE == null:
-		return
-	var proj_parent: Node = _get_hazards_parent()
-	if proj_parent == null:
-		return
+	var tree := get_tree()
 	var count: int = maxi(4, radial_thorn_count)
 	var offset_rad: float = randf() * 0.25
 	for i in range(count):
 		var dir: Vector2 = Vector2.from_angle(offset_rad + TAU * float(i) / float(count))
-		var proj := PROJECTILE_SCENE.instantiate() as Projectile
-		if proj == null:
-			continue
-		proj.global_position = global_position + dir * 24.0
-		proj.direction = dir
-		proj.speed = 235.0
-		proj.damage = 13.0
-		proj.lifetime = 3.2
-		proj_parent.add_child(proj)
+		Projectile.spawn_pooled(tree, global_position + dir * 24.0, dir, 235.0, 13.0, 3.2)
 
 
 func _get_hazards_parent() -> Node:
@@ -188,5 +179,17 @@ func _on_stunned() -> void:
 	_lunge_timer = 0.0
 	_telegraph_timer = 0.0
 	_chain_remaining = 0
+	if is_instance_valid(telegraph_line):
+		telegraph_line.visible = false
+
+
+func _reset_subclass_state(_density_bonus: int = 0) -> void:
+	_is_telegraphing = false
+	_is_lunging = false
+	_telegraph_timer = 0.0
+	_lunge_timer = 0.0
+	_dash_cooldown = 0.5
+	_chain_remaining = 0
+	_bramble_timer = 0.0
 	if is_instance_valid(telegraph_line):
 		telegraph_line.visible = false

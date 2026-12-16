@@ -54,7 +54,16 @@ func show_choices(choices: Array, on_selected: Callable) -> void:
 			body.add_child(UI.label("STACK ×%d · UNLIMITED" % int(choice["mastery_stack"]), 13))
 		if not delta.is_empty():
 			var stat := UI.label(delta, 14); stat.theme = THEME; body.add_child(stat)
-		_cards[i].tooltip_text = desc.text
+		var penalty := String(choice.get("penalty_text", ""))
+		if not penalty.is_empty():
+			var pen_lbl := UI.label("TRADE-OFF: " + penalty, 13)
+			pen_lbl.theme = THEME
+			pen_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pen_lbl.add_theme_color_override("font_color", Color("#f0786c"))
+			body.add_child(pen_lbl)
+			_cards[i].tooltip_text = desc.text + "\nTrade-Off: " + penalty
+		else:
+			_cards[i].tooltip_text = desc.text
 	show(); get_tree().paused = true; _cards[0].grab_focus()
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo: return

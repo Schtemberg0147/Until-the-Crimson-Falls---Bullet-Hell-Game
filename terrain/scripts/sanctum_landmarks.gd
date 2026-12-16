@@ -31,6 +31,8 @@ func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
 	_elapsed += delta
+	if (Engine.get_process_frames() & 3) != 0:
+		return
 	var pulse: float = 0.5 + 0.5 * sin(_elapsed * 1.9)
 	if is_instance_valid(_center_glow_sprite):
 		_center_glow_sprite.modulate = Color(0.45, 0.78, 0.65, lerpf(0.08, 0.16, pulse))

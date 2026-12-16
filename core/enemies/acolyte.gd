@@ -17,15 +17,24 @@ var _telegraph_root: Node2D = null
 var _telegraph_orb: Polygon2D = null
 var _telegraph_ring: Line2D = null
 
+static var _shared_unshaded_mat: CanvasItemMaterial = null
+static var _ring_pts: PackedVector2Array = PackedVector2Array()
+static var _orb_pts: PackedVector2Array = PackedVector2Array()
+
 
 func _ready() -> void:
 	super._ready()
-	_build_unshaded_telegraph()
+
+
+static func _get_shared_unshaded_mat() -> CanvasItemMaterial:
+	if _shared_unshaded_mat == null:
+		_shared_unshaded_mat = CanvasItemMaterial.new()
+		_shared_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _shared_unshaded_mat
 
 
 func _build_unshaded_telegraph() -> void:
-	var mat := CanvasItemMaterial.new()
-	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var mat := _get_shared_unshaded_mat()
 
 	_telegraph_root = Node2D.new()
 	_telegraph_root.name = "CastTelegraph"
@@ -38,19 +47,19 @@ func _build_unshaded_telegraph() -> void:
 	_telegraph_ring.closed = true
 	_telegraph_ring.width = 2.6
 	_telegraph_ring.default_color = Color(1.0, 0.24, 0.38, 0.92)
-	var ring_pts := PackedVector2Array()
-	for i in range(18):
-		ring_pts.append(Vector2.from_angle(TAU * float(i) / 18.0) * 18.0)
-	_telegraph_ring.points = ring_pts
+	if _ring_pts.is_empty():
+		for i in range(18):
+			_ring_pts.append(Vector2.from_angle(TAU * float(i) / 18.0) * 18.0)
+	_telegraph_ring.points = _ring_pts
 	_telegraph_root.add_child(_telegraph_ring)
 
 	_telegraph_orb = Polygon2D.new()
 	_telegraph_orb.material = mat
 	_telegraph_orb.color = Color(1.0, 0.42, 0.52, 0.96)
-	var orb_pts := PackedVector2Array()
-	for i in range(12):
-		orb_pts.append(Vector2.from_angle(TAU * float(i) / 12.0) * 6.5)
-	_telegraph_orb.polygon = orb_pts
+	if _orb_pts.is_empty():
+		for i in range(12):
+			_orb_pts.append(Vector2.from_angle(TAU * float(i) / 12.0) * 6.5)
+	_telegraph_orb.polygon = _orb_pts
 	_telegraph_root.add_child(_telegraph_orb)
 
 
@@ -79,13 +88,14 @@ func _update_ai(delta: float) -> void:
 		return
 
 	var to_player: Vector2 = target_player.global_position - global_position
-	var dist: float = to_player.length()
+	var dist_sq: float = to_player.length_squared()
+	var dist: float = sqrt(dist_sq)
 
 	if dist > preferred_range:
 		_move_velocity = (to_player / dist) * move_speed
 	else:
 		_move_velocity = Vector2.ZERO
-		if _attack_cooldown <= 0.0:
+		if _attack_cooldown <= 0.0 and dist_sq <= 270400.0:
 			_start_telegraph()
 
 
@@ -109,6 +119,8 @@ func _update_telegraph_visual(progress: float) -> void:
 func _start_telegraph() -> void:
 	_is_telegraphing = true
 	_telegraph_timer = telegraph_duration
+	if _telegraph_root == null:
+		_build_unshaded_telegraph()
 	if is_instance_valid(_telegraph_root):
 		_telegraph_root.visible = true
 		_update_telegraph_visual(0.0)
@@ -131,34 +143,30 @@ func _finish_telegraph_and_fire() -> void:
 
 
 func _fire_spread() -> void:
-	if not is_instance_valid(target_player) or projectile_scene == null:
+	if not is_instance_valid(target_player):
 		return
 
 	var base_dir: Vector2 = (target_player.global_position - global_position).normalized()
 	if base_dir.length_squared() == 0.0:
 		base_dir = Vector2.RIGHT
 
-	var projectiles_parent: Node = get_tree().get_first_node_in_group("projectiles_container")
-	if projectiles_parent == null:
-		projectiles_parent = get_parent()
-	if projectiles_parent == null:
-		return
-
+	var tree := get_tree()
 	var offsets_deg: Array[float] = [-spread_angle_deg, 0.0, spread_angle_deg]
 	for deg in offsets_deg:
-		var proj := projectile_scene.instantiate() as Projectile
-		if proj == null:
-			continue
 		var shot_dir: Vector2 = base_dir.rotated(deg_to_rad(deg))
-		proj.global_position = global_position + shot_dir * 20.0
-		proj.direction = shot_dir
-		proj.speed = bolt_speed
-		projectiles_parent.add_child(proj)
+		Projectile.spawn_pooled(tree, global_position + shot_dir * 20.0, shot_dir, bolt_speed, 12.0, 4.0)
 
 
 func _on_stunned() -> void:
 	_is_telegraphing = false
 	_telegraph_timer = 0.0
+	_hide_telegraph()
+
+
+func _reset_subclass_state(_density_bonus: int = 0) -> void:
+	_is_telegraphing = false
+	_telegraph_timer = 0.0
+	_attack_cooldown = 0.6
 	_hide_telegraph()
 	_attack_cooldown = maxf(_attack_cooldown, 0.8)
 
