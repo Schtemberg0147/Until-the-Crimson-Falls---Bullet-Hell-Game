@@ -179,6 +179,11 @@ func _menu() -> void:
 	get_tree().change_scene_to_file("res://screens/main_menu_diorama.tscn")
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_visible_in_tree() and _settings == null:
+		_resume()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not event.is_echo() and _settings == null:
 		get_viewport().set_input_as_handled()

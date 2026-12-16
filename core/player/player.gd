@@ -296,6 +296,17 @@ var _lunge_velocity: Vector2 = Vector2.ZERO
 var _recoil_velocity: Vector2 = Vector2.ZERO
 var _squash_tween: Tween
 
+# Mobile / Touch controls & Smart Auto-Aim + Drag-to-Aim state
+const TOUCH_AUTO_AIM_RANGE: float = 640.0
+var touch_aim_active: bool = false
+var touch_move_vector: Vector2 = Vector2.ZERO
+var touch_manual_aim_dir: Vector2 = Vector2.ZERO # magnitude 0..1 when dragging an attack/skill button
+var touch_last_aim_dir: Vector2 = Vector2.RIGHT
+var touch_auto_aim_target: Node2D = null
+var _touch_held_actions: Dictionary = {}
+var _touch_just_pressed_actions: Dictionary = {}
+var _touch_just_released_actions: Dictionary = {}
+
 var _guard_break_timer: float = 0.0
 var _is_invulnerable: bool = false
 var _invuln_timer: float = 0.0
@@ -885,7 +896,13 @@ func _is_frey_convergence_active() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
+		_clear_touch_frame_edges()
 		return
+
+	if touch_aim_active:
+		touch_auto_aim_target = _find_nearest_enemy_for_aim(TOUCH_AUTO_AIM_RANGE)
+	else:
+		touch_auto_aim_target = null
 
 	_update_timers(delta)
 	_capture_input_buffers()
@@ -908,14 +925,146 @@ func _physics_process(delta: float) -> void:
 
 	_update_weapon_aim(delta)
 	_update_custom_body_animation()
+	_clear_touch_frame_edges()
+
+
+func set_touch_aim_mode(enabled: bool) -> void:
+	if touch_aim_active == enabled:
+		return
+	touch_aim_active = enabled
+	if not enabled:
+		clear_touch_inputs()
+		touch_auto_aim_target = null
+
+
+func set_touch_move_vector(vec: Vector2) -> void:
+	touch_move_vector = vec.limit_length(1.0)
+	if touch_move_vector.length_squared() > 0.04 and touch_manual_aim_dir.length_squared() <= 0.04 and not is_instance_valid(touch_auto_aim_target):
+		touch_last_aim_dir = touch_move_vector.normalized()
+
+
+func set_touch_manual_aim(dir: Vector2) -> void:
+	touch_manual_aim_dir = dir.limit_length(1.0)
+	if touch_manual_aim_dir.length_squared() > 0.04:
+		touch_last_aim_dir = touch_manual_aim_dir.normalized()
+
+
+func set_touch_action(action: StringName, pressed: bool) -> void:
+	var was_held: bool = bool(_touch_held_actions.get(action, false))
+	if pressed and not was_held:
+		_touch_held_actions[action] = true
+		_touch_just_pressed_actions[action] = true
+	elif not pressed and was_held:
+		_touch_held_actions.erase(action)
+		_touch_just_released_actions[action] = true
+
+
+func pulse_touch_action(action: StringName) -> void:
+	_touch_just_pressed_actions[action] = true
+
+
+func clear_touch_inputs() -> void:
+	for action: StringName in _touch_held_actions.keys():
+		_touch_just_released_actions[action] = true
+	_touch_held_actions.clear()
+	_touch_just_pressed_actions.clear()
+	touch_move_vector = Vector2.ZERO
+	touch_manual_aim_dir = Vector2.ZERO
+
+
+func _clear_touch_frame_edges() -> void:
+	if not _touch_just_pressed_actions.is_empty():
+		_touch_just_pressed_actions.clear()
+	if not _touch_just_released_actions.is_empty():
+		_touch_just_released_actions.clear()
+
+
+func _get_move_input() -> Vector2:
+	var kb_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if touch_move_vector.length_squared() > 0.001:
+		return (kb_dir + touch_move_vector).limit_length(1.0)
+	return kb_dir
+
+
+func _is_action_down(action: StringName) -> bool:
+	if touch_aim_active and (action == &"attack" or action == &"attack_ranged"):
+		return bool(_touch_held_actions.get(action, false))
+	return Input.is_action_pressed(action) or bool(_touch_held_actions.get(action, false))
+
+
+func _is_action_just_pressed(action: StringName) -> bool:
+	if touch_aim_active and (action == &"attack" or action == &"attack_ranged"):
+		return _touch_just_pressed_actions.has(action)
+	return Input.is_action_just_pressed(action) or _touch_just_pressed_actions.has(action)
+
+
+func _is_action_just_released(action: StringName) -> bool:
+	if touch_aim_active and (action == &"attack" or action == &"attack_ranged"):
+		return _touch_just_released_actions.has(action)
+	return Input.is_action_just_released(action) or _touch_just_released_actions.has(action)
+
+
+func _find_nearest_enemy_for_aim(max_range: float) -> Node2D:
+	var best: Node2D = null
+	var best_dist_sq: float = max_range * max_range
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is Node2D) or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if node.get("is_dead") == true:
+			continue
+		var d_sq: float = global_position.distance_squared_to(node.global_position)
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			best = node
+	return best
+
+
+func _get_aim_direction() -> Vector2:
+	if not touch_aim_active:
+		var mouse_dir: Vector2 = get_global_mouse_position() - global_position
+		if mouse_dir.length_squared() > 0.0001:
+			return mouse_dir.normalized()
+		return Vector2.from_angle(_aim_angle)
+	if touch_manual_aim_dir.length_squared() > 0.04:
+		touch_last_aim_dir = touch_manual_aim_dir.normalized()
+		return touch_last_aim_dir
+	var target: Node2D = touch_auto_aim_target
+	if not is_instance_valid(target) or target.is_queued_for_deletion():
+		target = _find_nearest_enemy_for_aim(TOUCH_AUTO_AIM_RANGE)
+		touch_auto_aim_target = target
+	if is_instance_valid(target):
+		var to_enemy: Vector2 = target.global_position - global_position
+		if to_enemy.length_squared() > 0.0001:
+			touch_last_aim_dir = to_enemy.normalized()
+			return touch_last_aim_dir
+	var move_dir: Vector2 = _get_move_input()
+	if move_dir.length_squared() > 0.04:
+		touch_last_aim_dir = move_dir.normalized()
+		return touch_last_aim_dir
+	return touch_last_aim_dir if touch_last_aim_dir.length_squared() > 0.01 else Vector2.RIGHT
+
+
+func _get_aim_target_position(default_range: float = 280.0, max_range: float = 460.0) -> Vector2:
+	if not touch_aim_active:
+		return get_global_mouse_position()
+	if touch_manual_aim_dir.length_squared() > 0.04:
+		var strength: float = clampf(touch_manual_aim_dir.length(), 0.25, 1.0)
+		var dist: float = lerpf(minf(120.0, max_range), max_range, strength)
+		return global_position + touch_manual_aim_dir.normalized() * dist
+	var target: Node2D = touch_auto_aim_target
+	if not is_instance_valid(target) or target.is_queued_for_deletion():
+		target = _find_nearest_enemy_for_aim(max_range)
+	if is_instance_valid(target) and global_position.distance_to(target.global_position) <= max_range:
+		return target.global_position
+	return global_position + _get_aim_direction() * minf(default_range, max_range)
 
 
 func _capture_input_buffers() -> void:
-	if Input.is_action_just_pressed("attack"):
+	if _is_action_just_pressed(&"attack"):
 		_buffer_attack = INPUT_BUFFER_WINDOW
-	if Input.is_action_just_pressed("attack_ranged"):
+	if _is_action_just_pressed(&"attack_ranged"):
 		_buffer_ranged = INPUT_BUFFER_WINDOW
-	if Input.is_action_just_pressed("skill_dash"):
+	if _is_action_just_pressed(&"skill_dash"):
 		_buffer_dash = INPUT_BUFFER_WINDOW
 
 
@@ -1021,15 +1170,15 @@ func _update_vision_light(delta: float) -> void:
 
 
 func _handle_element_switch_inputs() -> void:
-	if Input.is_action_just_pressed("element_fire"):
+	if _is_action_just_pressed(&"element_fire"):
 		switch_kit_slot(1)
-	elif Input.is_action_just_pressed("element_ice"):
+	elif _is_action_just_pressed(&"element_ice"):
 		switch_kit_slot(2)
-	elif Input.is_action_just_pressed("element_wind"):
+	elif _is_action_just_pressed(&"element_wind"):
 		switch_kit_slot(3)
-	elif Input.is_action_just_pressed("element_lightning"):
+	elif _is_action_just_pressed(&"element_lightning"):
 		switch_kit_slot(4)
-	elif Input.is_action_just_pressed("element_prev"):
+	elif _is_action_just_pressed(&"element_prev"):
 		switch_kit_slot(previous_kit_slot)
 
 
@@ -1143,10 +1292,10 @@ func _handle_skill_inputs() -> void:
 		_buffer_dash = 0.0
 		_start_dash()
 
-	if Input.is_action_just_pressed("skill_q") and q_cd_left <= 0.0:
+	if _is_action_just_pressed(&"skill_q") and q_cd_left <= 0.0:
 		_activate_q_skill()
 
-	if Input.is_action_just_pressed("skill_ult") and ult_energy >= ULT_ENERGY_MAX and ult_active_left <= 0.0:
+	if _is_action_just_pressed(&"skill_ult") and ult_energy >= ULT_ENERGY_MAX and ult_active_left <= 0.0:
 		_activate_ultimate()
 
 
@@ -1162,9 +1311,9 @@ func _start_dash() -> void:
 	_cancel_active_swing()
 	_end_block_and_parry(true)
 
-	var dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var dir: Vector2 = _get_move_input()
 	if dir.length_squared() < 0.01:
-		dir = (get_global_mouse_position() - global_position).normalized()
+		dir = _get_aim_direction()
 	if dir.length_squared() < 0.01:
 		dir = Vector2.RIGHT
 
@@ -1291,6 +1440,10 @@ func _spawn_veil_rune() -> void:
 func _on_tackle_area_body_entered(body: Node2D) -> void:
 	if not _is_dashing:
 		return
+	if body.has_method("get_prop_root"):
+		body = body.get_prop_root()
+		if not is_instance_valid(body):
+			return
 	if body in _tackle_hit_bodies:
 		return
 
@@ -1351,7 +1504,7 @@ func _activate_q_skill() -> void:
 		"shirou":
 			# Catalyst Concoction: hurls a supercharged flask adapting to active 1-4 Formula
 			var max_throw: float = 420.0
-			var offset: Vector2 = get_global_mouse_position() - global_position
+			var offset: Vector2 = _get_aim_target_position(280.0, max_throw) - global_position
 			if offset.length() > max_throw:
 				offset = offset.normalized() * max_throw
 			var flask := CatalystConcoction.new()
@@ -1374,7 +1527,7 @@ func _activate_q_skill() -> void:
 		_:
 			# Frey: Element-Reactive Starfall Volley — 135px AoE zone at cursor (max 460px) ticking 6 times + elemental finale
 			var max_cast: float = 460.0
-			var offset: Vector2 = get_global_mouse_position() - global_position
+			var offset: Vector2 = _get_aim_target_position(280.0, max_cast) - global_position
 			if offset.length() > max_cast:
 				offset = offset.normalized() * max_cast
 			var zone := STARFALL_ZONE_SCENE.instantiate() as StarfallZone
@@ -1574,7 +1727,7 @@ func _fire_convergence_orb() -> void:
 	if is_instance_valid(chosen_target):
 		aim_dir = (chosen_target.global_position - global_position).normalized()
 	else:
-		aim_dir = (get_global_mouse_position() - global_position).normalized()
+		aim_dir = _get_aim_direction()
 	if aim_dir.length_squared() < 0.01:
 		aim_dir = Vector2.from_angle(_aim_angle)
 
@@ -1742,7 +1895,7 @@ func _is_charging() -> bool:
 
 
 func _handle_movement() -> void:
-	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var input_dir: Vector2 = _get_move_input()
 	var current_speed: float = move_speed
 	if is_blocking and not is_parrying:
 		current_speed *= _block_speed_multiplier
@@ -1753,8 +1906,7 @@ func _handle_movement() -> void:
 
 
 func _update_weapon_aim(delta: float) -> void:
-	var mouse_pos: Vector2 = get_global_mouse_position()
-	var target_angle: float = (mouse_pos - global_position).angle()
+	var target_angle: float = _get_aim_direction().angle()
 	var weight: float = 1.0 - exp(-aim_smooth_speed * delta)
 	_aim_angle = lerp_angle(_aim_angle, target_angle, weight)
 
@@ -1792,14 +1944,14 @@ func _handle_combat_input(delta: float) -> void:
 		_buffer_attack = 0.0
 	elif _melee_waiting:
 		_melee_waiting = false
-		if Input.is_action_pressed("attack"):
+		if _is_action_down(&"attack"):
 			_buffer_attack = INPUT_BUFFER_WINDOW
 	if _buffer_attack > 0.0 and can_start_new_action and not _charging_ranged and not _charging_melee:
 		_buffer_attack = 0.0
 		if _swing_phase == SwingPhase.RECOVERY:
 			_cancel_active_swing()
 		_set_weapon_mode("melee")
-		if Input.is_action_pressed("attack"):
+		if _is_action_down(&"attack"):
 			_charging_melee = true
 			_melee_charge_time = 0.0
 			_charge_ready_flashed = false
@@ -1809,7 +1961,7 @@ func _handle_combat_input(delta: float) -> void:
 
 	if _charging_melee:
 		var melee_threshold: float = MELEE_CHARGE_THRESHOLD / maxf(draw_speed_multiplier, 0.5)
-		if Input.is_action_pressed("attack"):
+		if _is_action_down(&"attack"):
 			_melee_charge_time += delta
 			var ratio: float = clampf(_melee_charge_time / melee_threshold, 0.0, 1.0)
 			# Full but on the charged cooldown: the bar turns muted and shows the cooldown refilling instead
@@ -1842,10 +1994,10 @@ func _handle_combat_input(delta: float) -> void:
 		if switch_locked and _buffer_ranged > 0.0:
 			_ranged_waiting = true
 		_buffer_ranged = 0.0
-	elif character_id == "shirou" and not _charging_ranged and Input.is_action_pressed("attack_ranged"):
+	elif character_id == "shirou" and not _charging_ranged and _is_action_down(&"attack_ranged"):
 		_buffer_ranged = maxf(_buffer_ranged, 0.01)
 	elif _ranged_waiting:
-		if Input.is_action_pressed("attack_ranged"):
+		if _is_action_down(&"attack_ranged"):
 			_buffer_ranged = INPUT_BUFFER_WINDOW
 	if not switch_locked:
 		_ranged_waiting = false
@@ -1854,7 +2006,7 @@ func _handle_combat_input(delta: float) -> void:
 		if _swing_phase == SwingPhase.RECOVERY:
 			_cancel_active_swing()
 		_set_weapon_mode("ranged")
-		if Input.is_action_pressed("attack_ranged"):
+		if _is_action_down(&"attack_ranged"):
 			_charging_ranged = true
 			_ranged_charge_time = 0.0
 			_charge_ready_flashed = false
@@ -1864,7 +2016,7 @@ func _handle_combat_input(delta: float) -> void:
 
 	if _charging_ranged:
 		var ranged_threshold: float = (RANGED_CHARGE_THRESHOLD * (0.80 if get_upgrade_rank("quiver_of_echoes") > 0 else 1.0)) / maxf(draw_speed_multiplier, 0.5)
-		if Input.is_action_pressed("attack_ranged"):
+		if _is_action_down(&"attack_ranged"):
 			_ranged_charge_time += delta
 			var ratio: float = clampf(_ranged_charge_time / ranged_threshold, 0.0, 1.0)
 			var charge_ready: bool = ratio >= 1.0 and _charged_cd_timer <= 0.0
@@ -2225,6 +2377,31 @@ func _sweep_melee_arc() -> void:
 			if minf(angle_diff_pt, angle_diff_center) <= half_rad:
 				_on_slash_area_body_entered(e)
 
+	for n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := n as Node2D
+		if prop == null or not is_instance_valid(prop) or prop.is_queued_for_deletion():
+			continue
+		if prop.has_method("is_destructible_intact") and not prop.is_destructible_intact():
+			continue
+		if prop in _hit_bodies:
+			continue
+		var wr: Rect2 = prop.get_hurt_world_rect() if prop.has_method("get_hurt_world_rect") else Rect2(prop.global_position - Vector2(24.0, 24.0), Vector2(48.0, 48.0))
+		var closest_pt: Vector2 = Vector2(
+			clampf(global_position.x, wr.position.x, wr.position.x + wr.size.x),
+			clampf(global_position.y, wr.position.y, wr.position.y + wr.size.y)
+		)
+		var to_pt: Vector2 = closest_pt - global_position
+		var dist: float = to_pt.length()
+		if dist <= point_blank_r:
+			_on_slash_area_body_entered(prop)
+			continue
+		if dist <= reach:
+			var center_vec: Vector2 = wr.get_center() - global_position
+			var angle_diff_pt: float = absf(aim_vec.angle_to(to_pt))
+			var angle_diff_center: float = absf(aim_vec.angle_to(center_vec)) if center_vec.length_squared() > 1.0 else 0.0
+			if minf(angle_diff_pt, angle_diff_center) <= half_rad:
+				_on_slash_area_body_entered(prop)
+
 
 func _on_swing_finished() -> void:
 	slash_collision.set_deferred("disabled", true)
@@ -2251,8 +2428,8 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 	_lock_attack_switch("melee")
 	if is_charged:
 		_charged_cd_timer = CHARGED_ATTACK_COOLDOWN
-	var mouse_pos: Vector2 = get_global_mouse_position()
-	var aim_dir: Vector2 = (mouse_pos - global_position).normalized()
+	var mouse_pos: Vector2 = _get_aim_target_position(260.0, 420.0)
+	var aim_dir: Vector2 = _get_aim_direction()
 	if aim_dir.length_squared() == 0.0:
 		aim_dir = Vector2.from_angle(_aim_angle)
 
@@ -2560,6 +2737,10 @@ func _get_projectiles_parent() -> Node:
 
 
 func _on_slash_area_body_entered(body: Node2D) -> void:
+	if body.has_method("get_prop_root"):
+		body = body.get_prop_root()
+		if not is_instance_valid(body):
+			return
 	if body in _hit_bodies:
 		return
 	_hit_bodies.append(body)
@@ -2729,6 +2910,13 @@ func _trigger_kyle_bulwark_slam(primary_target: Node2D) -> void:
 				elif node.has_method("take_damage"):
 					node.take_damage(slam_dmg)
 
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop != null and prop != primary_target and is_instance_valid(prop) and not prop.is_queued_for_deletion():
+			if (not prop.has_method("is_destructible_intact") or prop.is_destructible_intact()) and prop.global_position.distance_squared_to(center) <= slam_radius_sq:
+				if prop.has_method("take_damage"):
+					prop.take_damage(slam_dmg)
+
 	var fx_parent: Node = _get_projectiles_parent()
 	if fx_parent != null:
 		KitVfx.spawn_circular_blast(fx_parent, center, slam_radius, Color("#78c8ff"))
@@ -2748,6 +2936,13 @@ func _trigger_fire_enchant_splash(primary_target: Node2D, splash_damage: float, 
 					node.take_damage(splash_damage)
 				if node.has_method("apply_burn"):
 					node.apply_burn(burn_dmg, 3.0)
+
+	for prop_n in get_tree().get_nodes_in_group("destructible_props"):
+		var prop := prop_n as Node2D
+		if prop != null and prop != primary_target and is_instance_valid(prop) and not prop.is_queued_for_deletion():
+			if (not prop.has_method("is_destructible_intact") or prop.is_destructible_intact()) and prop.global_position.distance_squared_to(center) <= radius_sq:
+				if prop.has_method("take_damage"):
+					prop.take_damage(splash_damage)
 
 	var fx_parent: Node = _get_projectiles_parent()
 	if fx_parent != null:
@@ -2830,12 +3025,12 @@ func _handle_parry_and_block_input() -> void:
 	if _is_dashing:
 		return
 
-	if Input.is_action_just_pressed("parry"):
+	if _is_action_just_pressed(&"parry"):
 		_cancel_charge() # Defensive reflexes always take priority
 		_cancel_active_swing()
 		if parry_cd_left <= 0.0 and not is_guard_broken and current_guard > 0.0:
 			_start_parry()
-	elif Input.is_action_just_released("parry") or (is_blocking and not Input.is_action_pressed("parry")):
+	elif _is_action_just_released(&"parry") or (is_blocking and not _is_action_down(&"parry")):
 		_end_block_and_parry(false)
 
 
@@ -2866,7 +3061,7 @@ func _on_parry_timer_timeout() -> void:
 	if whiffed:
 		_trigger_imperfect_parry_penalty()
 
-	if Input.is_action_pressed("parry") and not is_guard_broken and current_guard > 0.0:
+	if _is_action_down(&"parry") and not is_guard_broken and current_guard > 0.0:
 		is_blocking = true
 		parry_shield_visual.visible = true
 		if whiffed:
@@ -3131,7 +3326,8 @@ func receive_projectile(proj: Projectile) -> void:
 		return
 
 	if is_parrying:
-		var reflect_dir: Vector2 = get_global_mouse_position() - proj.global_position
+		var reflect_target: Vector2 = _get_aim_target_position(360.0, TOUCH_AUTO_AIM_RANGE)
+		var reflect_dir: Vector2 = reflect_target - proj.global_position
 		if reflect_dir.length_squared() < 16.0:
 			reflect_dir = -proj.direction
 		reflect_dir = reflect_dir.normalized()
@@ -3289,6 +3485,7 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	clear_touch_inputs()
 	_cancel_charge()
 	_cancel_active_swing()
 	_end_dash()

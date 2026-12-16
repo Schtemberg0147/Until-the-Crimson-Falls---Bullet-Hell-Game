@@ -10,6 +10,8 @@ const SHAKE_STORED := ["Off", "Med", "High"]
 const SHAKE_LABELS: Array[String] = ["OFF", "MEDIUM", "HIGH"]
 const FLASH_STORED := ["Normal", "Reduced"]
 const FLASH_LABELS: Array[String] = ["NORMAL", "REDUCED"]
+const TOUCH_STORED := ["Auto", "On", "Off"]
+const TOUCH_LABELS: Array[String] = ["AUTO", "ON", "OFF"]
 
 const CONTROL_BINDINGS := [
 	["[WASD]", "Move"],
@@ -22,12 +24,24 @@ const CONTROL_BINDINGS := [
 	["[ESC]", "Pause / Back"],
 ]
 
+const TOUCH_CONTROL_BINDINGS := [
+	["LEFT STICK", "Move (Floating Virtual Pad)"],
+	["ATK / RNG", "Tap Attack · Hold Charge · Drag Aim"],
+	["AUTO-AIM", "Targets Nearest Enemy Automatically"],
+	["PARRY", "Tap Parry · Hold Block"],
+	["DASH", "Evade / Veil Step / Tackle"],
+	["SKILL / ULT", "Tap Auto-Cast · Hold+Drag Skill Aim"],
+	["BOTTOM BAR", "Tap to Switch Kit / Element"],
+	["|| / BACK", "Pause Menu"],
+]
+
 var _scrim: ColorRect
 var _panel: GothicUI.GothicPanel
 var _saved_badge: Label
 var _save_tween: Tween
 var _focus_ring: Array[Control] = []
 var _back: GothicUI.GothicButton
+var _controls_grid: GridContainer
 
 
 func _ready() -> void:
@@ -45,10 +59,11 @@ func _ready() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 64)
-	margin.add_theme_constant_override("margin_right", 64)
-	margin.add_theme_constant_override("margin_top", 44)
-	margin.add_theme_constant_override("margin_bottom", 44)
+	var compact_margins := PREFS.is_mobile_platform()
+	margin.add_theme_constant_override("margin_left", 24 if compact_margins else 64)
+	margin.add_theme_constant_override("margin_right", 24 if compact_margins else 64)
+	margin.add_theme_constant_override("margin_top", 16 if compact_margins else 26)
+	margin.add_theme_constant_override("margin_bottom", 16 if compact_margins else 26)
 	add_child(margin)
 
 	var holder := CenterContainer.new()
@@ -56,13 +71,13 @@ func _ready() -> void:
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(holder)
 
-	_panel = GothicUI.GothicPanel.new(32, 24)
+	_panel = GothicUI.GothicPanel.new(30, 18)
 	holder.add_child(_panel)
 	get_viewport().size_changed.connect(_sync_panel_size)
 	_sync_panel_size()
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 14)
+	root.add_theme_constant_override("separation", 10)
 	_panel.add_child(root)
 
 	# Header
@@ -86,7 +101,7 @@ func _ready() -> void:
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 0.54
-	left.add_theme_constant_override("separation", 6)
+	left.add_theme_constant_override("separation", 4)
 	columns.add_child(left)
 
 	# AUDIO
@@ -106,34 +121,35 @@ func _ready() -> void:
 		left.add_child(slider)
 		_focus_ring.append(slider)
 
-	left.add_child(_spacer(8))
-	left.add_child(_section_heading("DISPLAY"))
-	var fs_idx := 1 if bool(PREFS.read("display", "fullscreen", false)) else 0
-	var fs_row := GothicUI.GothicStepperRow.new("Display Mode", ["WINDOWED", "FULLSCREEN"], fs_idx)
-	fs_row.option_changed.connect(func(idx: int, _lbl: String) -> void:
-		var enabled := idx == 1
-		if DisplayServer.get_name() != "headless":
-			PREFS.apply_fullscreen(enabled)
-		PREFS.save("display", "fullscreen", enabled)
-		_flash_saved()
-	)
-	left.add_child(fs_row)
-	_focus_ring.append(fs_row)
+	if not PREFS.is_mobile_platform() and not OS.has_feature("web"):
+		left.add_child(_spacer(4))
+		left.add_child(_section_heading("DISPLAY"))
+		var fs_idx := 1 if bool(PREFS.read("display", "fullscreen", false)) else 0
+		var fs_row := GothicUI.GothicStepperRow.new("Display Mode", ["WINDOWED", "FULLSCREEN"], fs_idx)
+		fs_row.option_changed.connect(func(idx: int, _lbl: String) -> void:
+			var enabled := idx == 1
+			if DisplayServer.get_name() != "headless":
+				PREFS.apply_fullscreen(enabled)
+			PREFS.save("display", "fullscreen", enabled)
+			_flash_saved()
+		)
+		left.add_child(fs_row)
+		_focus_ring.append(fs_row)
 
-	var vs_idx := 1 if bool(PREFS.read("display", "vsync", true)) else 0
-	var vs_row := GothicUI.GothicStepperRow.new("VSync", ["OFF", "ON"], vs_idx)
-	vs_row.option_changed.connect(func(idx: int, _lbl: String) -> void:
-		var enabled := idx == 1
-		if DisplayServer.get_name() != "headless":
-			PREFS.apply_vsync(enabled)
-		PREFS.save("display", "vsync", enabled)
-		_flash_saved()
-	)
-	left.add_child(vs_row)
-	_focus_ring.append(vs_row)
+		var vs_idx := 1 if bool(PREFS.read("display", "vsync", true)) else 0
+		var vs_row := GothicUI.GothicStepperRow.new("VSync", ["OFF", "ON"], vs_idx)
+		vs_row.option_changed.connect(func(idx: int, _lbl: String) -> void:
+			var enabled := idx == 1
+			if DisplayServer.get_name() != "headless":
+				PREFS.apply_vsync(enabled)
+			PREFS.save("display", "vsync", enabled)
+			_flash_saved()
+		)
+		left.add_child(vs_row)
+		_focus_ring.append(vs_row)
 
-	left.add_child(_spacer(8))
-	left.add_child(_section_heading("COMFORT"))
+	left.add_child(_spacer(4))
+	left.add_child(_section_heading("COMFORT & INPUT"))
 	var stored_shake := String(PREFS.read("comfort", "shake_level", "Med"))
 	var shake_idx := clampi(SHAKE_STORED.find(stored_shake), 0, SHAKE_LABELS.size() - 1)
 	var shake_row := GothicUI.GothicStepperRow.new("Screen Shake", SHAKE_LABELS, shake_idx)
@@ -157,6 +173,18 @@ func _ready() -> void:
 	left.add_child(flash_row)
 	_focus_ring.append(flash_row)
 
+	var stored_touch := String(PREFS.read("controls", "touch_controls", "Auto"))
+	var touch_idx := clampi(TOUCH_STORED.find(stored_touch), 0, TOUCH_LABELS.size() - 1)
+	var touch_row := GothicUI.GothicStepperRow.new("Touch Controls", TOUCH_LABELS, touch_idx)
+	touch_row.option_changed.connect(func(idx: int, _lbl: String) -> void:
+		PREFS.save("controls", "touch_controls", TOUCH_STORED[idx])
+		PREFS.notify_touch_controls_changed(get_tree())
+		_populate_controls_grid()
+		_flash_saved()
+	)
+	left.add_child(touch_row)
+	_focus_ring.append(touch_row)
+
 	# Vertical Divider
 	var vrule := ColorRect.new()
 	vrule.color = GothicUI.GOLD_HAIRLINE
@@ -173,19 +201,12 @@ func _ready() -> void:
 
 	right.add_child(_section_heading("CONTROLS"))
 
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 13)
-	right.add_child(grid)
-
-	for pair in CONTROL_BINDINGS:
-		var key_lbl := GothicUI.make_label(pair[0], 15, false, GothicUI.GOLD_BRIGHT, HORIZONTAL_ALIGNMENT_LEFT)
-		key_lbl.custom_minimum_size.x = 112
-		grid.add_child(key_lbl)
-		var desc_lbl := GothicUI.make_label(pair[1], 15, false, GothicUI.INK_PRIMARY, HORIZONTAL_ALIGNMENT_LEFT)
-		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(desc_lbl)
+	_controls_grid = GridContainer.new()
+	_controls_grid.columns = 2
+	_controls_grid.add_theme_constant_override("h_separation", 18)
+	_controls_grid.add_theme_constant_override("v_separation", 13)
+	right.add_child(_controls_grid)
+	_populate_controls_grid()
 
 	# Footer
 	root.add_child(GothicUI.GothicDivider.new("plain", 6.0))
@@ -193,7 +214,8 @@ func _ready() -> void:
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
 	root.add_child(footer)
 
-	var hint := GothicUI.make_label("[↑↓] NAVIGATE   ·   [← →] ADJUST   ·   [ESC] BACK", 13, false, GothicUI.INK_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	var hint_text := "TAP CONTROLS TO ADJUST" if PREFS.is_touch_device() else "[↑↓] NAVIGATE   ·   [← →] ADJUST   ·   [ESC] BACK"
+	var hint := GothicUI.make_label(hint_text, 13, false, GothicUI.INK_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(hint)
 
@@ -208,13 +230,29 @@ func _ready() -> void:
 	GothicUI.play_entrance(_panel, _scrim)
 
 
+func _populate_controls_grid() -> void:
+	if not is_instance_valid(_controls_grid):
+		return
+	for child in _controls_grid.get_children():
+		_controls_grid.remove_child(child)
+		child.queue_free()
+	var bindings: Array = TOUCH_CONTROL_BINDINGS if PREFS.should_show_touch_controls() else CONTROL_BINDINGS
+	for pair in bindings:
+		var key_lbl := GothicUI.make_label(pair[0], 14, false, GothicUI.GOLD_BRIGHT, HORIZONTAL_ALIGNMENT_LEFT)
+		key_lbl.custom_minimum_size.x = 112
+		_controls_grid.add_child(key_lbl)
+		var desc_lbl := GothicUI.make_label(pair[1], 14, false, GothicUI.INK_PRIMARY, HORIZONTAL_ALIGNMENT_LEFT)
+		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_controls_grid.add_child(desc_lbl)
+
+
 func _sync_panel_size() -> void:
 	if not is_instance_valid(_panel) or get_viewport() == null:
 		return
 	var vp_size := get_viewport_rect().size
 	_panel.custom_minimum_size = Vector2(
-		clampf(vp_size.x - 140.0, 740.0, 1040.0),
-		clampf(vp_size.y - 100.0, 500.0, 600.0)
+		clampf(vp_size.x - 80.0, 620.0, 1040.0),
+		clampf(vp_size.y - 64.0, 460.0, 610.0)
 	)
 
 
@@ -253,6 +291,11 @@ func _flash_saved() -> void:
 		if is_instance_valid(_saved_badge):
 			_saved_badge.add_theme_color_override("font_color", c)
 	, GothicUI.GOLD_BRIGHT, GothicUI.INK_MUTED, 0.45)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_visible_in_tree():
+		_dismiss()
 
 
 func _input(event: InputEvent) -> void:

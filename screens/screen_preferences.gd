@@ -23,9 +23,48 @@ static func apply() -> void:
 			AudioServer.set_bus_name(index, bus_name)
 			AudioServer.set_bus_send(index, "Master")
 		apply_volume(bus_name, float(read("audio", bus_name, DEFAULT_VOLUMES.get(bus_name, 1.0))))
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and not is_mobile_platform() and not OS.has_feature("web"):
 		apply_fullscreen(bool(read("display", "fullscreen", false)))
 		apply_vsync(bool(read("display", "vsync", true)))
+
+
+static func is_mobile_platform() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+
+
+static func is_touch_device() -> bool:
+	if is_mobile_platform():
+		return true
+	if DisplayServer.get_name() != "headless" and DisplayServer.is_touchscreen_available():
+		return true
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var has_touch: Variant = JavaScriptBridge.eval(
+			"(typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) || (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches)",
+			true
+		)
+		if typeof(has_touch) == TYPE_BOOL and has_touch:
+			return true
+	return false
+
+
+static func should_show_touch_controls() -> bool:
+	if not loaded:
+		data.load(FILE)
+		loaded = true
+	var mode := String(read("controls", "touch_controls", "Auto"))
+	match mode:
+		"On":
+			return true
+		"Off":
+			return false
+		_:
+			return is_touch_device()
+
+
+static func notify_touch_controls_changed(tree: SceneTree) -> void:
+	if tree == null:
+		return
+	tree.call_group("touch_controls_listener", "refresh_touch_controls_visibility")
 
 
 static func read(section: String, key: String, fallback: Variant) -> Variant:

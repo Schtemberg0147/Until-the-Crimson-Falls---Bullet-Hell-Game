@@ -650,6 +650,7 @@ class OrnateStatsBar extends Control:
 # =============================================================================
 func _ready() -> void:
 	get_tree().paused = false
+	get_tree().set_quit_on_go_back(false)
 	Engine.time_scale = 1.0
 	PREFS.apply()
 	add_child(AUDIO.new())
@@ -1624,15 +1625,39 @@ func _apply_safe_area() -> void:
 	if not is_instance_valid(safe_margin) or not is_instance_valid(left_column):
 		return
 	var compact := size.y < 640.0
+	var notch_left := 0
+	var notch_right := 0
+	if DisplayServer.get_name() != "headless":
+		var win_sz := Vector2(DisplayServer.window_get_size())
+		var safe := DisplayServer.get_display_safe_area()
+		if win_sz.x > 1.0 and safe.size.x > 0:
+			var sx := size.x / win_sz.x
+			notch_left = clampi(roundi(float(safe.position.x) * sx), 0, 96)
+			notch_right = clampi(roundi(float(win_sz.x - safe.end.x) * sx), 0, 96)
 	left_column.custom_minimum_size.x = clampf(size.x * 0.29, 344.0, 380.0)
-	safe_margin.add_theme_constant_override("margin_left", 24 if compact else 38)
+	safe_margin.add_theme_constant_override("margin_left", (24 if compact else 38) + notch_left)
 	safe_margin.add_theme_constant_override("margin_top", 12 if compact else 20)
-	safe_margin.add_theme_constant_override("margin_right", 24 if compact else 36)
+	safe_margin.add_theme_constant_override("margin_right", (24 if compact else 36) + notch_right)
 	safe_margin.add_theme_constant_override("margin_bottom", 12 if compact else 18)
 
 
 func _is_reduced_motion() -> bool:
 	return String(PREFS.read("comfort", "flash_intensity", "Normal")) == "Reduced"
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST or launching:
+		return
+	if is_instance_valid(_active_modal):
+		if _active_modal.name == "ExitConfirmModal":
+			_active_modal.hide()
+			_active_modal.queue_free()
+			_pop_modal()
+		return
+	if loadout:
+		_back()
+	else:
+		_open_confirm_exit()
 
 
 func _input(event: InputEvent) -> void:
