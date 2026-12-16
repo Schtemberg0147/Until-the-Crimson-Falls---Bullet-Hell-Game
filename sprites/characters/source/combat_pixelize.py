@@ -4,7 +4,8 @@ Same rules as the base characters: majority downsampling, hard alpha, darkened c
 eyes painted at their projected positions. Slash effects are composited last with a stepped opacity and no outline,
 unless --no-fx is given: then the strips hold only the body and weapon, and the smooth VFX flipbooks play on top in Godot.
 
-usage: python combat_pixelize.py <kyle|shirou> <raw_dir> <out_dir> [--no-fx]
+usage: python combat_pixelize.py <kyle|shirou> <raw_dir> <out_dir> [--no-fx] [--aura-outline R,G,B]
+       (--aura-outline: the rim round Kyle's arm, for an arm drawn in another weapon's colour)
 """
 import glob, json, os, sys
 from multiprocessing import Pool
@@ -13,10 +14,11 @@ import numpy as np
 from PIL import Image
 
 NO_FX = "--no-fx" in sys.argv
-CHAR, RAW, OUT = [a for a in sys.argv[1:] if a != "--no-fx"][:3]
+CHAR, RAW, OUT = [a for a in sys.argv[1:] if not a.startswith("--") and "," not in a][:3]
 K, CELL = 4, 256
 CHARGE_COLUMNS = 4
-OUTLINE, AURA_OUTLINE = (30, 26, 44), (16, 32, 104)
+OUTLINE = (30, 26, 44)
+AURA_OUTLINE = tuple(map(int, sys.argv[sys.argv.index("--aura-outline") + 1].split(","))) if "--aura-outline" in sys.argv else (16, 32, 104)
 GEAR, FX = 14, 15
 # ID groups and priorities come from each character's own pixelize script; 14 is the spectral arm / spear and buckler.
 PRIO = {"kyle": {1: 1, 2: 2, 3: 3, 13: 3.5, 4: 4, 5: 4, 6: 5, 7: 6, 9: 6, 10: 6, 11: 7, GEAR: 8},

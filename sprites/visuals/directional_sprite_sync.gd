@@ -44,10 +44,25 @@ const E_CASTS: PackedStringArray = ["convergence_cast", "sovereign_overdrive", "
 ## Element sets: a character's same frames redone per element, in <root>elements/<element>/ mirroring <root>.
 ## Swapped in with the active element. Each root is listed with a sheet every one of its element folders has.
 const ELEMENT_SETS: Dictionary = {
-	DERIVED_ROOT: "strips/sword_run_s.png", # Frey's swords and bows (adult_mc/source/element_swords.py)
 	"res://sprites/characters/shirou/": "combat/bow3_s.png", # Shirou's throw effects (shirou/source/element_fx.py)
 }
 const ELEMENTS: PackedStringArray = ["fire", "ice", "wind", "lightning"]
+## Weapon sets: a character's frames redone with each weapon, in <root>weapons/<weapon id>/ mirroring <root>.
+## Frey's swords and bows come from adult_mc/source/weapon_sprites.py, Kyle's aura arms from
+## mentor/source/build_weapon_arms.sh. A weapon with no set (Kyle's claw) keeps the plain frames.
+const WEAPON_ROOTS: PackedStringArray = [DERIVED_ROOT, "res://sprites/characters/mentor/", SHIROU_ROOT]
+## Shirou carries both weapons in every frame, so his sets are per pair: <root>weapons/<primary>__<secondary>/
+## (shirou/source/build_weapon_sets.sh). Vanguard Pike + Volatile Flask is his plain art and has no folder.
+const SHIROU_ROOT: String = "res://sprites/characters/shirou/"
+## Frey's weapon glow and attack FX are key pixels that this shader paints along the active element's
+## ramp: deep, mid, pale.
+const ELEMENT_TINT_SHADER: Shader = preload("res://sprites/visuals/element_tint.gdshader")
+const ELEMENT_TINT: Dictionary = {
+	"fire": [Color8(150, 34, 12), Color8(255, 107, 43), Color8(255, 226, 150)],
+	"wind": [Color8(20, 120, 80), Color8(110, 255, 184), Color8(226, 255, 240)],
+	"lightning": [Color8(150, 110, 10), Color8(255, 232, 83), Color8(255, 252, 214)],
+	"ice": [Color8(28, 96, 160), Color8(92, 225, 255), Color8(222, 250, 255)],
+}
 
 ## Characters whose attacks are cut differently from Frey's override this in their visual scene.
 @export var strike_frame: Dictionary = STRIKE_FRAME
@@ -74,6 +89,7 @@ var _q_cd: float = INF # INF until the first tick, so a cooldown already running
 var _ult_left: float = INF
 var _element_frames: Dictionary = {} # element -> SpriteFrames; "" is the plain set
 var _element: String = ""
+var _weapon_set_done: bool = false
 var _last_pos: Vector2 = Vector2.ZERO
 var _pos: Vector2 = Vector2.ZERO
 var _is_player: bool = false
@@ -171,21 +187,60 @@ func _add_element_sets() -> void:
 		return
 	for element in ELEMENTS:
 		var root: String = base + "elements/%s/" % element
-		if not ResourceLoader.exists(root + String(ELEMENT_SETS[base])):
-			continue
-		var copy: SpriteFrames = SpriteFrames.new()
-		copy.remove_animation(&"default")
-		var sheets: Dictionary = {}
-		for anim in frames.get_animation_names():
-			copy.add_animation(anim)
-			copy.set_animation_speed(anim, frames.get_animation_speed(anim))
-			copy.set_animation_loop(anim, frames.get_animation_loop(anim))
-			for i in frames.get_frame_count(anim):
-				copy.add_frame(anim, _element_texture(frames.get_frame_texture(anim, i), base, root, sheets),
-					frames.get_frame_duration(anim, i))
-		_element_frames[element] = copy
+		if ResourceLoader.exists(root + String(ELEMENT_SETS[base])):
+			_element_frames[element] = _copy_frames(frames, base, root, root)
 	if not _element_frames.is_empty():
 		_element_frames[""] = frames
+
+
+## The primary's set draws the sword_* (LMB) slots and the stances, the secondary's the bow_* (RMB) slots;
+## read once the player has its loadout.
+func _add_weapon_set() -> void:
+	var frames: SpriteFrames = _sprite.sprite_frames
+	var dash: AtlasTexture = frames.get_frame_texture(&"dash_s", 0) as AtlasTexture if frames.has_animation(&"dash_s") else null
+	var base: String = ""
+	for root in WEAPON_ROOTS:
+		if dash != null and dash.atlas != null and dash.atlas.resource_path.begins_with(root):
+			base = root
+	if base.is_empty():
+		return
+	var ids: Array = []
+	for weapon in [_body.get("primary_weapon"), _body.get("secondary_weapon")]:
+		ids.append(str(weapon.get("id", "")) if weapon is Dictionary else "")
+	if base == SHIROU_ROOT:
+		var pair: String = base + "weapons/%s__%s/" % ids
+		if not ResourceLoader.exists(pair + "combat/dash_s.png"):
+			return
+		var pair_frames: SpriteFrames = _copy_frames(frames, base, pair, pair)
+		if not _element_frames.is_empty(): # his kit-coloured throw effects, redone over this pair's gear
+			for element in ELEMENTS:
+				var root: String = pair + "elements/%s/" % element
+				_element_frames[element] = _copy_frames(pair_frames, pair, root, root)
+			_element_frames[""] = pair_frames
+		_set_frames(pair_frames)
+		return
+	_set_frames(_copy_frames(frames, base, base + "weapons/%s/" % ids[0], base + "weapons/%s/" % ids[1]))
+	if base == DERIVED_ROOT:
+		var mat: ShaderMaterial = ShaderMaterial.new()
+		mat.shader = ELEMENT_TINT_SHADER
+		_sprite.material = mat
+
+
+## Every animation kept, its frames read from the root's copy of the same sheet where there is one, from the
+## plain sheet otherwise: bow_* animations from bow_root, the rest from sword_root.
+func _copy_frames(frames: SpriteFrames, base: String, sword_root: String, bow_root: String) -> SpriteFrames:
+	var copy: SpriteFrames = SpriteFrames.new()
+	copy.remove_animation(&"default")
+	var sheets: Dictionary = {}
+	for anim in frames.get_animation_names():
+		copy.add_animation(anim)
+		copy.set_animation_speed(anim, frames.get_animation_speed(anim))
+		copy.set_animation_loop(anim, frames.get_animation_loop(anim))
+		var root: String = bow_root if String(anim).begins_with("bow") else sword_root
+		for i in frames.get_frame_count(anim):
+			copy.add_frame(anim, _element_texture(frames.get_frame_texture(anim, i), base, root, sheets),
+				frames.get_frame_duration(anim, i))
+	return copy
 
 
 func _element_texture(texture: Texture2D, base: String, root: String, sheets: Dictionary) -> Texture2D:
@@ -203,15 +258,29 @@ func _element_texture(texture: Texture2D, base: String, root: String, sheets: Di
 	return swapped
 
 
-## Frey's sword and Shirou's throw effects are the ones of the active element.
+## Frey's weapon glow and FX are tinted to the active element; Shirou's throw effects are its own set.
 func _sync_element() -> void:
+	if not _weapon_set_done:
+		_weapon_set_done = true
+		_add_weapon_set()
 	var element: String = str(_body.get("active_element"))
-	if _element_frames.is_empty() or element == _element:
+	if element == _element:
 		return
 	_element = element
-	var frames: SpriteFrames = _element_frames.get(element, _element_frames[""])
-	if _sprite.sprite_frames == frames:
+	var mat: ShaderMaterial = _sprite.material as ShaderMaterial
+	if mat != null and mat.shader == ELEMENT_TINT_SHADER:
+		var ramp: Array = ELEMENT_TINT.get(element, ELEMENT_TINT["fire"])
+		mat.set_shader_parameter("deep", ramp[0])
+		mat.set_shader_parameter("mid", ramp[1])
+		mat.set_shader_parameter("pale", ramp[2])
+	if _element_frames.is_empty():
 		return
+	var frames: SpriteFrames = _element_frames.get(element, _element_frames[""])
+	if _sprite.sprite_frames != frames:
+		_set_frames(frames)
+
+
+func _set_frames(frames: SpriteFrames) -> void:
 	var anim: StringName = _sprite.animation
 	var frame: int = _sprite.frame
 	_sprite.sprite_frames = frames
