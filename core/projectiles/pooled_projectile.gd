@@ -17,6 +17,7 @@ const KIND_SHAPES: Dictionary = {
 @onready var outer_visual: Polygon2D = $OuterVisual
 @onready var core_visual: Polygon2D = $CoreVisual
 @onready var trail_line: Line2D = $TrailLine
+@onready var element_visual: ElementVfx = $ElementVisual
 
 var active: bool = false
 var kind: String = "bolt"
@@ -48,6 +49,7 @@ var pool_ref: Node = null
 
 var _time_alive: float = 0.0
 var _frost_trail_timer: float = 0.0
+var _frost_trail_from: Vector2 = Vector2.ZERO
 var _blast_detonated: bool = false
 var _hit_ids: Dictionary = {}
 var _target_enemy: Node2D = null
@@ -84,6 +86,7 @@ func activate(params: Dictionary) -> void:
 	rotation = direction.angle()
 	_spawn_origin = params.get("origin", global_position)
 	_prev_pos = _spawn_origin
+	_frost_trail_from = _spawn_origin
 	_pending_spawn_sweep = _spawn_origin.distance_squared_to(global_position) > 1.0
 
 	speed = float(params.get("speed", 540.0))
@@ -155,6 +158,21 @@ func _apply_visual_geometry() -> void:
 		trail_line.width = 5.0 if kind == "wave" else (3.0 if is_charged or is_crit else 2.2)
 		trail_line.default_color = Color(outer_visual.color.r, outer_visual.color.g, outer_visual.color.b, 0.62)
 
+	# Elemental shots (Frey's right-click) swap the plain shape for the element's animated sprite.
+	var elemental: bool = ElementVfx.ORB.has(_vfx_look())
+	element_visual.visible = elemental
+	outer_visual.visible = not elemental
+	core_visual.visible = not elemental
+	trail_line.visible = not elemental
+	if elemental:
+		var look: String = _vfx_look()
+		element_visual.setup(look + "_charged" if is_charged and ElementVfx.ORB.has(look + "_charged") else look)
+
+
+## Fire shots fly as a burning arrow (Frey's bow), not the ult's fireball.
+func _vfx_look() -> String:
+	return "fire_arrow" if element_type == "fire" else element_type
+
 
 func apply_prism_refraction(extra_dmg_mult: float = 1.45, extra_size_mult: float = 1.50, extra_splits: int = 1) -> void:
 	if not active or prism_passed:
@@ -225,7 +243,8 @@ func _physics_process(delta: float) -> void:
 		_frost_trail_timer -= delta
 		if _frost_trail_timer <= 0.0:
 			_frost_trail_timer = 0.11
-			KitVfx.spawn_frost_trail_patch(get_parent(), global_position, 32.0 * clampf(size_scale, 0.85, 2.0), 0.42, 2.5)
+			KitVfx.spawn_frost_trail_patch(get_parent(), _frost_trail_from, global_position, 32.0 * clampf(size_scale, 0.85, 2.0), 0.42, 2.5)
+			_frost_trail_from = global_position
 	_time_alive += delta
 	if _time_alive >= lifetime:
 		deactivate()
@@ -338,7 +357,10 @@ func _on_body_entered(body: Node2D) -> void:
 		body.take_damage(final_damage)
 
 	# Frey Fire / Ice circular AoE blast on first hit!
-	if not _blast_detonated and aoe_blast_radius > 0.0 and not aoe_blast_type.is_empty():
+	var blasts: bool = not _blast_detonated and aoe_blast_radius > 0.0 and not aoe_blast_type.is_empty()
+	if not blasts:
+		ElementVfx.spawn_hit(get_parent(), body.global_position, _vfx_look(), direction.angle())
+	if blasts:
 		_blast_detonated = true
 		_detonate_circular_element_blast(body, final_damage)
 
@@ -393,12 +415,8 @@ func _detonate_circular_element_blast(primary_body: Node2D, hit_damage: float) -
 		center = primary_body.get_hurt_center_global()
 	elif is_instance_valid(primary_body):
 		center = primary_body.global_position
-	var blast_col: Color = Color("#ff6b2b")
-	if aoe_blast_type == "ice":
-		blast_col = Color("#5ce1ff")
-	elif aoe_blast_type == "lightning":
-		blast_col = Color("#ffe853")
-	KitVfx.spawn_circular_blast(get_parent(), center, aoe_blast_radius, blast_col)
+	var blast_look: String = ("fire_arrow_charged" if is_charged else "fire_arrow") if aoe_blast_type == "fire" else aoe_blast_type
+	ElementVfx.spawn_hit(get_parent(), center, blast_look, direction.angle(), aoe_blast_radius)
 
 	var r_sq: float = aoe_blast_radius * aoe_blast_radius
 	var splash_dmg: float = hit_damage * (0.75 if aoe_blast_type == "fire" else (0.55 if aoe_blast_type == "ice" else 0.40))

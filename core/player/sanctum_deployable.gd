@@ -17,9 +17,8 @@ var owner_player: Node2D = null
 var _elapsed: float = 0.0
 var _tick_timer: float = 0.08
 var _turret_timer: float = 0.35
-var _ring_line: Line2D
-var _fill_poly: Polygon2D
 var _warm_light: PointLight2D
+var _tornado_burst: bool = false
 
 
 static func create_radial_light_texture(size: int = 256) -> GradientTexture2D:
@@ -55,27 +54,16 @@ func _ready() -> void:
 	col.shape = shape
 	add_child(col)
 
-	var pts := PackedVector2Array()
-	for i in range(24):
-		pts.append(Vector2.from_angle(TAU * float(i) / 24.0) * radius)
+	# Shirou's kits are drawn as their slot's element (Fire / Ice / Wind / Lightning), see FormulaVfx.ELEMENT_OF.
+	# The ice burst and the wind blast reach past / short of the zone itself, as their damage does.
+	FormulaVfx.attach(self, deploy_type, radius * (1.15 if deploy_type == "flare" else (0.85 if deploy_type == "shrapnel" else 1.0)), is_charged)
 
-	var base_col: Color = _get_formula_color()
-	var mat := CanvasItemMaterial.new()
-	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-
-	_fill_poly = Polygon2D.new()
-	_fill_poly.material = mat
-	_fill_poly.polygon = pts
-	_fill_poly.color = Color(base_col.r, base_col.g, base_col.b, 0.24)
-	add_child(_fill_poly)
-
-	_ring_line = Line2D.new()
-	_ring_line.material = mat
-	_ring_line.points = pts
-	_ring_line.closed = true
-	_ring_line.width = 3.2
-	_ring_line.default_color = Color(base_col.r, base_col.g, base_col.b, 0.92)
-	add_child(_ring_line)
+	# The landing hits the camera; a full charge lands far harder.
+	var feel: Node = get_node_or_null("/root/CombatFeel")
+	if feel != null:
+		feel.shake_radial(6.5 if is_charged else 2.4, 0.2 if is_charged else 0.1)
+		if is_charged:
+			feel.hitstop_light()
 
 	# Shirou Passive: Attach a warm PointLight2D to illuminate Fog of War
 	_warm_light = PointLight2D.new()
@@ -93,37 +81,24 @@ func _ready() -> void:
 		if not skip_initial_detonation:
 			call_deferred("_detonate_phosphor_flare")
 	elif deploy_type == "shrapnel":
-		duration = 0.45
+		duration = 1.3 if is_charged else 0.45 # long enough for the charged tornado to blow itself out
 		if not skip_initial_detonation:
 			call_deferred("_detonate_shrapnel_canister")
 
 
-func _get_formula_color() -> Color:
-	match deploy_type:
-		"acid", "flask":
-			return Color("#6be85a")
-		"flare":
-			return Color("#ffd24c")
-		"shrapnel":
-			return Color("#e0a85c")
-		_: # "ward"
-			return Color("#4ce8b4")
-
-
 func _get_light_color() -> Color:
 	match deploy_type:
-		"acid", "flask":
-			return Color(0.68, 1.0, 0.62, 1.0)
-		"flare":
-			return Color(1.0, 0.92, 0.60, 1.0)
-		"shrapnel":
-			return Color(1.0, 0.78, 0.45, 1.0)
-		_:
-			return Color(0.72, 1.0, 0.86, 1.0)
+		"acid", "flask": # fire
+			return Color(1.0, 0.62, 0.32, 1.0)
+		"flare": # ice
+			return Color(0.62, 0.88, 1.0, 1.0)
+		"shrapnel": # wind
+			return Color(0.62, 1.0, 0.80, 1.0)
+		_: # lightning
+			return Color(1.0, 0.92, 0.50, 1.0)
 
 
 func _detonate_phosphor_flare() -> void:
-	KitVfx.spawn_circular_blast(get_parent(), global_position, radius * 1.15, Color("#ffd24c"))
 	var r_sq: float = (radius * 1.15) * (radius * 1.15)
 	for n in get_tree().get_nodes_in_group("enemies"):
 		var e := n as Node2D
@@ -134,14 +109,12 @@ func _detonate_phosphor_flare() -> void:
 			var push: Vector2 = (e.global_position - global_position).normalized()
 			if e is EnemyBase:
 				e.take_damage(tick_damage * 1.85, push, 340.0, is_charged)
-				if not e.is_boss:
-					e.apply_stun(0.55)
+				e.apply_freeze(0.9 if is_charged else 0.6) # the ice burst freezes; bosses only get frost-slowed
 			elif e.has_method("take_damage"):
 				e.take_damage(tick_damage * 1.85)
 
 
 func _detonate_shrapnel_canister() -> void:
-	KitVfx.spawn_circular_blast(get_parent(), global_position, radius * 0.85, Color("#e0a85c"))
 	var pool := PlayerProjectilePool.get_or_create(get_tree())
 	if pool == null:
 		return
@@ -168,7 +141,8 @@ func _detonate_shrapnel_canister() -> void:
 		"lifetime": 1.35,
 		"is_charged": is_charged,
 		"is_crit": is_charged,
-		"color": Color("#e0a85c"),
+		"color": Color("#6effb8"),
+		"element_type": "wind", # flies as Frey's wind crescent art
 		"owner_player": owner_player,
 	}
 	pool.spawn_radial_burst(global_position, count, params, randf() * TAU)
@@ -180,10 +154,9 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
-	var pulse: float = 0.5 + 0.5 * sin(_elapsed * 5.0)
-	_ring_line.width = 2.6 + 1.0 * pulse
-	if duration - _elapsed < 0.8:
-		var fade: float = clampf((duration - _elapsed) / 0.8, 0.0, 1.0)
+	var fade_time: float = minf(0.8, duration * 0.35) # short bursts keep their art bright until the end
+	if duration - _elapsed < fade_time:
+		var fade: float = clampf((duration - _elapsed) / fade_time, 0.0, 1.0)
 		modulate.a = fade
 		_warm_light.energy = (1.45 if deploy_type == "flare" else 1.15) * fade
 
@@ -192,6 +165,15 @@ func _physics_process(delta: float) -> void:
 		if _tick_timer <= 0.0:
 			_tick_timer = 0.45
 			_apply_acid_pool_tick()
+	elif deploy_type == "shrapnel" and is_charged:
+		# Charged wind is a tornado: it drags foes in while it spins, then blows apart in a second volley of blades.
+		_pull_into_tornado(delta)
+		if not _tornado_burst and _elapsed >= duration - 0.3:
+			_tornado_burst = true
+			_detonate_shrapnel_canister()
+			var feel: Node = get_node_or_null("/root/CombatFeel")
+			if feel != null:
+				feel.shake_radial(5.0, 0.16)
 	elif deploy_type == "ward":
 		_turret_timer -= delta
 		if _turret_timer <= 0.0:
@@ -216,6 +198,22 @@ func _apply_acid_pool_tick() -> void:
 			owner_player.add_ult_energy(1.0)
 
 
+func _pull_into_tornado(delta: float) -> void:
+	var reach: float = radius * 1.4
+	for n in get_tree().get_nodes_in_group("enemies"):
+		var e := n as EnemyBase
+		if e == null or not is_instance_valid(e) or e.is_boss or e.get("_is_dead") == true:
+			continue
+		var to_eye: Vector2 = global_position - e.global_position
+		var d: float = to_eye.length()
+		if d > reach or d < 8.0:
+			continue
+		var dir: Vector2 = to_eye / d
+		# Drawn in and swirled round, harder near the eye.
+		var pull: Vector2 = (dir + dir.orthogonal() * 0.8) * 1100.0 * delta * (1.0 - 0.5 * d / reach)
+		e._knockback_velocity = (e._knockback_velocity + pull).limit_length(260.0)
+
+
 func _fire_ward_turret() -> void:
 	var pool := PlayerProjectilePool.get_or_create(get_tree())
 	if pool == null:
@@ -236,7 +234,8 @@ func _fire_ward_turret() -> void:
 		"ricochet_left": int(fx.get_ricochet_count()) if fx != null else 0,
 		"homing_turn_speed": 6.5 if (fx != null and fx.has_b("twin_bolt_runes")) else 0.0,
 		"lifetime": 1.4,
-		"color": Color("#4ce8b4"),
+		"color": Color("#ffe853"),
+		"element_type": "lightning", # flies as Frey's lightning orb art
 		"owner_player": owner_player,
 	}
 	pool.spawn_volley(global_position, dir, count, 12.0, params)

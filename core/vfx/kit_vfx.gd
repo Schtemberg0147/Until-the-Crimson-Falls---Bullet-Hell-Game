@@ -81,32 +81,45 @@ static func spawn_circular_blast(parent: Node, center: Vector2, radius: float, c
 	tw.chain().tween_callback(node.queue_free)
 
 
-static func spawn_frost_trail_patch(parent: Node, world_pos: Vector2, radius: float = 34.0, slow_pct: float = 0.42, duration: float = 2.6) -> void:
+## One straight piece of frost trail from from_pos to world_pos; pieces laid end to end form a single line.
+static func spawn_frost_trail_patch(parent: Node, from_pos: Vector2, world_pos: Vector2, width: float = 34.0, slow_pct: float = 0.42, duration: float = 2.6) -> void:
 	if parent == null:
 		return
+	var span: Vector2 = world_pos - from_pos
 	var patch := Area2D.new()
-	patch.global_position = world_pos
+	patch.global_position = from_pos + span * 0.5
+	patch.rotation = span.angle()
 	patch.z_index = -1
 	patch.collision_layer = 0
 	patch.collision_mask = 4 # Layer 3 enemies
 	patch.monitorable = false
 
+	var half := Vector2(maxf(span.length(), 1.0), width) * 0.5
 	var col := CollisionShape2D.new()
-	var shape := CircleShape2D.new()
-	shape.radius = radius
+	var shape := RectangleShape2D.new()
+	shape.size = half * 2.0
 	col.shape = shape
 	patch.add_child(col)
 
+	# Drawn as a thin frozen streak with ice splinters; the slow area keeps its full width.
 	var mat := CanvasItemMaterial.new()
 	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	var poly := Polygon2D.new()
-	poly.material = mat
-	poly.color = Color(0.36, 0.88, 1.0, 0.30)
-	var pts := PackedVector2Array()
-	for i in range(12):
-		pts.append(Vector2.from_angle(TAU * float(i) / 12.0) * radius)
-	poly.polygon = pts
-	patch.add_child(poly)
+	for layer in [[3.0, Color(0.45, 0.85, 1.0, 0.55)], [1.2, Color(0.9, 0.98, 1.0, 0.85)]]:
+		var streak := Line2D.new()
+		streak.material = mat
+		streak.points = PackedVector2Array([Vector2(-half.x, 0.0), Vector2(half.x, 0.0)])
+		streak.width = layer[0]
+		streak.default_color = layer[1]
+		patch.add_child(streak)
+	for i in range(int(clampf(half.x / 10.0, 1.0, 4.0))):
+		var shard := Polygon2D.new()
+		shard.material = mat
+		shard.color = Color(0.72, 0.95, 1.0, 0.8)
+		var s: float = randf_range(2.5, 5.0)
+		shard.polygon = PackedVector2Array([Vector2(-s, 0.0), Vector2(0.0, -s * 0.35), Vector2(s, 0.0), Vector2(0.0, s * 0.35)])
+		shard.position = Vector2(randf_range(-half.x, half.x), randf_range(-4.0, 4.0))
+		shard.rotation = randf_range(-0.9, 0.9)
+		patch.add_child(shard)
 
 	patch.body_entered.connect(func(body: Node2D) -> void:
 		if is_instance_valid(body):

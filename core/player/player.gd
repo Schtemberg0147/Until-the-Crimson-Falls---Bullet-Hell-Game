@@ -299,6 +299,7 @@ var _custom_body_visual: Node2D = null
 var _custom_body_sprite: AnimatedSprite2D = null
 var _custom_sword_visual: Node2D = null
 var _custom_sword_sprite: Sprite2D = null
+var _blade_aura: Sprite2D = null # Frey's element sheath on the sword while she swings
 var _custom_bow_visual: Node2D = null
 var _custom_bow_sprite: Sprite2D = null
 
@@ -1126,6 +1127,10 @@ func _start_dash() -> void:
 		_dash_speed = 720.0
 		_dash_timer = 0.16
 		_spawn_veil_rune()
+		if character_id == "frey":
+			ElementVfx.spawn_dash(_get_projectiles_parent(), global_position, global_position + _dash_dir * _dash_speed * _dash_timer, active_kit_id)
+			if active_kit_id == "fire":
+				ElementVfx.attach_fire_spin(self, _dash_timer + 0.1)
 		if character_id == "frey" and (get_upgrade_rank("eclipse_step") > 0 or signature_awakened):
 			tackle_collision.disabled = false
 
@@ -1166,12 +1171,35 @@ func _spawn_dash_afterimage() -> void:
 	if fx_parent == null or not is_instance_valid(body_visual):
 		return
 
-	var ghost := Polygon2D.new()
-	ghost.global_position = global_position
-	ghost.polygon = body_visual.polygon
-	ghost.color = Color(0.68, 0.35, 1.0, 0.55) if character_id == "frey" else Color(1.0, 0.72, 0.35, 0.55)
+	# Frey's ghost takes the active element's colour.
+	var col: Color = get_active_kit_data().get("accent_color", Color(0.68, 0.35, 1.0)) if character_id == "frey" else Color(1.0, 0.72, 0.35)
+	col.a = 0.55
+	var ghost: Node2D
+	var spr: AnimatedSprite2D = _custom_body_visual.get_node_or_null("Sprite") as AnimatedSprite2D if is_instance_valid(_custom_body_visual) else null
+	if spr != null and spr.sprite_frames != null:
+		# A glowing copy of the character's current frame instead of the placeholder box.
+		var s := Sprite2D.new()
+		s.texture = spr.sprite_frames.get_frame_texture(spr.animation, spr.frame)
+		s.centered = spr.centered
+		s.offset = spr.offset
+		s.flip_h = spr.flip_h
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var glow := CanvasItemMaterial.new()
+		glow.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		s.material = glow
+		s.modulate = col
+		ghost = s
+	else:
+		var poly := Polygon2D.new()
+		poly.polygon = body_visual.polygon
+		poly.color = col
+		ghost = poly
 	ghost.z_index = -1
 	fx_parent.add_child(ghost)
+	if ghost is Sprite2D:
+		ghost.global_transform = spr.global_transform
+	else:
+		ghost.global_position = global_position
 
 	var tw := ghost.create_tween()
 	tw.tween_property(ghost, "modulate:a", 0.0, 0.22)
@@ -1748,6 +1776,8 @@ func _handle_combat_input(delta: float) -> void:
 				charge_bar.modulate = Color("#ffd95a") if ratio >= 1.0 else Color(0.75, 0.65, 1.0, 0.9)
 
 			_get_active_bow_node().position = _default_bow_pos - Vector2(8.0 * ratio, 0.0)
+			if character_id == "shirou":
+				FormulaVfx.charge_aura(self, active_kit_id, ratio)
 
 			if ratio >= 1.0 and not _charge_ready_flashed:
 				_charge_ready_flashed = true
@@ -1767,6 +1797,7 @@ func _cancel_charge() -> void:
 	_melee_charge_time = 0.0
 	_ranged_charge_time = 0.0
 	_charge_ready_flashed = false
+	FormulaVfx.clear_aura(self)
 	if is_instance_valid(charge_bar):
 		charge_bar.visible = false
 		charge_bar.value = 0.0
@@ -1826,6 +1857,7 @@ func _cancel_active_swing() -> void:
 
 
 func _update_swing_phase(delta: float) -> void:
+	_update_blade_aura()
 	if _swing_phase == SwingPhase.ANTICIPATION:
 		_swing_phase_timer -= delta
 		if _swing_phase_timer <= 0.0:
@@ -1837,6 +1869,20 @@ func _update_swing_phase(delta: float) -> void:
 		if _swing_phase_timer <= 0.0:
 			_swing_phase = SwingPhase.NONE
 			_is_attacking = false
+
+
+## Frey's sword is drawn into her body art, so the active element shows as a sheath riding the swing.
+func _update_blade_aura() -> void:
+	var show: bool = character_id == "frey" and _swing_phase != SwingPhase.NONE and ElementVfx.BLADE.has(active_kit_id)
+	if show and not is_instance_valid(_blade_aura):
+		_blade_aura = ElementVfx.make_blade_sprite()
+		_blade_aura.position = Vector2(36.0, 0.0) # over the blade, where WeaponVisual sits
+		weapon_pivot.add_child(_blade_aura)
+	if is_instance_valid(_blade_aura):
+		_blade_aura.visible = show
+		if show:
+			_blade_aura.texture = ElementVfx.BLADE[active_kit_id]
+			_blade_aura.frame = int(Time.get_ticks_msec() / 70) % ElementVfx.BLADE_FRAMES
 
 
 func _start_swing(is_heavy: bool = false) -> void:
@@ -1925,26 +1971,31 @@ func _execute_swing_active_snap() -> void:
 	var slash_color: Color = _pending_swing_color
 
 	slash_area.scale = Vector2.ONE * total_scale
+	# Frey's element swings leave the element's own crescent instead of the plain slash and smear.
+	var element_slash: bool = character_id == "frey" and ElementVfx.SLASH.has(active_kit_id)
 	slash_visual.color = slash_color
 	slash_visual.scale.y = -float(_swing_dir)
-	slash_visual.visible = true
+	slash_visual.visible = not element_slash
 	slash_collision.set_deferred("disabled", false)
 	if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
 		_custom_sword_visual.visible = true
 
 	# Instant 1-frame snap smear aligned to aim angle (character-themed & Unshaded)
 	var el_tint: Color = get_active_kit_data().get("accent_color", Color.WHITE)
-	SlashSmear.spawn(
-		_get_projectiles_parent(),
-		global_position,
-		_aim_angle,
-		character_id,
-		_swing_dir,
-		total_scale,
-		is_heavy,
-		is_vengeful,
-		el_tint
-	)
+	if element_slash:
+		ElementVfx.spawn_slash(_get_projectiles_parent(), global_position, _aim_angle, active_kit_id, _swing_dir, total_scale * (1.25 if is_heavy else 1.0))
+	else:
+		SlashSmear.spawn(
+			_get_projectiles_parent(),
+			global_position,
+			_aim_angle,
+			character_id,
+			_swing_dir,
+			total_scale,
+			is_heavy,
+			is_vengeful,
+			el_tint
+		)
 	_apply_body_squash(Vector2(1.08, 0.94), 0.08)
 
 	# Layered swing SFX
@@ -2117,6 +2168,12 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 		var audio_kit: Node = get_node_or_null("/root/AudioManager")
 		if audio_kit != null and audio_kit.has_method("play"):
 			audio_kit.play("sfx_aura_cast" if active_kit_id == "ward" else "sfx_flask_shatter")
+		if is_charged: # a full-charge throw kicks back like the charged bow shot
+			_recoil_velocity = -aim_dir * 120.0
+			_apply_body_squash(Vector2(0.9, 1.08), 0.1)
+			var feel_kit: Node = get_node_or_null("/root/CombatFeel")
+			if feel_kit != null and feel_kit.has_method("shake_directional"):
+				feel_kit.shake_directional(-aim_dir, 4.0, 0.1)
 		_ranged_cooldown = (0.68 if is_charged else 0.82) / maxf(attack_speed * w_spd_mult, 0.1)
 		return
 
@@ -2303,7 +2360,15 @@ func _deploy_sanctum_kit(target_pos: Vector2, is_charged: bool, vengeful_mult: f
 	deploy.is_charged = is_charged
 	deploy.tick_damage = attack_damage * float(secondary_weapon.get("damage_mult", 0.65)) * (1.35 if is_charged else 1.0) * (1.25 if has_pike else 1.0) * vengeful_mult
 	deploy.owner_player = self
-	fx_parent.add_child(deploy)
+	# The formula only takes effect where the thrown flask lands. A full charge is thrown from overhead
+	# and bursts in its element as it leaves his hand.
+	var land := func() -> void:
+		if is_instance_valid(fx_parent):
+			fx_parent.add_child(deploy)
+	var hand: Vector2 = global_position + Vector2(0.0, -40.0 if is_charged else -22.0)
+	if is_charged:
+		ElementVfx.spawn_hit(fx_parent, hand, FormulaVfx.key_of(formula), (deploy.global_position - hand).angle(), 26.0)
+	FormulaVfx.throw(fx_parent, hand, deploy.global_position, formula, is_charged, land)
 
 
 func _on_kyle_aura_hit() -> void:
@@ -2382,6 +2447,8 @@ func _on_slash_area_body_entered(body: Node2D) -> void:
 
 	print("[Player] Slash hit enemy '%s' for %.1f damage" % [body.name, _current_swing_damage])
 	_flash_hit()
+	if character_id == "frey":
+		ElementVfx.spawn_hit(_get_projectiles_parent(), body.global_position, "fire_arrow" if _current_swing_element == "fire" else _current_swing_element, _aim_angle, 26.0)
 
 	body.set_meta("last_hit_by", "player")
 	var kb_dir: Vector2 = (body.global_position - global_position).normalized()
