@@ -17,6 +17,16 @@ const ORB := {
 	# Shirou's kit shots (vfx/source/build_formulas.py): brass needles and homing ward bolts.
 	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_orb.png"),
 	"ward": preload("res://sprites/vfx/formulas/ward_orb.png"),
+	# Kyle's projections (vfx/source/build_kyle_vfx.py), one per aura form, plus full charges:
+	# Rend claw wave, Bulwark aura wall, Breaker rail lance, Overdrive vortex bolt.
+	"kyle_rend": preload("res://sprites/vfx/kyle/kyle_rend_orb.png"),
+	"kyle_rend_charged": preload("res://sprites/vfx/kyle/kyle_rend_charged_orb.png"),
+	"kyle_bulwark": preload("res://sprites/vfx/kyle/kyle_bulwark_orb.png"),
+	"kyle_bulwark_charged": preload("res://sprites/vfx/kyle/kyle_bulwark_charged_orb.png"),
+	"kyle_breaker": preload("res://sprites/vfx/kyle/kyle_breaker_orb.png"),
+	"kyle_breaker_charged": preload("res://sprites/vfx/kyle/kyle_breaker_charged_orb.png"),
+	"kyle_vortex": preload("res://sprites/vfx/kyle/kyle_vortex_orb.png"),
+	"kyle_vortex_charged": preload("res://sprites/vfx/kyle/kyle_vortex_charged_orb.png"),
 }
 const HIT := {
 	"fire": preload("res://sprites/vfx/elements/fire_hit.png"),
@@ -30,6 +40,16 @@ const HIT := {
 	"flare": preload("res://sprites/vfx/formulas/flare_hit.png"),
 	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_hit.png"),
 	"ward": preload("res://sprites/vfx/formulas/ward_hit.png"),
+	# Kyle: claw marks torn across the target; his projections land with the same rake.
+	"kyle_hit": preload("res://sprites/vfx/kyle/kyle_hit.png"),
+	"kyle_hit_charged": preload("res://sprites/vfx/kyle/kyle_hit_charged.png"),
+	"kyle_bulwark_slam": preload("res://sprites/vfx/kyle/kyle_bulwark_slam.png"), # Bulwark's palm-slam shockwave
+	"shirou_hit": preload("res://sprites/vfx/shirou/shirou_hit.png"), # spear puncture star
+	"shirou_hit_charged": preload("res://sprites/vfx/shirou/shirou_hit_charged.png"),
+	"kyle_rend": preload("res://sprites/vfx/kyle/kyle_hit.png"),
+	"kyle_bulwark": preload("res://sprites/vfx/kyle/kyle_hit.png"),
+	"kyle_breaker": preload("res://sprites/vfx/kyle/kyle_hit.png"),
+	"kyle_vortex": preload("res://sprites/vfx/kyle/kyle_hit.png"),
 }
 ## Frey's dash trails, drawn along +x over DASH_LENGTH sheet pixels from the start of the dash to its end.
 const DASH := {
@@ -54,6 +74,12 @@ const SLASH := {
 	"ice": preload("res://sprites/vfx/elements/ice_slash.png"),
 	"wind": preload("res://sprites/vfx/elements/wind_slash.png"),
 	"lightning": preload("res://sprites/vfx/elements/lightning_slash.png"),
+	"kyle": preload("res://sprites/vfx/kyle/kyle_slash.png"), # Kyle's three-claw rake
+	"kyle_heavy": preload("res://sprites/vfx/kyle/kyle_slam.png"), # his charged four-claw cleave
+	# Shirou's spear (vfx/source/build_shirou_vfx.py): thrust and sweep alternate, a drill lance when charged.
+	"shirou_thrust": preload("res://sprites/vfx/shirou/shirou_thrust.png"),
+	"shirou_sweep": preload("res://sprites/vfx/shirou/shirou_sweep.png"),
+	"shirou_heavy": preload("res://sprites/vfx/shirou/shirou_drive.png"),
 }
 const BLADE_FRAMES := 6
 const SLASH_FRAMES := 6
@@ -63,10 +89,15 @@ const HIT_FRAMES := 8
 ## Lightning flickers fastest, ice holds steadiest.
 const FPS := {"fire": 14.0, "ice": 10.0, "wind": 16.0, "lightning": 20.0, "fire_arrow": 16.0, "fire_arrow_charged": 12.0,
 		"ice_charged": 10.0, "wind_charged": 16.0, "lightning_charged": 20.0,
-		"acid": 12.0, "flare": 16.0, "shrapnel": 18.0, "ward": 12.0}
+		"acid": 12.0, "flare": 16.0, "shrapnel": 18.0, "ward": 12.0,
+		"kyle_rend": 16.0, "kyle_rend_charged": 14.0, "kyle_bulwark": 12.0, "kyle_bulwark_charged": 11.0,
+		"kyle_breaker": 18.0, "kyle_breaker_charged": 16.0, "kyle_vortex": 20.0, "kyle_vortex_charged": 18.0,
+		"kyle_hit": 16.0, "kyle_hit_charged": 14.0, "kyle_bulwark_slam": 14.0, "shirou_hit": 18.0, "shirou_hit_charged": 15.0}
 ## How far each hit burst reaches in sheet pixels, so it can be scaled to a blast radius.
 const HIT_REACH := {"fire": 55.0, "ice": 42.0, "wind": 40.0, "lightning": 42.0, "fire_arrow": 42.0, "fire_arrow_charged": 56.0,
-		"acid": 40.0, "flare": 42.0, "shrapnel": 43.0, "ward": 43.0}
+		"acid": 40.0, "flare": 42.0, "shrapnel": 43.0, "ward": 43.0,
+		"kyle_hit": 40.0, "kyle_hit_charged": 56.0, "kyle_bulwark_slam": 56.0, "shirou_hit": 40.0, "shirou_hit_charged": 56.0,
+		"kyle_rend": 40.0, "kyle_bulwark": 40.0, "kyle_breaker": 40.0, "kyle_vortex": 40.0}
 
 var _fps: float = 14.0
 var _t: float = 0.0
@@ -122,7 +153,7 @@ class _HitPool:
 		sp.frame = 0
 		sp.scale = Vector2.ONE * (radius / float(ElementVfx.HIT_REACH[element])) if radius > 0.0 else Vector2.ONE
 		sp.global_position = pos
-		sp.rotation = angle if element in ["ice", "wind", "fire_arrow"] else 0.0
+		sp.rotation = angle if element in ["ice", "wind", "fire_arrow", "kyle_hit", "kyle_hit_charged", "kyle_rend", "kyle_bulwark", "kyle_breaker", "kyle_vortex", "shirou_hit", "shirou_hit_charged"] else 0.0
 		sp.visible = true
 		chosen["active"] = true
 		chosen["t"] = 0.0
