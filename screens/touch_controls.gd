@@ -3,7 +3,9 @@ extends CanvasLayer
 const PREFS = preload("res://screens/screen_preferences.gd")
 const GOTHIC = preload("res://screens/gothic_ui.gd")
 const COMBAT = preload("res://screens/combat_visuals.gd")
+const DISPLAY: Font = preload("res://screens/assets/fonts/display_serif.ttf")
 const SANS: Font = preload("res://screens/assets/fonts/ui_sans.ttf")
+const SANS_BOLD: Font = preload("res://screens/assets/fonts/ui_sans_bold.ttf")
 const WEAPON_DIR := "res://screens/assets/menu/characters/weapons/"
 
 const PANEL := Color("#0E121A")
@@ -80,6 +82,7 @@ var _pause_rect: Rect2 = Rect2()
 var _pause_finger: int = -1
 var _aim_drag_button_id: String = ""
 var _aim_clear_frames: int = 0
+var _display_bold: FontVariation
 
 
 func setup(player: Node, pause_callback: Callable) -> void:
@@ -92,6 +95,9 @@ func setup(player: Node, pause_callback: Callable) -> void:
 func _ready() -> void:
 	layer = 12
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_display_bold = FontVariation.new()
+	_display_bold.base_font = DISPLAY
+	_display_bold.variation_opentype = {&"wght": 650}
 	add_to_group("touch_controls_listener")
 
 	_canvas = Control.new()
@@ -654,10 +660,10 @@ func _draw_joystick() -> void:
 			c + d * (r - 3.6 * s) - perp * (5.2 * s),
 		])
 		_canvas.draw_colored_polygon(gem, GEM_CYAN if active else GEM_TEAL)
-		# Cardinal compass letter inside the ring
+		# Cardinal compass letter inside the ring (Cinzel SemiBold)
 		var lbl_pos := c + d * (r - 22.5 * s) + Vector2(0.0, 4.0 * s)
 		_draw_centered_text(String(card["label"]), lbl_pos, letter_font_sz,
-			Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.92 if active else 0.72))
+			Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.92 if active else 0.72), _display_bold)
 
 	# 6. Luminous cyan-rimmed glassy thumb knob
 	var knob_pos := c + _joy_vector * (r - _joy_knob_radius * 0.58)
@@ -748,7 +754,7 @@ func _draw_circle_button(id: String, icon_tex: Texture2D, skill_idx: int, locked
 	# "READY" indicator above available skill buttons (matching desktop upper row)
 	if skill_idx >= 0 and ready:
 		var ready_color := READY_GOLD.lerp(Color.WHITE, 0.25 + 0.15 * pulse)
-		_draw_centered_text("READY", Vector2(center.x, center.y - r - 4.5 * _scale), maxi(9, roundi(10.0 * _scale)), ready_color)
+		_draw_centered_text("READY", Vector2(center.x, center.y - r - 4.5 * _scale), maxi(9, roundi(10.0 * _scale)), ready_color, SANS_BOLD)
 
 	# Weapon or skill icon centered inside the circle
 	if icon_tex != null:
@@ -763,7 +769,7 @@ func _draw_circle_button(id: String, icon_tex: Texture2D, skill_idx: int, locked
 			Color.WHITE if ready else Color(0.42, 0.41, 0.44, 0.72))
 		if not cd_label.is_empty() and (is_ult or not ready or locked):
 			_canvas.draw_circle(center - Vector2(0.0, 2.0 * _scale), visual_r * 0.46, Color(0.04, 0.05, 0.08, 0.72))
-			_draw_centered_text(cd_label, center + Vector2(0.0, 3.0 * _scale), maxi(11, roundi(13.0 * _scale)), READY_GOLD if ready else INK)
+			_draw_centered_text(cd_label, center + Vector2(0.0, 3.0 * _scale), maxi(11, roundi(13.0 * _scale)), READY_GOLD if ready else INK, SANS_BOLD)
 
 	# Dark beveled nameplate pill anchored to the bottom lip of the circle (matching desktop)
 	var label_text := String(btn["label"])
@@ -775,7 +781,7 @@ func _draw_circle_button(id: String, icon_tex: Texture2D, skill_idx: int, locked
 	var pill_rim := GOLD if (pressed or (skill_idx >= 0 and ready)) else BRASS.darkened(0.22)
 	_outline(pill_poly, pill_rim, 1.1 * _scale)
 	var label_col := READY_GOLD if pressed else (INK if (icon_tex != null or ready) else Color("#D6CFC2"))
-	_draw_centered_text(label_text, Vector2(center.x, pill_rect.position.y + pill_h - 4.0 * _scale), maxi(9, roundi(10.5 * _scale)), label_col)
+	_draw_centered_text(label_text, Vector2(center.x, pill_rect.position.y + pill_h - 4.0 * _scale), maxi(9, roundi(10.5 * _scale)), label_col, SANS_BOLD)
 
 	# Drag-to-aim directional indicator around button
 	if pressed and bool(btn["drag_aim"]) and drag_vec.length() >= AIM_DRAG_DEADZONE:
@@ -814,7 +820,7 @@ func _draw_kit_bar() -> void:
 			icon_tint.a = 1.0 if active else 0.90
 			COMBAT.draw_icon(_canvas, icon_tex, icon_rect, icon_tint)
 		var name_col := slot_col.lerp(INK, 0.45) if active else Color("#D6CFC2")
-		_draw_centered_text(slot_name, Vector2(relic.get_center().x, relic.end.y + 17.5 * _scale), maxi(10, roundi(12.5 * _scale)), name_col)
+		_draw_centered_text(slot_name, Vector2(relic.get_center().x, relic.end.y + 17.5 * _scale), maxi(10, roundi(12.5 * _scale)), name_col, SANS_BOLD if active else SANS)
 
 
 func _draw_vintage_kit_pedestal() -> void:
@@ -929,11 +935,12 @@ func _draw_pause_button() -> void:
 	_canvas.draw_rect(Rect2(cx + gap, cy - bar_h * 0.5, bar_w, bar_h), col)
 
 
-func _draw_centered_text(text: String, center_baseline: Vector2, font_size: int, color: Color) -> void:
+func _draw_centered_text(text: String, center_baseline: Vector2, font_size: int, color: Color, font: Font = SANS) -> void:
 	var w := 120.0 * _scale
 	var pos := Vector2(center_baseline.x - w * 0.5, center_baseline.y)
-	_canvas.draw_string_outline(SANS, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, 3, Color(0.02, 0.03, 0.05, 0.96))
-	_canvas.draw_string(SANS, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, color)
+	var outline_sz := 2 if font_size <= 12 else 3
+	_canvas.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, outline_sz, Color(0.02, 0.03, 0.05, 0.96))
+	_canvas.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, color)
 
 
 func _bevel(rect: Rect2, cut: float) -> PackedVector2Array:

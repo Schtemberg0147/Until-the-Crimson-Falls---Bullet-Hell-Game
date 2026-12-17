@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const DISPLAY: Font = preload("res://screens/assets/fonts/display_serif.ttf")
 const SANS: Font = preload("res://screens/assets/fonts/ui_sans.ttf")
+const SANS_BOLD: Font = preload("res://screens/assets/fonts/ui_sans_bold.ttf")
 const GOTHIC = preload("res://screens/gothic_ui.gd")
 const PREFS = preload("res://screens/screen_preferences.gd")
 const RUN_OVERLAYS = preload("res://screens/run_overlays.gd")
@@ -94,10 +95,19 @@ var _counters_refresh_timer: float = 0.0
 var _mobile_layout: bool = false
 var _overlays: Node = null
 var _touch_controls: Node = null
+var _display_bold: FontVariation
+var _sans_bold_tnum: FontVariation
 
 
 func _ready() -> void:
 	set_process(false)
+	_display_bold = FontVariation.new()
+	_display_bold.base_font = DISPLAY
+	_display_bold.variation_opentype = {&"wght": 650}
+	_display_bold.opentype_features = {&"tnum": 1}
+	_sans_bold_tnum = FontVariation.new()
+	_sans_bold_tnum.base_font = SANS_BOLD
+	_sans_bold_tnum.opentype_features = {&"tnum": 1}
 	add_to_group("touch_controls_listener")
 	_survival.draw.connect(_draw_survival)
 	_meta.draw.connect(_draw_meta)
@@ -289,6 +299,7 @@ func _on_victory(_first_unlock: bool) -> void:
 func _sync_stance() -> void:
 	_sword_active = String(_player.get("_active_weapon_mode")) != "ranged"
 	_weapons.queue_redraw()
+	_skills.queue_redraw()
 
 
 func _load_portrait() -> void:
@@ -553,16 +564,16 @@ func _draw_survival() -> void:
 	var bx := 88.0
 	var bw := 264.0
 	var hp_ratio := _ratio(_hp, _max_hp)
-	_text_shadow(c, "HP", Vector2(bx, 30), 11, 56, GOLD.lerp(INK, 0.45))
-	_text_shadow(c, "%.0f / %.0f" % [_hp, _max_hp], Vector2(bx + 86, 29), 12, bw - 86, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text_shadow(c, "HP", Vector2(bx, 29), 12, 56, GOLD.lerp(INK, 0.45), HORIZONTAL_ALIGNMENT_LEFT, SANS_BOLD)
+	_text_shadow(c, "%.0f / %.0f" % [_hp, _max_hp], Vector2(bx + 86, 28), 13, bw - 86, INK, HORIZONTAL_ALIGNMENT_RIGHT, _sans_bold_tnum)
 	_chevron_bar(c, Rect2(bx, 45, bw, 15), hp_ratio,
 		CRIMSON.lerp(Color("#FF9A91"), _hp_flash * 0.8),
 		HP_BRIGHT.lerp(Color.WHITE, _hp_flash * 0.5), _ghost_ratio, 6, true)
 
 	# Guard Bar (Chevron-Segmented Luminous Gold Bar)
 	var guard_ratio := _ratio(_guard, _max_guard)
-	_text_shadow(c, "GUARD", Vector2(bx, 63), 11, 74, Color("#FF9A91") if _guard_broken else GOLD.lerp(INK, 0.35))
-	_text_shadow(c, "%.0f / %.0f" % [_guard, _max_guard], Vector2(bx + 86, 62), 12, bw - 86, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text_shadow(c, "GUARD", Vector2(bx, 62), 12, 74, Color("#FF9A91") if _guard_broken else GOLD.lerp(INK, 0.35), HORIZONTAL_ALIGNMENT_LEFT, SANS_BOLD)
+	_text_shadow(c, "%.0f / %.0f" % [_guard, _max_guard], Vector2(bx + 86, 61), 13, bw - 86, INK, HORIZONTAL_ALIGNMENT_RIGHT, _sans_bold_tnum)
 	_chevron_bar(c, Rect2(bx, 78, bw, 12), guard_ratio,
 		CRIMSON if _guard_broken else GUARD_GOLD,
 		HP_BRIGHT if _guard_broken else GUARD_BRIGHT, 0.0, 6, false)
@@ -613,7 +624,7 @@ func _draw_survival() -> void:
 	var lv_poly := _bevel(lv_rect, 5.5)
 	c.draw_colored_polygon(lv_poly, Color(PANEL.r, PANEL.g, PANEL.b, 0.96))
 	_outline(c, lv_poly, GOLD, 1.5)
-	_text_shadow(c, "LV %d" % _level, Vector2(lv_rect.position.x, 95.0), 11, lv_rect.size.x, GOLD_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER)
+	_text_shadow(c, "LV %d" % _level, Vector2(lv_rect.position.x, 94.0), 12, lv_rect.size.x, GOLD_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER, SANS_BOLD)
 	_draw_crystal_gem(c, Vector2(p_center.x, 114.5), 3.6, 4.2)
 
 
@@ -677,18 +688,18 @@ func _draw_meta() -> void:
 
 	# Hanging vertical gothic banner ribbons cleanly flanking the lower wave plaque
 	for dir: float in [-1.0, 1.0]:
-		var bx: float = cx + dir * 80.0
+		var bx: float = cx + dir * 88.0
 		var banner := PackedVector2Array([
 			Vector2(bx - 8.5, 38.0),
 			Vector2(bx + 8.5, 38.0),
-			Vector2(bx + 8.5, 81.0),
-			Vector2(bx, 73.5),
-			Vector2(bx - 8.5, 81.0),
+			Vector2(bx + 8.5, 84.0),
+			Vector2(bx, 76.5),
+			Vector2(bx - 8.5, 84.0),
 		])
 		c.draw_colored_polygon(banner, Color(PANEL.r, PANEL.g, PANEL.b, 0.92))
 		_outline(c, banner, BRASS, 1.3)
-		c.draw_line(Vector2(bx, 48.0), Vector2(bx, 66.0), Color(BRASS.r, BRASS.g, BRASS.b, 0.55), 1.1, true)
-		GothicUI.draw_diamond(c, Vector2(bx, 57.0), 2.3, GOLD, PANEL)
+		c.draw_line(Vector2(bx, 48.0), Vector2(bx, 68.0), Color(BRASS.r, BRASS.g, BRASS.b, 0.55), 1.1, true)
+		GothicUI.draw_diamond(c, Vector2(bx, 58.0), 2.3, GOLD, PANEL)
 
 	# Multi-layered sculpted antique-gold wings with tapered feather tips
 	for dir: float in [-1.0, 1.0]:
@@ -735,15 +746,15 @@ func _draw_meta() -> void:
 
 	# Lower Wave Sub-Plaque tucked cleanly under the main timer hex
 	var wave_poly := PackedVector2Array([
-		Vector2(cx - 76.0, 46.0),
-		Vector2(cx + 76.0, 46.0),
-		Vector2(cx + 66.0, 69.0),
-		Vector2(cx + 12.0, 69.0),
-		Vector2(cx, 75.0),
-		Vector2(cx - 12.0, 69.0),
-		Vector2(cx - 66.0, 69.0),
+		Vector2(cx - 84.0, 46.0),
+		Vector2(cx + 84.0, 46.0),
+		Vector2(cx + 74.0, 72.0),
+		Vector2(cx + 12.0, 72.0),
+		Vector2(cx, 78.0),
+		Vector2(cx - 12.0, 72.0),
+		Vector2(cx - 74.0, 72.0),
 	])
-	c.draw_colored_polygon(wave_poly, Color(PANEL.r, PANEL.g, PANEL.b, 0.94))
+	c.draw_colored_polygon(wave_poly, Color(PANEL.r, PANEL.g, PANEL.b, 0.95))
 	_outline(c, wave_poly, BRASS, 1.4)
 
 	# Central double-beveled hexagonal timer plaque
@@ -760,12 +771,12 @@ func _draw_meta() -> void:
 	GothicUI.draw_diamond(c, Vector2(cx - 84.5, 29.0), 3.0, GOLD_BRIGHT, BRONZE_DARK)
 	GothicUI.draw_diamond(c, Vector2(cx + 84.5, 29.0), 3.0, GOLD_BRIGHT, BRONZE_DARK)
 	_draw_crystal_gem(c, Vector2(cx, 8.0), 5.6, 6.2)
-	GothicUI.draw_diamond(c, Vector2(cx, 74.5), 3.2, GOLD_BRIGHT, PANEL)
+	GothicUI.draw_diamond(c, Vector2(cx, 77.5), 3.2, GOLD_BRIGHT, PANEL)
 
 	# Optically centered stopwatch icon (live hand sweep) + crisp time digits
 	_draw_stopwatch_icon(c, Vector2(cx - 42.0, 29.5), 9.5, _elapsed % 60)
 	var minutes := floori(float(_elapsed) / 60.0)
-	_text_shadow(c, "%02d:%02d" % [minutes, _elapsed % 60], Vector2(cx - 28.0, 13.0), 27, 94.0, Color("#F5EFE2"), HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
+	_text_shadow(c, "%02d:%02d" % [minutes, _elapsed % 60], Vector2(cx - 28.0, 13.0), 27, 94.0, Color("#F5EFE2"), HORIZONTAL_ALIGNMENT_CENTER, _display_bold)
 
 	var wave := 1
 	for start: int in WAVE_STARTS:
@@ -776,11 +787,11 @@ func _draw_meta() -> void:
 		wave = WAVE_STARTS.size() + 1 + floori(float(_elapsed - 900) / 60.0)
 
 	var mode_tag := "ENDLESS · WAVE %02d" % wave if _endless else "WAVE %02d · GOAL 15:00" % wave
-	_text_shadow(c, mode_tag, Vector2(cx - 72.0, 54.5), 11, 144.0, GOLD_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER)
+	_text_shadow(c, mode_tag, Vector2(cx - 80.0, 53.0), 13, 160.0, Color("#FFF3D1"), HORIZONTAL_ALIGNMENT_CENTER, _sans_bold_tnum)
 
 	if _boss_name.is_empty():
 		return
-	_text_shadow(c, _boss_name, Vector2(0, 80), 19, 460, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
+	_text_shadow(c, _boss_name, Vector2(0, 80), 19, 460, INK, HORIZONTAL_ALIGNMENT_CENTER, _display_bold)
 	var seg_w := 124.0
 	var start_x := cx - (seg_w * 3.0 + 8.0) * 0.5
 	for i in range(3):
@@ -814,9 +825,9 @@ func _draw_counters() -> void:
 
 	# Gold skull & crossed-bones icon on left
 	_draw_skull_icon(c, Vector2(36, 25), 1.0)
-	_text_shadow(c, "FOES SLAIN", Vector2(56, 17), 13, 108, GOLD.lerp(INK, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+	_text_shadow(c, "FOES SLAIN", Vector2(56, 17), 13, 108, GOLD.lerp(INK, 0.35), HORIZONTAL_ALIGNMENT_LEFT, SANS_BOLD)
 	var count_color := GOLD_BRIGHT.lerp(Color.WHITE, _kills_flash * 0.75)
-	_text_shadow(c, GothicUI.format_number(_kills), Vector2(162, 12), 20, 62, count_color, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text_shadow(c, GothicUI.format_number(_kills), Vector2(162, 12), 20, 62, count_color, HORIZONTAL_ALIGNMENT_RIGHT, _display_bold)
 
 
 func _draw_crystal_gem(c: Control, center: Vector2, rx: float, ry: float) -> void:
@@ -901,13 +912,13 @@ func _draw_skull_icon(c: Control, center: Vector2, s: float) -> void:
 
 
 # =============================================================================
-# 4. BOTTOM-LEFT (LOWER ROW): KIT CHIPS + EQUIPPED WEAPON SLOTS (Desktop HUD)
+# 4. BOTTOM-LEFT (LOWER ROW): ELEMENTAL / KIT SLOTS + [Q] QUICK-SWITCH (Desktop HUD)
 # =============================================================================
 func _draw_weapons() -> void:
 	var c := _weapons
-	_fit(c, Vector2(516, 102), Vector2(0.0, 1.0))
+	_fit(c, Vector2(370, 98), Vector2(0.0, 1.0))
 
-	# Left half: 4 Elemental / Kit Square Slots [1]..[4] + [Q] Prev indicator
+	# 4 Elemental / Kit Square Slots [1]..[4] + [Q] Prev indicator
 	for i in range(mini(4, _kit_slots.size())):
 		var slot: Dictionary = _kit_slots[i]
 		var slot_id := String(slot.get("id", ELEMENTS[i]))
@@ -933,9 +944,10 @@ func _draw_weapons() -> void:
 				slot_color.lightened(0.15) if active else slot_color, 1.45)
 		if active and _kit_character == "kyle" and _kit_flash > 0.0:
 			c.draw_arc(chip.get_center(), 23.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 20, slot_color, 2.2, true)
-		var name_size := _fit_font_size(slot_name, 70.0, 11, 9)
+		var name_font := SANS_BOLD if active else SANS
+		var name_size := _fit_font_size(slot_name, 70.0, 12, 9, name_font)
 		var name_color := slot_color.lerp(INK, 0.45) if active else Color("#D6CFC2")
-		_text_shadow(c, slot_name, Vector2(x, 79.0), name_size, 74.0, name_color, HORIZONTAL_ALIGNMENT_CENTER)
+		_text_shadow(c, slot_name, Vector2(x, 78.0), name_size, 74.0, name_color, HORIZONTAL_ALIGNMENT_CENTER, name_font)
 
 	if not _previous_element.is_empty():
 		var previous_label := _previous_element.capitalize()
@@ -946,30 +958,6 @@ func _draw_weapons() -> void:
 		_draw_hotkey(c, "[Q]", 330.0, 26.0, true)
 		var prev_size := _fit_font_size(previous_label, 62.0, 11, 9)
 		_text_shadow(c, previous_label, Vector2(298.0, 47.0), prev_size, 64.0, Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER)
-
-	# Right side: 2 Weapon Circle Slots (Primary LMB & Secondary RMB) matching upper-layer layout
-	for i in range(2):
-		var active := _sword_active == (i == 0)
-		var wx := 368.0 + i * 72.0
-		var center := Vector2(wx + 34.0, 33.0)
-		var radius := 29.0
-		if active:
-			c.draw_arc(center, 31.5, 0.0, TAU, 44, Color(READY_GOLD, 0.22), 3.2, true)
-		COMBAT.draw_round(c, center, radius, active)
-		if active:
-			c.draw_arc(center, 27.5, 0.0, TAU, 44, Color(READY_GOLD, 0.36), 1.5, true)
-		var tex := _primary_tex if i == 0 else _secondary_tex
-		if tex != null:
-			var icon_rect := Rect2(center - Vector2(18.0, 18.0), Vector2(36.0, 36.0))
-			c.draw_texture_rect(tex, icon_rect, false, Color.WHITE if active else Color(0.68, 0.66, 0.63, 0.85))
-		var weapon_label := "Sword" if i == 0 else "Bow"
-		var pill_w := 62.0
-		var pill_rect := Rect2(center.x - pill_w * 0.5, 65.0, pill_w, 17.0)
-		_plate(c, pill_rect, 4.0, Color(PANEL.r, PANEL.g, PANEL.b, 0.90),
-			GOLD if active else BRASS.darkened(0.25))
-		_text_shadow(c, weapon_label, Vector2(pill_rect.position.x, 66.5), 11,
-			pill_w, INK if active else Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER)
-		_draw_hotkey(c, "[LMB]" if i == 0 else "[RMB]", center.x, 84.0, active)
 
 
 func _draw_element_square(c: Control, rect: Rect2, active: bool, accent: Color) -> void:
@@ -994,19 +982,46 @@ func _draw_element_square(c: Control, rect: Rect2, active: bool, accent: Color) 
 
 
 # =============================================================================
-# 5. BOTTOM-LEFT (UPPER ROW): CIRCULAR SKILL BUTTONS (Desktop HUD)
+# 5. BOTTOM-LEFT (UPPER TIERS): WEAPON SLOTS (TOP) + 4 SKILL BUTTONS (MIDDLE)
 # =============================================================================
 func _draw_skills() -> void:
 	var c := _skills
-	_fit(c, Vector2(340, 128), Vector2(0.0, 1.0))
-	var skill_fit := minf(c.size.x / 340.0, c.size.y / 128.0)
-	var weapons_fit := minf(_weapons.size.x / 516.0, _weapons.size.y / 102.0)
+	_fit(c, Vector2(340, 228), Vector2(0.0, 1.0))
+	var skill_fit := minf(c.size.x / 340.0, c.size.y / 228.0)
+	var weapons_fit := minf(_weapons.size.x / 370.0, _weapons.size.y / 98.0)
 	var alignment_scale := weapons_fit / skill_fit
 	var slot_width := 74.0 * alignment_scale
 	var label_width := 72.0 * alignment_scale
+
+	# Top Tier: 2 Weapon Circle Slots (Primary LMB & Secondary RMB) above slots 0 & 1
+	for i in range(2):
+		var active := _sword_active == (i == 0)
+		var x := i * slot_width
+		var center := Vector2(x + 37.0 * alignment_scale, 30.0)
+		var radius := 27.0
+		if active:
+			c.draw_arc(center, 29.5, 0.0, TAU, 44, Color(READY_GOLD, 0.24), 3.0, true)
+		COMBAT.draw_round(c, center, radius, active)
+		if active:
+			c.draw_arc(center, 25.5, 0.0, TAU, 44, Color(READY_GOLD, 0.36), 1.4, true)
+		var tex := _primary_tex if i == 0 else _secondary_tex
+		if tex != null:
+			var icon_rect := Rect2(center - Vector2(17.0, 17.0), Vector2(34.0, 34.0))
+			c.draw_texture_rect(tex, icon_rect, false, Color.WHITE if active else Color(0.68, 0.66, 0.63, 0.85))
+		var weapon_label := "Sword" if i == 0 else "Bow"
+		var pill_w := minf(label_width, 66.0)
+		var pill_rect := Rect2(center.x - pill_w * 0.5, 60.0, pill_w, 17.0)
+		_plate(c, pill_rect, 4.0, Color(PANEL.r, PANEL.g, PANEL.b, 0.90),
+			GOLD if active else BRASS.darkened(0.25))
+		_text_shadow(c, weapon_label, Vector2(pill_rect.position.x, 61.5), 11,
+			pill_w, INK if active else Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER, SANS_BOLD if active else SANS)
+		_draw_hotkey(c, "[LMB]" if i == 0 else "[RMB]", center.x, 79.0, active)
+
+	# Middle Tier: 4 Circular Skill Buttons (Dash, Parry, Skill, Ult)
+	var skill_y_off := 102.0
 	for i in range(4):
 		var x := i * slot_width
-		var center := Vector2(x + 37.0 * alignment_scale, 49.0)
+		var center := Vector2(x + 37.0 * alignment_scale, skill_y_off + 49.0)
 		var label_x := center.x - label_width * 0.5
 		var locked := i == 1 and (_guard_broken or _guard <= 0.0)
 		var ready := _skill_ready[i] and not locked
@@ -1017,7 +1032,7 @@ func _draw_skills() -> void:
 		# "READY" badge above the circular skill button when available
 		if ready:
 			var ready_color := READY_GOLD.lerp(Color.WHITE, 0.25 + 0.15 * pulse)
-			_text_shadow(c, "READY", Vector2(label_x, 1.0), 11, label_width, ready_color, HORIZONTAL_ALIGNMENT_CENTER)
+			_text_shadow(c, "READY", Vector2(label_x, skill_y_off + 0.0), 12, label_width, ready_color, HORIZONTAL_ALIGNMENT_CENTER, SANS_BOLD)
 
 		var radius := 30.0 * press_scale
 		if ready:
@@ -1046,17 +1061,18 @@ func _draw_skills() -> void:
 		if (i == 3 or (not ready and not locked)) and not value.is_empty():
 			c.draw_circle(center, 15.5, Color(0.04, 0.05, 0.08, 0.68))
 			_text_shadow(c, value, Vector2(label_x, center.y - 8.5), 14, label_width,
-				READY_GOLD if ready else INK, HORIZONTAL_ALIGNMENT_CENTER)
+				READY_GOLD if ready else INK, HORIZONTAL_ALIGNMENT_CENTER, _sans_bold_tnum)
 
 		# Readable dark nameplate pill for skill name + high-contrast hotkey below
 		var pill_w := minf(label_width, 70.0)
-		var pill_rect := Rect2(center.x - pill_w * 0.5, 83.0, pill_w, 18.0)
+		var pill_rect := Rect2(center.x - pill_w * 0.5, skill_y_off + 83.0, pill_w, 18.0)
 		_plate(c, pill_rect, 4.0, Color(PANEL.r, PANEL.g, PANEL.b, 0.90),
 			GOLD if ready else BRASS.darkened(0.25))
-		var skill_font_size := _fit_font_size(_skill_names[i], pill_w - 10.0, 11, 9)
-		_text_shadow(c, _skill_names[i], Vector2(pill_rect.position.x, 85.0), skill_font_size,
-			pill_w, INK if ready else Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER)
-		_draw_hotkey(c, "[%s]" % SKILL_KEYS[i], center.x, 104.0, ready)
+		var skill_font := SANS_BOLD if ready else SANS
+		var skill_font_size := _fit_font_size(_skill_names[i], pill_w - 10.0, 11, 9, skill_font)
+		_text_shadow(c, _skill_names[i], Vector2(pill_rect.position.x, skill_y_off + 85.0), skill_font_size,
+			pill_w, INK if ready else Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER, skill_font)
+		_draw_hotkey(c, "[%s]" % SKILL_KEYS[i], center.x, skill_y_off + 104.0, ready)
 
 
 func _fit(c: Control, design: Vector2, align: Vector2) -> void:
@@ -1108,10 +1124,10 @@ func _fit_font_size(text: String, max_width: float, preferred_size: int, min_siz
 
 
 func _draw_hotkey(c: Control, text: String, center_x: float, top_y: float, active: bool, font_size: int = 13) -> void:
-	var text_w := SANS.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var text_w := SANS_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var width := maxf(68.0, text_w + 8.0)
 	var text_color := Color("#FFF0BE") if active else Color("#E6DFD1")
-	_text_shadow(c, text, Vector2(center_x - width * 0.5, top_y), font_size, width, text_color, HORIZONTAL_ALIGNMENT_CENTER)
+	_text_shadow(c, text, Vector2(center_x - width * 0.5, top_y), font_size, width, text_color, HORIZONTAL_ALIGNMENT_CENTER, SANS_BOLD)
 
 
 func _icon(c: Control, kind: String, center: Vector2, color: Color, scale: float) -> void:

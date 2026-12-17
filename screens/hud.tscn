@@ -46,16 +46,16 @@ mouse_filter = 2
 
 [node name="skills" type="Control" parent="perimeter"]
 anchor_left = 0.03
-anchor_top = 0.635
-anchor_right = 0.425
-anchor_bottom = 0.83
+anchor_top = 0.505
+anchor_right = 0.36
+anchor_bottom = 0.838
 mouse_filter = 2
 
 [node name="weapons" type="Control" parent="perimeter"]
 anchor_left = 0.03
-anchor_top = 0.838
-anchor_right = 0.475
-anchor_bottom = 0.988
+anchor_top = 0.844
+anchor_right = 0.34
+anchor_bottom = 0.986
 mouse_filter = 2
 
 [node name="run_clock" type="Timer" parent="."]
