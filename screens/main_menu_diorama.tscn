@@ -1,37 +1,36 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dysawjvvtxnyb"]
 
-[ext_resource type="Script" path="res://screens/main_menu_diorama.gd" id="1_script"]
-[ext_resource type="Theme" path="res://screens/theme/gothic_theme.tres" id="2_theme"]
-[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/sky_mood.gdshader" id="3_sky_sh"]
-[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/pixel_scroll.gdshader" id="4_scroll_sh"]
-[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/hero_rim_flash.gdshader" id="6_rim_sh"]
-[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/title_bevel_gradient.gdshader" id="20_title_sh"]
-[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/chasm_mist.gdshader" id="22_mist_sh"]
-[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/chasm_water.gdshader" id="23_water_sh"]
-[ext_resource type="Shader" path="res://assets/ui/menu/diorama/shaders/crystal_mood.gdshader" id="24_crystal_sh"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/sky_backdrop.png" id="7_sky_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/clouds_far.png" id="8_cfar_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/clouds_near.png" id="9_cnear_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/mountains_far.png" id="25_mtn_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/citadel_mid.png" id="10_cit_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/citadel_windows.png" id="11_win_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/citadel_crystals.png" id="26_cit_crys_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/monolith_1.png" id="12_m1_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/monolith_2.png" id="13_m2_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/monolith_3.png" id="14_m3_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/valley_mist.png" id="27_mist_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/chasm_water.png" id="28_water_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/chasm_mid_far.png" id="29_chasm_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/ruins_mid.png" id="15_ruins_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/cliff_fg.png" id="16_cliff_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/fg_branch_frame.png" id="30_fg_frame_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/ground_crystals_back.png" id="31_crys_back_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/ground_crystals_front.png" id="32_crys_front_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/crystal_glow.png" id="33_crys_glow_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/hanging_lantern.png" id="17_lan_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/lantern_glow.png" id="18_glow_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/env/ember_px.png" id="19_ember_tex"]
-[ext_resource type="Texture2D" path="res://assets/ui/menu/diorama/ui/gothic_banner.png" id="21_banner_tex"]
+[ext_resource type="Script" uid="uid://qsh3vyijy4rn" path="res://screens/main_menu_diorama.gd" id="1_script"]
+[ext_resource type="Theme" uid="uid://jnodafmip6mo" path="res://screens/theme/gothic_theme.tres" id="2_theme"]
+[ext_resource type="Shader" uid="uid://bsfrxjk3ni0kx" path="res://assets/ui/menu/diorama/shaders/sky_mood.gdshader" id="3_sky_sh"]
+[ext_resource type="Shader" uid="uid://cv3gr8ss7l5ro" path="res://assets/ui/menu/diorama/shaders/pixel_scroll.gdshader" id="4_scroll_sh"]
+[ext_resource type="Shader" uid="uid://bgjvbfk46dtba" path="res://assets/ui/menu/diorama/shaders/hero_rim_flash.gdshader" id="6_rim_sh"]
+[ext_resource type="Texture2D" uid="uid://dgo0uwcnbtq56" path="res://assets/ui/menu/diorama/env/sky_backdrop.png" id="7_sky_tex"]
+[ext_resource type="Texture2D" uid="uid://de8xp3e0k3lui" path="res://assets/ui/menu/diorama/env/clouds_far.png" id="8_cfar_tex"]
+[ext_resource type="Texture2D" uid="uid://vp4e7k75nt15" path="res://assets/ui/menu/diorama/env/clouds_near.png" id="9_cnear_tex"]
+[ext_resource type="Texture2D" uid="uid://cfch417p14c4e" path="res://assets/ui/menu/diorama/env/citadel_mid.png" id="10_cit_tex"]
+[ext_resource type="Texture2D" uid="uid://deyew7m7tn5r8" path="res://assets/ui/menu/diorama/env/citadel_windows.png" id="11_win_tex"]
+[ext_resource type="Texture2D" uid="uid://dh2bqqw440f2j" path="res://assets/ui/menu/diorama/env/monolith_1.png" id="12_m1_tex"]
+[ext_resource type="Texture2D" uid="uid://v80imbf6a40v" path="res://assets/ui/menu/diorama/env/monolith_2.png" id="13_m2_tex"]
+[ext_resource type="Texture2D" uid="uid://b1t4crc6glmye" path="res://assets/ui/menu/diorama/env/monolith_3.png" id="14_m3_tex"]
+[ext_resource type="Texture2D" uid="uid://c1ae3c4w83e6o" path="res://assets/ui/menu/diorama/env/ruins_mid.png" id="15_ruins_tex"]
+[ext_resource type="Texture2D" uid="uid://bxtxm0b37bx6f" path="res://assets/ui/menu/diorama/env/cliff_fg.png" id="16_cliff_tex"]
+[ext_resource type="Texture2D" uid="uid://cis0eiqbebclg" path="res://assets/ui/menu/diorama/env/hanging_lantern.png" id="17_lan_tex"]
+[ext_resource type="Texture2D" uid="uid://bhq84x1b4g70p" path="res://assets/ui/menu/diorama/env/lantern_glow.png" id="18_glow_tex"]
+[ext_resource type="Texture2D" uid="uid://bv0t8pcom8r27" path="res://assets/ui/menu/diorama/env/ember_px.png" id="19_ember_tex"]
+[ext_resource type="Texture2D" uid="uid://c63e12xfsw27u" path="res://assets/ui/menu/diorama/ui/gothic_banner.png" id="21_banner_tex"]
+[ext_resource type="Shader" uid="uid://bd8na7ifm1mis" path="res://assets/ui/menu/diorama/shaders/chasm_mist.gdshader" id="22_mist_sh"]
+[ext_resource type="Shader" uid="uid://dubqv0ojtmx1u" path="res://assets/ui/menu/diorama/shaders/chasm_water.gdshader" id="23_water_sh"]
+[ext_resource type="Shader" uid="uid://c5rji3ii0m28e" path="res://assets/ui/menu/diorama/shaders/crystal_mood.gdshader" id="24_crystal_sh"]
+[ext_resource type="Texture2D" uid="uid://b6pvk0mccdryw" path="res://assets/ui/menu/diorama/env/mountains_far.png" id="25_mtn_tex"]
+[ext_resource type="Texture2D" uid="uid://cvjrkykuk21cl" path="res://assets/ui/menu/diorama/env/citadel_crystals.png" id="26_cit_crys_tex"]
+[ext_resource type="Texture2D" uid="uid://ddepp6ykahd3e" path="res://assets/ui/menu/diorama/env/valley_mist.png" id="27_mist_tex"]
+[ext_resource type="Texture2D" uid="uid://vxot6ww538ut" path="res://assets/ui/menu/diorama/env/chasm_water.png" id="28_water_tex"]
+[ext_resource type="Texture2D" uid="uid://c6vo5ykhancm1" path="res://assets/ui/menu/diorama/env/chasm_mid_far.png" id="29_chasm_tex"]
+[ext_resource type="Texture2D" uid="uid://f5jo6yrg3fn7" path="res://assets/ui/menu/diorama/env/fg_branch_frame.png" id="30_fg_frame_tex"]
+[ext_resource type="Texture2D" uid="uid://dv4m51d6med35" path="res://assets/ui/menu/diorama/env/ground_crystals_back.png" id="31_crys_back_tex"]
+[ext_resource type="Texture2D" uid="uid://baxbi30lcyk2x" path="res://assets/ui/menu/diorama/env/ground_crystals_front.png" id="32_crys_front_tex"]
+[ext_resource type="Texture2D" uid="uid://bwo2e7dht8kr" path="res://assets/ui/menu/diorama/env/crystal_glow.png" id="33_crys_glow_tex"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("3_sky_sh")
@@ -50,6 +49,14 @@ shader_parameter/scroll_speed = 0.014
 shader_parameter/endless_blend = 0.0
 shader_parameter/lightning_flash = 0.0
 
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_unshaded"]
+light_mode = 1
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_crystals"]
+shader = ExtResource("24_crystal_sh")
+shader_parameter/crimson_blend = 0.0
+shader_parameter/lightning_flash = 0.0
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_mist"]
 shader = ExtResource("22_mist_sh")
 shader_parameter/scroll_speed = 0.011
@@ -60,18 +67,6 @@ shader_parameter/lightning_flash = 0.0
 shader = ExtResource("23_water_sh")
 shader_parameter/endless_blend = 0.0
 shader_parameter/lightning_flash = 0.0
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_crystals"]
-shader = ExtResource("24_crystal_sh")
-shader_parameter/crimson_blend = 0.0
-shader_parameter/lightning_flash = 0.0
-
-[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_unshaded"]
-light_mode = 1
-
-[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_add"]
-blend_mode = 1
-light_mode = 1
 
 [sub_resource type="Gradient" id="Gradient_embers"]
 offsets = PackedFloat32Array(0, 0.28, 0.68, 1)
@@ -89,22 +84,16 @@ initial_velocity_min = 24.0
 initial_velocity_max = 46.0
 gravity = Vector3(10, -4, 0)
 scale_min = 0.75
-scale_max = 1.0
-color_ramp = SubResource("GradientTexture1D_embers")
-
-[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers_near"]
-emission_shape = 3
-emission_box_extents = Vector3(240, 130, 1)
-direction = Vector3(1, -0.22, 0)
-spread = 18.0
-initial_velocity_min = 42.0
-initial_velocity_max = 72.0
-gravity = Vector3(16, -6, 0)
-scale_min = 1.0
-scale_max = 1.4
 color_ramp = SubResource("GradientTexture1D_embers")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hero_back"]
+shader = ExtResource("6_rim_sh")
+shader_parameter/swap_flash = 0.0
+shader_parameter/lightning_rim = 0.0
+shader_parameter/endless_blend = 0.0
+shader_parameter/rim_color = Color(1, 0.94, 0.8, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hero_body"]
 shader = ExtResource("6_rim_sh")
 shader_parameter/swap_flash = 0.0
 shader_parameter/lightning_rim = 0.0
@@ -118,12 +107,28 @@ shader_parameter/lightning_rim = 0.0
 shader_parameter/endless_blend = 0.0
 shader_parameter/rim_color = Color(1, 0.94, 0.8, 1)
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_hero_body"]
-shader = ExtResource("6_rim_sh")
-shader_parameter/swap_flash = 0.0
-shader_parameter/lightning_rim = 0.0
-shader_parameter/endless_blend = 0.0
-shader_parameter/rim_color = Color(1, 0.94, 0.8, 1)
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_add"]
+blend_mode = 1
+light_mode = 1
+
+[sub_resource type="Gradient" id="Gradient_frey_sparks"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(0.98, 0.96, 0.82, 0.95, 0.48, 0.94, 1, 0.85, 0.45, 0.85, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_frey_sparks"]
+gradient = SubResource("Gradient_frey_sparks")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_frey_sparks"]
+emission_shape = 3
+emission_box_extents = Vector3(12, 14, 1)
+direction = Vector3(0.7, -0.7, 0)
+spread = 36.0
+initial_velocity_min = 10.0
+initial_velocity_max = 24.0
+gravity = Vector3(16, -8, 0)
+scale_min = 0.55
+scale_max = 0.95
+color_ramp = SubResource("GradientTexture1D_frey_sparks")
 
 [sub_resource type="Gradient" id="Gradient_kyle_fire"]
 offsets = PackedFloat32Array(0, 0.25, 0.65, 1)
@@ -156,25 +161,6 @@ scale_min = 0.65
 scale_max = 1.05
 color_ramp = SubResource("GradientTexture1D_kyle_fire")
 
-[sub_resource type="Gradient" id="Gradient_frey_sparks"]
-offsets = PackedFloat32Array(0, 0.4, 1)
-colors = PackedColorArray(0.98, 0.96, 0.82, 0.95, 0.48, 0.94, 1, 0.85, 0.45, 0.85, 1, 0)
-
-[sub_resource type="GradientTexture1D" id="GradientTexture1D_frey_sparks"]
-gradient = SubResource("Gradient_frey_sparks")
-
-[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_frey_sparks"]
-emission_shape = 3
-emission_box_extents = Vector3(12, 14, 1)
-direction = Vector3(0.7, -0.7, 0)
-spread = 36.0
-initial_velocity_min = 10.0
-initial_velocity_max = 24.0
-gravity = Vector3(16, -8, 0)
-scale_min = 0.55
-scale_max = 0.95
-color_ramp = SubResource("GradientTexture1D_frey_sparks")
-
 [sub_resource type="Gradient" id="Gradient_shirou_motes"]
 offsets = PackedFloat32Array(0, 0.45, 1)
 colors = PackedColorArray(1, 0.88, 0.55, 0.9, 0.35, 0.92, 0.74, 0.82, 0.25, 0.75, 0.65, 0)
@@ -194,8 +180,19 @@ scale_min = 0.55
 scale_max = 0.9
 color_ramp = SubResource("GradientTexture1D_shirou_motes")
 
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers_near"]
+emission_shape = 3
+emission_box_extents = Vector3(240, 130, 1)
+direction = Vector3(1, -0.22, 0)
+spread = 18.0
+initial_velocity_min = 42.0
+initial_velocity_max = 72.0
+gravity = Vector3(16, -6, 0)
+scale_max = 1.4
+color_ramp = SubResource("GradientTexture1D_embers")
+
 [sub_resource type="Gradient" id="Gradient_left_scrim"]
-offsets = PackedFloat32Array(0, 0.30, 0.46, 1)
+offsets = PackedFloat32Array(0, 0.3, 0.46, 1)
 colors = PackedColorArray(0.05, 0.055, 0.08, 0.88, 0.05, 0.055, 0.08, 0.58, 0.05, 0.055, 0.08, 0, 0.05, 0.055, 0.08, 0)
 
 [sub_resource type="GradientTexture2D" id="GradientTexture2D_left_scrim"]
@@ -222,15 +219,7 @@ scale_min = 1.4
 scale_max = 2.6
 color_ramp = SubResource("GradientTexture1D_ui_embers")
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_title_grad"]
-shader = ExtResource("20_title_sh")
-shader_parameter/label_height_px = 38.0
-shader_parameter/endless_blend = 0.0
-shader_parameter/top_gold = Color(0.98, 0.9, 0.62, 1)
-shader_parameter/mid_bronze = Color(0.84, 0.65, 0.36, 1)
-shader_parameter/bot_crimson = Color(0.68, 0.16, 0.21, 1)
-
-[node name="MainMenuDiorama" type="Control"]
+[node name="MainMenuDiorama" type="Control" unique_id=410330981]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -241,7 +230,7 @@ mouse_filter = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_script")
 
-[node name="PixelViewport" type="SubViewport" parent="."]
+[node name="PixelViewport" type="SubViewport" parent="." unique_id=1872867631]
 disable_3d = true
 snap_2d_transforms_to_pixel = true
 snap_2d_vertices_to_pixel = true
@@ -249,113 +238,112 @@ canvas_item_default_texture_filter = 0
 size = Vector2i(480, 270)
 render_target_update_mode = 4
 
-[node name="DioramaCamera" type="Camera2D" parent="PixelViewport"]
+[node name="DioramaCamera" type="Camera2D" parent="PixelViewport" unique_id=1037150804]
 position = Vector2(240, 135)
 
-[node name="SkyBackdrop" type="Sprite2D" parent="PixelViewport"]
-z_index = 0
+[node name="SkyBackdrop" type="Sprite2D" parent="PixelViewport" unique_id=863614973]
 material = SubResource("ShaderMaterial_sky")
 position = Vector2(240, 135)
 texture = ExtResource("7_sky_tex")
 
-[node name="CloudsFar" type="Sprite2D" parent="PixelViewport"]
+[node name="CloudsFar" type="Sprite2D" parent="PixelViewport" unique_id=1936321822]
 z_index = 2
 texture_repeat = 2
 material = SubResource("ShaderMaterial_cfar")
 position = Vector2(240, 135)
 texture = ExtResource("8_cfar_tex")
 
-[node name="CloudsNear" type="Sprite2D" parent="PixelViewport"]
+[node name="CloudsNear" type="Sprite2D" parent="PixelViewport" unique_id=1615081157]
 z_index = 4
 texture_repeat = 2
 material = SubResource("ShaderMaterial_cnear")
 position = Vector2(240, 135)
 texture = ExtResource("9_cnear_tex")
 
-[node name="MountainsFar" type="Sprite2D" parent="PixelViewport"]
+[node name="MountainsFar" type="Sprite2D" parent="PixelViewport" unique_id=1716808728]
 z_index = 6
 position = Vector2(240, 135)
 texture = ExtResource("25_mtn_tex")
 
-[node name="LightningLayer" type="Node2D" parent="PixelViewport"]
+[node name="LightningLayer" type="Node2D" parent="PixelViewport" unique_id=607058369]
 z_index = 8
 material = SubResource("CanvasItemMaterial_unshaded")
 
-[node name="BoltGlow1" type="Line2D" parent="PixelViewport/LightningLayer"]
+[node name="BoltGlow1" type="Line2D" parent="PixelViewport/LightningLayer" unique_id=1015151095]
 visible = false
 use_parent_material = true
 width = 3.0
 default_color = Color(0.95, 0.52, 0.56, 0.45)
 
-[node name="BoltCore1" type="Line2D" parent="PixelViewport/LightningLayer"]
+[node name="BoltCore1" type="Line2D" parent="PixelViewport/LightningLayer" unique_id=428518479]
 visible = false
 use_parent_material = true
 width = 1.0
 default_color = Color(1, 0.96, 0.88, 1)
 
-[node name="BoltGlow2" type="Line2D" parent="PixelViewport/LightningLayer"]
+[node name="BoltGlow2" type="Line2D" parent="PixelViewport/LightningLayer" unique_id=570398060]
 visible = false
 use_parent_material = true
 width = 2.0
 default_color = Color(0.95, 0.52, 0.56, 0.4)
 
-[node name="BoltCore2" type="Line2D" parent="PixelViewport/LightningLayer"]
+[node name="BoltCore2" type="Line2D" parent="PixelViewport/LightningLayer" unique_id=1152500275]
 visible = false
 use_parent_material = true
 width = 1.0
 default_color = Color(1, 0.95, 0.86, 0.95)
 
-[node name="CitadelGroup" type="Node2D" parent="PixelViewport"]
+[node name="CitadelGroup" type="Node2D" parent="PixelViewport" unique_id=1891654566]
 z_index = 10
 position = Vector2(240, 135)
 
-[node name="CitadelMid" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+[node name="CitadelMid" type="Sprite2D" parent="PixelViewport/CitadelGroup" unique_id=2002565033]
 texture = ExtResource("10_cit_tex")
 
-[node name="CitadelWindows" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+[node name="CitadelWindows" type="Sprite2D" parent="PixelViewport/CitadelGroup" unique_id=500295473]
 material = SubResource("CanvasItemMaterial_unshaded")
 texture = ExtResource("11_win_tex")
 
-[node name="CitadelCrystals" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+[node name="CitadelCrystals" type="Sprite2D" parent="PixelViewport/CitadelGroup" unique_id=1237967680]
 material = SubResource("ShaderMaterial_crystals")
 texture = ExtResource("26_cit_crys_tex")
 
-[node name="Monolith1" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+[node name="Monolith1" type="Sprite2D" parent="PixelViewport/CitadelGroup" unique_id=2138881159]
 position = Vector2(-76, -34)
 texture = ExtResource("12_m1_tex")
 
-[node name="Monolith2" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+[node name="Monolith2" type="Sprite2D" parent="PixelViewport/CitadelGroup" unique_id=1884178724]
 position = Vector2(46, -68)
 texture = ExtResource("13_m2_tex")
 
-[node name="Monolith3" type="Sprite2D" parent="PixelViewport/CitadelGroup"]
+[node name="Monolith3" type="Sprite2D" parent="PixelViewport/CitadelGroup" unique_id=32987975]
 position = Vector2(74, -22)
 texture = ExtResource("14_m3_tex")
 
-[node name="ValleyMist" type="Sprite2D" parent="PixelViewport"]
+[node name="ValleyMist" type="Sprite2D" parent="PixelViewport" unique_id=198706811]
 z_index = 13
 texture_repeat = 2
 material = SubResource("ShaderMaterial_mist")
 position = Vector2(240, 135)
 texture = ExtResource("27_mist_tex")
 
-[node name="ChasmWater" type="Sprite2D" parent="PixelViewport"]
+[node name="ChasmWater" type="Sprite2D" parent="PixelViewport" unique_id=747214097]
 z_index = 15
 material = SubResource("ShaderMaterial_water")
 position = Vector2(240, 135)
 texture = ExtResource("28_water_tex")
 
-[node name="ChasmMidFar" type="Sprite2D" parent="PixelViewport"]
+[node name="ChasmMidFar" type="Sprite2D" parent="PixelViewport" unique_id=386298404]
 z_index = 16
 position = Vector2(240, 135)
 texture = ExtResource("29_chasm_tex")
 
-[node name="RuinsMid" type="Sprite2D" parent="PixelViewport"]
+[node name="RuinsMid" type="Sprite2D" parent="PixelViewport" unique_id=1491396875]
 z_index = 21
 position = Vector2(240, 135)
 texture = ExtResource("15_ruins_tex")
 
-[node name="EmbersFar" type="GPUParticles2D" parent="PixelViewport"]
+[node name="EmbersFar" type="GPUParticles2D" parent="PixelViewport" unique_id=1754651948]
 z_index = 25
 material = SubResource("CanvasItemMaterial_unshaded")
 position = Vector2(180, 135)
@@ -365,41 +353,41 @@ lifetime = 5.5
 preprocess = 2.5
 process_material = SubResource("ParticleProcessMaterial_embers_far")
 
-[node name="HeroStage" type="Node2D" parent="PixelViewport"]
+[node name="HeroStage" type="Node2D" parent="PixelViewport" unique_id=1966859523]
 z_index = 30
 position = Vector2(360, 236)
 
-[node name="SecondaryBackSocket" type="Sprite2D" parent="PixelViewport/HeroStage"]
+[node name="SecondaryBackSocket" type="Sprite2D" parent="PixelViewport/HeroStage" unique_id=1008219620]
 material = SubResource("ShaderMaterial_hero_back")
 offset = Vector2(0, -64)
 
-[node name="SecondaryGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage/SecondaryBackSocket"]
+[node name="SecondaryGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage/SecondaryBackSocket" unique_id=1182579385]
 material = SubResource("CanvasItemMaterial_unshaded")
 offset = Vector2(0, -64)
 
-[node name="BodySprite" type="Sprite2D" parent="PixelViewport/HeroStage"]
+[node name="BodySprite" type="Sprite2D" parent="PixelViewport/HeroStage" unique_id=529417864]
 material = SubResource("ShaderMaterial_hero_body")
 offset = Vector2(0, -64)
 hframes = 4
 
-[node name="HeroGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage"]
+[node name="HeroGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage" unique_id=179352535]
 material = SubResource("CanvasItemMaterial_unshaded")
 offset = Vector2(0, -64)
 hframes = 4
 
-[node name="PrimaryHandSocket" type="Node2D" parent="PixelViewport/HeroStage"]
+[node name="PrimaryHandSocket" type="Node2D" parent="PixelViewport/HeroStage" unique_id=774417190]
 
-[node name="PrimaryWeaponSprite" type="Sprite2D" parent="PixelViewport/HeroStage/PrimaryHandSocket"]
+[node name="PrimaryWeaponSprite" type="Sprite2D" parent="PixelViewport/HeroStage/PrimaryHandSocket" unique_id=1128928577]
 material = SubResource("ShaderMaterial_hero_weapon")
 offset = Vector2(0, -64)
 
-[node name="PrimaryGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage/PrimaryHandSocket"]
+[node name="PrimaryGlowSprite" type="Sprite2D" parent="PixelViewport/HeroStage/PrimaryHandSocket" unique_id=1897541102]
 material = SubResource("CanvasItemMaterial_unshaded")
 offset = Vector2(0, -64)
 
-[node name="WeaponAuraFX" type="Node2D" parent="PixelViewport/HeroStage/PrimaryHandSocket"]
+[node name="WeaponAuraFX" type="Node2D" parent="PixelViewport/HeroStage/PrimaryHandSocket" unique_id=829444780]
 
-[node name="FreyCelestialSparks" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX"]
+[node name="FreyCelestialSparks" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX" unique_id=902304379]
 visible = false
 material = SubResource("CanvasItemMaterial_add")
 position = Vector2(-46, -42)
@@ -410,10 +398,10 @@ lifetime = 0.95
 preprocess = 1.2
 process_material = SubResource("ParticleProcessMaterial_frey_sparks")
 
-[node name="KyleSpectralFX" type="Node2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX"]
+[node name="KyleSpectralFX" type="Node2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX" unique_id=261762412]
 visible = false
 
-[node name="BlueFlameParticles" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX/KyleSpectralFX"]
+[node name="BlueFlameParticles" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX/KyleSpectralFX" unique_id=304084056]
 material = SubResource("CanvasItemMaterial_add")
 position = Vector2(-42, -62)
 emitting = false
@@ -423,7 +411,7 @@ lifetime = 0.72
 preprocess = 1.5
 process_material = SubResource("ParticleProcessMaterial_kyle_fire")
 
-[node name="AuraSparks" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX/KyleSpectralFX"]
+[node name="AuraSparks" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX/KyleSpectralFX" unique_id=1198856228]
 material = SubResource("CanvasItemMaterial_unshaded")
 position = Vector2(-46, -54)
 emitting = false
@@ -433,7 +421,7 @@ lifetime = 0.9
 preprocess = 1.5
 process_material = SubResource("ParticleProcessMaterial_kyle_sparks")
 
-[node name="ShirouAlchemyMotes" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX"]
+[node name="ShirouAlchemyMotes" type="GPUParticles2D" parent="PixelViewport/HeroStage/PrimaryHandSocket/WeaponAuraFX" unique_id=762073455]
 visible = false
 material = SubResource("CanvasItemMaterial_add")
 position = Vector2(-44, -92)
@@ -444,51 +432,51 @@ lifetime = 1.1
 preprocess = 1.2
 process_material = SubResource("ParticleProcessMaterial_shirou_motes")
 
-[node name="CliffFG" type="Sprite2D" parent="PixelViewport"]
+[node name="CliffFG" type="Sprite2D" parent="PixelViewport" unique_id=600192444]
 z_index = 28
 position = Vector2(240, 135)
 texture = ExtResource("16_cliff_tex")
 
-[node name="GroundCrystalsBack" type="Sprite2D" parent="PixelViewport"]
+[node name="GroundCrystalsBack" type="Sprite2D" parent="PixelViewport" unique_id=1717926919]
 z_index = 29
 material = SubResource("ShaderMaterial_crystals")
 position = Vector2(240, 135)
 texture = ExtResource("31_crys_back_tex")
 
-[node name="CrystalGroundGlow" type="Sprite2D" parent="PixelViewport"]
-z_index = 31
+[node name="CrystalGroundGlow" type="Sprite2D" parent="PixelViewport" unique_id=1514529689]
 modulate = Color(0.24, 0.94, 0.8, 0.54)
+z_index = 31
 material = SubResource("CanvasItemMaterial_add")
 position = Vector2(240, 135)
 texture = ExtResource("33_crys_glow_tex")
 
-[node name="GroundCrystalsFront" type="Sprite2D" parent="PixelViewport"]
+[node name="GroundCrystalsFront" type="Sprite2D" parent="PixelViewport" unique_id=838452400]
 z_index = 32
 material = SubResource("ShaderMaterial_crystals")
 position = Vector2(240, 135)
 texture = ExtResource("32_crys_front_tex")
 
-[node name="FGBranchFrame" type="Sprite2D" parent="PixelViewport"]
+[node name="FGBranchFrame" type="Sprite2D" parent="PixelViewport" unique_id=1030958946]
 z_index = 38
 position = Vector2(240, 135)
 texture = ExtResource("30_fg_frame_tex")
 
-[node name="HangingLanternPivot" type="Node2D" parent="PixelViewport"]
+[node name="HangingLanternPivot" type="Node2D" parent="PixelViewport" unique_id=955225677]
 z_index = 39
 position = Vector2(430, 66)
 
-[node name="LanternGlow" type="Sprite2D" parent="PixelViewport/HangingLanternPivot"]
+[node name="LanternGlow" type="Sprite2D" parent="PixelViewport/HangingLanternPivot" unique_id=1166286772]
 modulate = Color(1, 0.78, 0.45, 0.64)
 material = SubResource("CanvasItemMaterial_add")
 position = Vector2(0, 24)
 texture = ExtResource("18_glow_tex")
 
-[node name="LanternSprite" type="Sprite2D" parent="PixelViewport/HangingLanternPivot"]
+[node name="LanternSprite" type="Sprite2D" parent="PixelViewport/HangingLanternPivot" unique_id=1590934280]
 material = SubResource("CanvasItemMaterial_unshaded")
 position = Vector2(0, 18)
 texture = ExtResource("17_lan_tex")
 
-[node name="EmbersNear" type="GPUParticles2D" parent="PixelViewport"]
+[node name="EmbersNear" type="GPUParticles2D" parent="PixelViewport" unique_id=459568726]
 z_index = 45
 material = SubResource("CanvasItemMaterial_unshaded")
 position = Vector2(260, 160)
@@ -498,7 +486,7 @@ lifetime = 3.6
 preprocess = 2.0
 process_material = SubResource("ParticleProcessMaterial_embers_near")
 
-[node name="DioramaDisplay" type="TextureRect" parent="."]
+[node name="DioramaDisplay" type="TextureRect" parent="." unique_id=702492059]
 texture_filter = 1
 layout_mode = 1
 anchors_preset = 15
@@ -510,10 +498,9 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 6
 
-[node name="UILayer" type="CanvasLayer" parent="."]
-layer = 1
+[node name="UILayer" type="CanvasLayer" parent="." unique_id=1692009986]
 
-[node name="UIRoot" type="Control" parent="UILayer"]
+[node name="UIRoot" type="Control" parent="UILayer" unique_id=1561686747]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -523,7 +510,7 @@ grow_vertical = 2
 mouse_filter = 2
 theme = ExtResource("2_theme")
 
-[node name="LeftScrim" type="TextureRect" parent="UILayer/UIRoot"]
+[node name="LeftScrim" type="TextureRect" parent="UILayer/UIRoot" unique_id=286800432]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -533,14 +520,12 @@ grow_vertical = 2
 mouse_filter = 2
 texture = SubResource("GradientTexture2D_left_scrim")
 expand_mode = 1
-stretch_mode = 0
 
-[node name="GothicBanner" type="TextureRect" parent="UILayer/UIRoot"]
+[node name="GothicBanner" type="TextureRect" parent="UILayer/UIRoot" unique_id=1307708747]
 modulate = Color(1, 0.96, 0.94, 0.92)
 texture_filter = 2
 layout_mode = 0
 offset_left = 28.0
-offset_top = 0.0
 offset_right = 428.0
 offset_bottom = 668.0
 mouse_filter = 2
@@ -548,7 +533,7 @@ texture = ExtResource("21_banner_tex")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="MenuEmberEmitter" type="GPUParticles2D" parent="UILayer/UIRoot"]
+[node name="MenuEmberEmitter" type="GPUParticles2D" parent="UILayer/UIRoot" unique_id=696624593]
 material = SubResource("CanvasItemMaterial_add")
 position = Vector2(228, 360)
 amount = 14
@@ -557,7 +542,7 @@ lifetime = 1.2
 preprocess = 0.8
 process_material = SubResource("ParticleProcessMaterial_ui_embers")
 
-[node name="SafeMargin" type="MarginContainer" parent="UILayer/UIRoot"]
+[node name="SafeMargin" type="MarginContainer" parent="UILayer/UIRoot" unique_id=817939443]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -570,7 +555,7 @@ theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 36
 theme_override_constants/margin_bottom = 18
 
-[node name="LeftColumn" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin"]
+[node name="LeftColumn" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin" unique_id=1822813297]
 custom_minimum_size = Vector2(384, 0)
 layout_mode = 2
 size_flags_horizontal = 0
@@ -578,13 +563,13 @@ size_flags_vertical = 3
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="ViewHolder" type="Control" parent="UILayer/UIRoot/SafeMargin/LeftColumn"]
+[node name="ViewHolder" type="Control" parent="UILayer/UIRoot/SafeMargin/LeftColumn" unique_id=840969661]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="TitleView" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin/LeftColumn/ViewHolder"]
+[node name="TitleView" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin/LeftColumn/ViewHolder" unique_id=231623550]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -595,7 +580,7 @@ mouse_filter = 2
 theme_override_constants/separation = 10
 alignment = 1
 
-[node name="LoadoutView" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin/LeftColumn/ViewHolder"]
+[node name="LoadoutView" type="VBoxContainer" parent="UILayer/UIRoot/SafeMargin/LeftColumn/ViewHolder" unique_id=1367972993]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -607,15 +592,15 @@ mouse_filter = 2
 theme_override_constants/separation = 0
 alignment = 1
 
-[node name="Footer" type="Label" parent="UILayer/UIRoot/SafeMargin/LeftColumn"]
+[node name="Footer" type="Label" parent="UILayer/UIRoot/SafeMargin/LeftColumn" unique_id=457876014]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.80, 0.72, 1)
+theme_override_colors/font_color = Color(0.84, 0.8, 0.72, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.03, 0.05, 0.94)
 theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 12
 text = "[ENTER] SELECT  ·  [↑↓] NAVIGATE  ·  [F9] DEV UNLOCK"
 
-[node name="ModalHost" type="Control" parent="UILayer/UIRoot"]
+[node name="ModalHost" type="Control" parent="UILayer/UIRoot" unique_id=2029559602]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -624,10 +609,10 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="TitleGradResource" type="Node" parent="."]
+[node name="TitleGradResource" type="Node" parent="." unique_id=155091685]
 editor_description = "Holder for shared title material ref"
 
-[node name="Blackout" type="ColorRect" parent="."]
+[node name="Blackout" type="ColorRect" parent="." unique_id=825911027]
 modulate = Color(1, 1, 1, 0)
 z_index = 20
 layout_mode = 1
