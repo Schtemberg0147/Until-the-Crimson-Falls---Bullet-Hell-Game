@@ -10,6 +10,7 @@ uniform float u_fog_opacity = 1.0;
 uniform float u_time = 0.0;
 uniform int u_pocket_count = 0;
 uniform vec4 u_pockets[16];
+uniform bool u_fast_mode = false;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -38,10 +39,15 @@ float fbm2(vec2 p) {
 void fragment() {
 	vec2 world_pos = u_rect_origin + UV * u_rect_size;
 
-	// Swirling 2-octave billowing obsidian mist
-	float n1 = fbm2(world_pos * 0.0052 + vec2(u_time * 0.16, -u_time * 0.10));
-	float n2 = fbm2(world_pos * 0.0092 + vec2(-u_time * 0.12, u_time * 0.08) + vec2(6.4, 12.1));
-	float smoke = n1 * 0.60 + n2 * 0.40;
+	// Swirling obsidian mist (single-octave fast path on Web/mobile to cut fillrate ~4x)
+	float smoke = 0.5;
+	if (u_fast_mode) {
+		smoke = value_noise(world_pos * 0.0062 + vec2(u_time * 0.14, -u_time * 0.09));
+	} else {
+		float n1 = fbm2(world_pos * 0.0052 + vec2(u_time * 0.16, -u_time * 0.10));
+		float n2 = fbm2(world_pos * 0.0092 + vec2(-u_time * 0.12, u_time * 0.08) + vec2(6.4, 12.1));
+		smoke = n1 * 0.60 + n2 * 0.40;
+	}
 
 	// Two-stage player spotlight cutout: lower-opacity near-player mist -> deep outer shroud
 	float dist_player = distance(world_pos, u_player_pos);
@@ -52,8 +58,9 @@ void fragment() {
 	float fog_factor = clamp(near_mist + far_shroud, 0.0, 1.0);
 
 	// Secondary dynamic light pockets (Sanctum Crystals, Seraphim Pods, Healing Crystals, Wisps)
+	int max_pockets = u_fast_mode ? min(u_pocket_count, 4) : u_pocket_count;
 	for (int i = 0; i < 16; i++) {
-		if (i >= u_pocket_count) {
+		if (i >= max_pockets) {
 			break;
 		}
 		vec4 pkt = u_pockets[i];

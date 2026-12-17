@@ -23,6 +23,10 @@ var _brazier_lights: Array[PointLight2D] = []
 var _elapsed: float = 0.0
 
 
+static func _uses_low_light_budget() -> bool:
+	return OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+
+
 func _ready() -> void:
 	_rebuild_landmarks()
 
@@ -216,14 +220,15 @@ func _build_ritual_circle() -> void:
 	_center_glow_sprite.scale = Vector2(1.55, 1.55)
 	ritual.add_child(_center_glow_sprite)
 
-	_center_light = PointLight2D.new()
-	_center_light.name = "RitualCenterLight"
-	_center_light.texture = SanctumTextures.get_radial_light_texture(256)
-	_center_light.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_center_light.color = Color("#58b393")
-	_center_light.energy = 0.35
-	_center_light.texture_scale = 2.1
-	ritual.add_child(_center_light)
+	if Engine.is_editor_hint() or not _uses_low_light_budget():
+		_center_light = PointLight2D.new()
+		_center_light.name = "RitualCenterLight"
+		_center_light.texture = SanctumTextures.get_radial_light_texture(256)
+		_center_light.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_center_light.color = Color("#58b393")
+		_center_light.energy = 0.35
+		_center_light.texture_scale = 2.1
+		ritual.add_child(_center_light)
 
 
 func _add_etched_ring(parent: Node2D, radius: float, width: float, col: Color, groove_col: Color, segments: int) -> void:
@@ -534,14 +539,23 @@ func _add_throne_brazier(parent: Node2D, pos: Vector2) -> void:
 	])
 	brazier.add_child(ember)
 
-	var light := PointLight2D.new()
-	light.texture = SanctumTextures.get_radial_light_texture(256)
-	light.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	light.color = Color("#ff4568")
-	light.energy = 0.84
-	light.texture_scale = 2.0
-	brazier.add_child(light)
-	_brazier_lights.append(light)
+	if Engine.is_editor_hint() or not _uses_low_light_budget():
+		var light := PointLight2D.new()
+		light.texture = SanctumTextures.get_radial_light_texture(256)
+		light.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		light.color = Color("#ff4568")
+		light.energy = 0.84
+		light.texture_scale = 2.0
+		brazier.add_child(light)
+		_brazier_lights.append(light)
+	else:
+		var halo := Sprite2D.new()
+		halo.texture = SanctumTextures.get_radial_light_texture(128)
+		halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		halo.material = SanctumTextures.get_unshaded_add_material()
+		halo.modulate = Color(1.0, 0.27, 0.41, 0.26)
+		halo.scale = Vector2(1.4, 1.4)
+		brazier.add_child(halo)
 
 
 func _add_background_crystal_cluster(parent: Node2D, pos: Vector2, scale_val: float, rng: RandomNumberGenerator) -> void:
@@ -596,14 +610,24 @@ func _add_background_crystal_cluster(parent: Node2D, pos: Vector2, scale_val: fl
 	_add_line(cluster, briar_pts, COLOR_BRIAR_DARK, 5.5)
 	_add_line(cluster, briar_pts, COLOR_BRIAR_MID, 1.8)
 
-	var light := PointLight2D.new()
-	light.texture = SanctumTextures.get_radial_light_texture(256)
-	light.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	light.position = Vector2(0.0, -34.0)
-	light.color = Color("#38bfa6")
-	light.energy = 0.62
-	light.texture_scale = 2.0
-	cluster.add_child(light)
+	if Engine.is_editor_hint() or not _uses_low_light_budget():
+		var light := PointLight2D.new()
+		light.texture = SanctumTextures.get_radial_light_texture(256)
+		light.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		light.position = Vector2(0.0, -34.0)
+		light.color = Color("#38bfa6")
+		light.energy = 0.62
+		light.texture_scale = 2.0
+		cluster.add_child(light)
+	else:
+		var halo := Sprite2D.new()
+		halo.texture = SanctumTextures.get_radial_light_texture(128)
+		halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		halo.material = SanctumTextures.get_unshaded_add_material()
+		halo.position = Vector2(0.0, -34.0)
+		halo.modulate = Color(0.22, 0.75, 0.65, 0.22)
+		halo.scale = Vector2(1.3, 1.3)
+		cluster.add_child(halo)
 
 
 func _add_gothic_buttress(parent: Node2D, pos: Vector2, is_bottom: bool) -> void:

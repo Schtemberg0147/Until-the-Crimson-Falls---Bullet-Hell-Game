@@ -23,14 +23,54 @@ const THRONE_RUNNER_CLEAR_RECT: Rect2 = Rect2(-240.0, -1200.0, 480.0, 720.0)
 var _rng := RandomNumberGenerator.new()
 
 
+static func _is_low_power_platform() -> bool:
+	return OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+
+
 func _ready() -> void:
-	if OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+	if _is_low_power_platform():
 		var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
 		if world_env != null and world_env.environment != null:
 			var env_copy := world_env.environment.duplicate() as Environment
 			env_copy.glow_enabled = false
 			world_env.environment = env_copy
+		_bake_static_arena_floor()
 	generate_arena()
+
+
+func _bake_static_arena_floor() -> void:
+	var floor_rect := get_node_or_null("ArenaFloor") as ColorRect
+	if floor_rect == null or floor_rect.material == null:
+		return
+	# Bake the static procedural obsidian flagstone shader once into a 1024x1024 GPU texture so
+	# WebGL 2 / mobile GLES3 never re-runs ~20 noise hashes per pixel across every light pass.
+	var bake_size: int = 1024
+	var vp := SubViewport.new()
+	vp.name = "ArenaFloorBakeViewport"
+	vp.size = Vector2i(bake_size, bake_size)
+	vp.transparent_bg = false
+	vp.disable_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+
+	var src := ColorRect.new()
+	src.position = Vector2.ZERO
+	src.size = Vector2(bake_size, bake_size)
+	src.material = floor_rect.material
+	vp.add_child(src)
+	add_child(vp)
+
+	var baked_sprite := Sprite2D.new()
+	baked_sprite.name = "ArenaFloorBaked"
+	baked_sprite.z_index = floor_rect.z_index
+	baked_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	baked_sprite.texture = vp.get_texture()
+	baked_sprite.position = Vector2.ZERO
+	var scale_factor: float = (ARENA_HALF_SIZE * 2.0) / float(bake_size)
+	baked_sprite.scale = Vector2(scale_factor, scale_factor)
+	add_child(baked_sprite)
+
+	floor_rect.visible = false
 
 
 func generate_arena() -> void:

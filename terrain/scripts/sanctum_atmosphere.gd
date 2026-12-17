@@ -67,7 +67,11 @@ func _build_atmosphere() -> void:
 		},
 	]
 
-	for spec in shaft_specs:
+	var low_power: bool = not Engine.is_editor_hint() and (OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"))
+	for idx in range(shaft_specs.size()):
+		if low_power and idx < 2:
+			continue
+		var spec: Dictionary = shaft_specs[idx]
 		var ray := Sprite2D.new()
 		ray.name = spec["name"]
 		ray.texture = ray_tex
@@ -95,7 +99,7 @@ func _build_atmosphere() -> void:
 	crimson_ash.texture = dot_tex
 	crimson_ash.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	crimson_ash.material = unshaded_add
-	crimson_ash.amount = 85
+	crimson_ash.amount = 24 if low_power else 85
 	crimson_ash.lifetime = 7.5
 	crimson_ash.preprocess = 4.0
 	crimson_ash.visibility_rect = Rect2(-1350.0, -1350.0, 2700.0, 2700.0)
@@ -115,7 +119,7 @@ func _build_atmosphere() -> void:
 	teal_dust.texture = dot_tex
 	teal_dust.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	teal_dust.material = unshaded_add
-	teal_dust.amount = 105
+	teal_dust.amount = 28 if low_power else 105
 	teal_dust.lifetime = 8.5
 	teal_dust.preprocess = 4.0
 	teal_dust.visibility_rect = Rect2(-1350.0, -1350.0, 2700.0, 2700.0)

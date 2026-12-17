@@ -21,7 +21,12 @@ const FOG_COLOR_ECLIPSE: Color = Color(0.052, 0.008, 0.014, 0.93)
 const ENEMY_PROJECTILE_LAYER_BIT: int = 8  # Layer 4 (1 << 3)
 const ENEMY_BODY_LAYER_BIT: int = 4        # Layer 3 (1 << 2)
 const MAX_SHADER_POCKETS: int = 16
+const MAX_SHADER_POCKETS_FAST: int = 4
 const BASE_SHROUD_RADIUS_PER_SCALE: float = 125.0
+
+
+static func _is_low_power_platform() -> bool:
+	return OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
 
 @export var base_vision_scale: float = 3.15
 @export var vision_color: Color = Color("#f5ede0")
@@ -204,6 +209,7 @@ func _ensure_fog_shroud() -> void:
 		if sh != null:
 			_fog_mat = ShaderMaterial.new()
 			_fog_mat.shader = sh
+			_fog_mat.set_shader_parameter("u_fast_mode", _is_low_power_platform())
 			_fog_shroud.material = _fog_mat
 			_smooth_shroud_radius = get_current_vision_scale() * BASE_SHROUD_RADIUS_PER_SCALE
 
@@ -287,14 +293,15 @@ func _collect_light_pockets_into_buffer(ref_pos: Vector2) -> int:
 			var p: Vector2 = (node as Node2D).global_position
 			_pocket_candidates.append({"dist_sq": ref_pos.distance_squared_to(p), "vec": Vector4(p.x, p.y, 120.0, 0.75)})
 
-	if _pocket_candidates.size() > MAX_SHADER_POCKETS:
+	var max_pockets: int = MAX_SHADER_POCKETS_FAST if _is_low_power_platform() else MAX_SHADER_POCKETS
+	if _pocket_candidates.size() > max_pockets:
 		_pocket_candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return float(a["dist_sq"]) < float(b["dist_sq"])
 		)
 
 	if _pocket_buffer.size() < MAX_SHADER_POCKETS:
 		_pocket_buffer.resize(MAX_SHADER_POCKETS)
-	var count: int = mini(MAX_SHADER_POCKETS, _pocket_candidates.size())
+	var count: int = mini(max_pockets, _pocket_candidates.size())
 	for i in range(count):
 		_pocket_buffer[i] = _pocket_candidates[i]["vec"] as Vector4
 	for i in range(count, MAX_SHADER_POCKETS):
@@ -354,7 +361,15 @@ func _attach_to_player(player_node: Node2D) -> void:
 		_vision_ring = existing
 		return
 
-	var has_builtin_vision: bool = _player_ref.get_node_or_null("VisionLight") != null
+	var builtin_vision := _player_ref.get_node_or_null("VisionLight") as PointLight2D
+	if _is_low_power_platform() and builtin_vision != null:
+		# Reuse the player's built-in VisionLight on Web/mobile to avoid a redundant full-screen light pass.
+		_vision_ring = builtin_vision
+		_vision_ring.energy = maxf(_vision_ring.energy, 1.05)
+		_vision_ring.texture_scale = get_current_vision_scale()
+		return
+
+	var has_builtin_vision: bool = builtin_vision != null
 	_vision_ring = PointLight2D.new()
 	_vision_ring.name = "EclipseVisionRing"
 	_vision_ring.texture = FogTextures.get_vision_ring_texture(512)

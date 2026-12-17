@@ -13,14 +13,16 @@ const HITSTOP_HEAVY_DURATION: float = 0.065
 const HITSTOP_HEAVY_SCALE: float = 0.05
 const HITSTOP_PARRY_DURATION: float = 0.095
 const HITSTOP_PARRY_SCALE: float = 0.04
-const HITSTOP_COOLDOWN_SEC: float = 0.06
+const HITSTOP_COOLDOWN_SEC: float = 0.14
 
-const SHAKE_SPRING_STIFFNESS: float = 950.0
-const SHAKE_SPRING_DAMPING: float = 38.0
+const SHAKE_DECAY_RATE: float = 18.0
+const SHAKE_MAX_OFFSET: float = 10.0
+const SHAKE_MIN_INTERVAL_USEC: int = 45_000
+const SHAKE_GLOBAL_SCALE: float = 0.55
 const SETTINGS_POLL_INTERVAL: float = 4.0
 
 # Comfort settings (auto-loaded from user://settings.cfg & user://screen_preferences.cfg)
-var shake_multiplier: float = 1.0 # Off = 0.0, Med = 0.65, High = 1.0
+var shake_multiplier: float = 0.55 # Off = 0.0, Med = 0.55, High = 0.85
 var flash_intensity: float = 1.0  # Normal = 1.0, Reduced = 0.55
 var hitstop_enabled: bool = true
 var hitstop_multiplier: float = 1.0
@@ -32,12 +34,18 @@ var _last_hitstop_usec: int = 0
 
 var _registered_camera: Camera2D = null
 var _shake_offset: Vector2 = Vector2.ZERO
-var _shake_velocity: Vector2 = Vector2.ZERO
 var _shake_time_left: float = 0.0
+var _shake_duration: float = 0.10
+var _shake_amplitude: float = 0.0
+var _shake_dir: Vector2 = Vector2.RIGHT
+var _shake_phase: float = 0.0
+var _last_shake_usec: int = 0
+var _last_shake_strength: float = 0.0
 
 var _settings_poll_timer: float = 0.0
 var _settings_mtimes: Dictionary = {}
 var _vfx_pool_root: Node2D = null
+var _is_low_power_platform: bool = OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
 
 
 func _ready() -> void:
@@ -61,10 +69,11 @@ func _connect_event_bus() -> void:
 
 
 func _process(delta: float) -> void:
-	_settings_poll_timer += delta
-	if _settings_poll_timer >= SETTINGS_POLL_INTERVAL:
-		_settings_poll_timer = 0.0
-		_check_settings_file_changes()
+	if not _is_low_power_platform:
+		_settings_poll_timer += delta
+		if _settings_poll_timer >= SETTINGS_POLL_INTERVAL:
+			_settings_poll_timer = 0.0
+			_check_settings_file_changes()
 
 	_update_camera_shake(delta)
 
@@ -98,7 +107,7 @@ func is_hitstop_enabled() -> bool:
 
 
 func reload_comfort_settings() -> void:
-	var new_shake: float = 1.0
+	var new_shake: float = 0.55
 	var new_flash: float = 1.0
 	var new_hitstop_on: bool = true
 	var new_hitstop_mult: float = 1.0
@@ -198,19 +207,19 @@ func _check_settings_file_changes() -> void:
 
 func _parse_shake_value(val: Variant) -> float:
 	if val is bool:
-		return 1.0 if val else 0.0
+		return 0.55 if val else 0.0
 	if val is float or val is int:
-		return clampf(float(val), 0.0, 1.5)
+		return clampf(float(val), 0.0, 1.0)
 	var s: String = String(val).strip_edges().to_lower()
 	match s:
 		"off", "none", "0", "false":
 			return 0.0
 		"low":
-			return 0.35
+			return 0.30
 		"med", "medium":
-			return 0.65
+			return 0.55
 		_:
-			return 1.0
+			return 0.85
 
 
 func _parse_flash_value(val: Variant) -> float:
@@ -281,32 +290,44 @@ func _run_hitstop_release(token: int, duration: float) -> void:
 		_hitstop_priority = 0
 
 
-# --- Directional Screen Shake (Spring-Damped Kick) ---
+# --- Directional Screen Shake (Unconditionally Stable Exponential Decay) ---
 
-func shake_directional(dir: Vector2, strength: float, duration: float = 0.12) -> void:
+func shake_directional(dir: Vector2, strength: float, duration: float = 0.10) -> void:
 	if shake_multiplier <= 0.001 or strength <= 0.0:
 		return
+	var scaled: float = minf(strength * SHAKE_GLOBAL_SCALE * shake_multiplier, SHAKE_MAX_OFFSET * shake_multiplier)
+	if scaled < 0.25:
+		return
+	# Anti-spam gate: prevent multi-enemy cleaves/projectiles from stacking into continuous earthquake jitter.
+	var now_usec: int = Time.get_ticks_usec()
+	if (now_usec - _last_shake_usec) < SHAKE_MIN_INTERVAL_USEC and scaled <= _last_shake_strength * 1.15:
+		return
+	_last_shake_usec = now_usec
+	_last_shake_strength = scaled
+
 	var kick_dir: Vector2 = dir.normalized() if dir.length_squared() > 0.0001 else Vector2.from_angle(randf() * TAU)
-	var scaled: float = strength * shake_multiplier
-	# Punchy kick along attack/parry vector + subtle perpendicular snap
-	var perp: Vector2 = Vector2(-kick_dir.y, kick_dir.x) * randf_range(-0.22, 0.22)
-	var impulse_vec: Vector2 = (kick_dir + perp).normalized() * scaled
-	_shake_offset = (_shake_offset + impulse_vec).limit_length(24.0 * shake_multiplier)
-	_shake_velocity += impulse_vec * 18.0
-	_shake_time_left = maxf(_shake_time_left, maxf(duration, 0.08))
+	var perp: Vector2 = Vector2(-kick_dir.y, kick_dir.x) * randf_range(-0.18, 0.18)
+	_shake_dir = (kick_dir + perp).normalized()
+	# Take the stronger of the current envelope or the new impulse (never unboundedly accumulate).
+	_shake_amplitude = minf(maxf(_shake_amplitude, scaled), SHAKE_MAX_OFFSET * shake_multiplier)
+	_shake_duration = clampf(duration, 0.06, 0.18)
+	_shake_time_left = maxf(_shake_time_left, _shake_duration)
+	_shake_phase = 0.0
+	_shake_offset = _shake_dir * _shake_amplitude
 	var cam: Camera2D = get_active_camera()
 	if is_instance_valid(cam):
 		cam.offset = _shake_offset
 
 
-func shake_radial(strength: float, duration: float = 0.14) -> void:
+func shake_radial(strength: float, duration: float = 0.12) -> void:
 	shake_directional(Vector2.from_angle(randf() * TAU), strength, duration)
 
 
 func _clear_camera_shake() -> void:
 	_shake_offset = Vector2.ZERO
-	_shake_velocity = Vector2.ZERO
+	_shake_amplitude = 0.0
 	_shake_time_left = 0.0
+	_last_shake_strength = 0.0
 	var cam: Camera2D = get_active_camera()
 	if is_instance_valid(cam):
 		cam.offset = Vector2.ZERO
@@ -319,25 +340,23 @@ func _update_camera_shake(delta: float) -> void:
 	if not is_instance_valid(cam):
 		return
 
-	if _shake_time_left <= 0.0 and _shake_offset.length_squared() < 0.04 and _shake_velocity.length_squared() < 1.0:
+	if _shake_time_left <= 0.0 or _shake_amplitude < 0.08:
 		if cam.offset != Vector2.ZERO:
 			cam.offset = Vector2.ZERO
 		_shake_offset = Vector2.ZERO
-		_shake_velocity = Vector2.ZERO
+		_shake_amplitude = 0.0
+		_shake_time_left = 0.0
+		_last_shake_strength = 0.0
 		return
 
-	# Use unscaled real delta (clamped) so shake doesn't stall weirdly during hitstop
-	var real_delta: float = minf(delta / maxf(Engine.time_scale, 0.04), 0.04)
+	# Use unscaled real delta (clamped); pure exponential decay is unconditionally stable at any FPS.
+	var real_delta: float = minf(delta / maxf(Engine.time_scale, 0.04), 0.05)
 	_shake_time_left = maxf(0.0, _shake_time_left - real_delta)
-
-	# Damped harmonic spring pulling offset sharply back to Vector2.ZERO
-	var accel: Vector2 = -SHAKE_SPRING_STIFFNESS * _shake_offset - SHAKE_SPRING_DAMPING * _shake_velocity
-	_shake_velocity += accel * real_delta
-	_shake_offset += _shake_velocity * real_delta
-
-	if _shake_time_left <= 0.0:
-		_shake_offset *= exp(-18.0 * real_delta)
-
+	_shake_amplitude *= exp(-SHAKE_DECAY_RATE * real_delta)
+	_shake_phase += real_delta * 38.0
+	# Single smooth damped rebound along kick vector (no violent multi-frame oscillation).
+	var wave: float = cos(_shake_phase)
+	_shake_offset = _shake_dir * (_shake_amplitude * wave)
 	cam.offset = _shake_offset
 
 

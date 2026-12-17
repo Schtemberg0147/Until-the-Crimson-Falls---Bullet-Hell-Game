@@ -465,7 +465,7 @@ func _configure_lighting_and_particles() -> void:
 		sparkle_particles.texture = dot_tex
 		sparkle_particles.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		sparkle_particles.material = unshaded_add
-		sparkle_particles.amount = 14
+		sparkle_particles.amount = 6 if (not Engine.is_editor_hint() and _uses_low_light_budget()) else 14
 		sparkle_particles.lifetime = 1.6
 		sparkle_particles.preprocess = 1.0
 
@@ -500,7 +500,7 @@ func _configure_lighting_and_particles() -> void:
 		shatter_particles.material = unshaded_add
 		shatter_particles.one_shot = true
 		shatter_particles.explosiveness = 0.95
-		shatter_particles.amount = 24
+		shatter_particles.amount = 14 if (not Engine.is_editor_hint() and _uses_low_light_budget()) else 24
 		shatter_particles.lifetime = 0.55
 		shatter_particles.emitting = false
 
