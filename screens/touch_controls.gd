@@ -41,8 +41,15 @@ const PARRY_COOLDOWN := 0.9
 var _player: Node
 var _pause_callback: Callable
 var _canvas: Control
+var _joy_canvas: Control
+var _reticle_canvas: Control
 var _active: bool = false
 var _ended: bool = false
+var _controls_dirty: bool = true
+var _joy_dirty: bool = true
+var _reticle_timer: float = 0.0
+var _had_reticle: bool = false
+var _is_web: bool = OS.has_feature("web")
 var _scale: float = 1.0
 var _vp_size: Vector2 = Vector2(1280.0, 720.0)
 var _safe_insets: Vector4 = Vector4.ZERO # left, top, right, bottom
@@ -100,12 +107,26 @@ func _ready() -> void:
 	_display_bold.variation_opentype = {&"wght": 650}
 	add_to_group("touch_controls_listener")
 
+	_reticle_canvas = Control.new()
+	_reticle_canvas.name = "ReticleCanvas"
+	_reticle_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reticle_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle_canvas.draw.connect(_draw_reticle_layer)
+	add_child(_reticle_canvas)
+
 	_canvas = Control.new()
 	_canvas.name = "TouchCanvas"
 	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_controls)
 	add_child(_canvas)
+
+	_joy_canvas = Control.new()
+	_joy_canvas.name = "JoystickCanvas"
+	_joy_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_joy_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_joy_canvas.draw.connect(_draw_joystick_layer)
+	add_child(_joy_canvas)
 
 	_init_buttons()
 	get_viewport().size_changed.connect(_rebuild_layout)
@@ -175,8 +196,7 @@ func refresh_touch_controls_visibility() -> void:
 		_release_all_touches()
 	_sync_canvas_visibility()
 	_rebuild_layout()
-	if is_instance_valid(_canvas):
-		_canvas.queue_redraw()
+	_mark_all_dirty()
 
 
 func _sync_canvas_visibility() -> void:
@@ -191,46 +211,88 @@ func _on_player_died() -> void:
 	_sync_canvas_visibility()
 
 
+func _mark_all_dirty() -> void:
+	_controls_dirty = true
+	_joy_dirty = true
+	if is_instance_valid(_canvas):
+		_canvas.queue_redraw()
+	if is_instance_valid(_joy_canvas):
+		_joy_canvas.queue_redraw()
+	if is_instance_valid(_reticle_canvas):
+		_reticle_canvas.queue_redraw()
+
+
 func _on_guard_changed(current: float, _maximum: float, broken: bool) -> void:
+	var changed: bool = broken != _guard_broken or (current <= 0.0) != (_guard <= 0.0)
 	_guard = current
 	_guard_broken = broken
-	if is_instance_valid(_canvas) and visible:
-		_canvas.queue_redraw()
+	if changed:
+		_controls_dirty = true
 
 
 func _on_element_changed(active: String, _previous: String) -> void:
+	if active == _active_element:
+		return
 	_active_element = active
-	if is_instance_valid(_canvas) and visible:
-		_canvas.queue_redraw()
+	_controls_dirty = true
 
 
 func _on_skills_updated(dash: float, dash_max: float, parry: float, tactical: float,
 		tactical_max: float, energy: float, active_left: float) -> void:
-	_skill_sweeps[0] = clampf(dash / maxf(dash_max, 0.001), 0.0, 1.0)
-	_skill_ready[0] = dash <= 0.0
-	_skill_labels[0] = _cd_text(dash)
+	var changed: bool = false
+	var s0 := clampf(dash / maxf(dash_max, 0.001), 0.0, 1.0)
+	var r0 := dash <= 0.0
+	var l0 := _cd_text(dash)
+	if absf(s0 - _skill_sweeps[0]) >= 0.025 or r0 != _skill_ready[0] or l0 != _skill_labels[0]:
+		_skill_sweeps[0] = s0
+		_skill_ready[0] = r0
+		_skill_labels[0] = l0
+		changed = true
 
-	_skill_sweeps[1] = clampf(parry / PARRY_COOLDOWN, 0.0, 1.0)
-	_skill_ready[1] = parry <= 0.0
-	_skill_labels[1] = _cd_text(parry)
+	var s1 := clampf(parry / PARRY_COOLDOWN, 0.0, 1.0)
+	var r1 := parry <= 0.0
+	var l1 := _cd_text(parry)
+	if absf(s1 - _skill_sweeps[1]) >= 0.025 or r1 != _skill_ready[1] or l1 != _skill_labels[1]:
+		_skill_sweeps[1] = s1
+		_skill_ready[1] = r1
+		_skill_labels[1] = l1
+		changed = true
 
-	_skill_sweeps[2] = clampf(tactical / maxf(tactical_max, 0.001), 0.0, 1.0)
-	_skill_ready[2] = tactical <= 0.0
-	_skill_labels[2] = _cd_text(tactical)
+	var s2 := clampf(tactical / maxf(tactical_max, 0.001), 0.0, 1.0)
+	var r2 := tactical <= 0.0
+	var l2 := _cd_text(tactical)
+	if absf(s2 - _skill_sweeps[2]) >= 0.025 or r2 != _skill_ready[2] or l2 != _skill_labels[2]:
+		_skill_sweeps[2] = s2
+		_skill_ready[2] = r2
+		_skill_labels[2] = l2
+		changed = true
 
 	_ult_energy = energy
 	var is_active := active_left > 0.0
 	if is_active and not _ult_active:
 		_ult_active_max = maxf(active_left, 1.0)
-	_ult_active = is_active
+	if is_active != _ult_active:
+		_ult_active = is_active
+		changed = true
+	var s3: float
+	var r3: bool
+	var l3: String
 	if is_active:
-		_skill_sweeps[3] = clampf(active_left / _ult_active_max, 0.0, 1.0)
-		_skill_ready[3] = false
-		_skill_labels[3] = _cd_text(active_left)
+		s3 = clampf(active_left / _ult_active_max, 0.0, 1.0)
+		r3 = false
+		l3 = _cd_text(active_left)
 	else:
-		_skill_sweeps[3] = 1.0 - clampf(energy / 100.0, 0.0, 1.0)
-		_skill_ready[3] = energy >= 100.0
-		_skill_labels[3] = "%d%%" % clampi(int(energy), 0, 100)
+		s3 = 1.0 - clampf(energy / 100.0, 0.0, 1.0)
+		r3 = energy >= 100.0
+		l3 = "%d%%" % clampi(int(energy), 0, 100)
+	if absf(s3 - _skill_sweeps[3]) >= 0.025 or r3 != _skill_ready[3] or l3 != _skill_labels[3]:
+		_skill_sweeps[3] = s3
+		_skill_ready[3] = r3
+		_skill_labels[3] = l3
+		changed = true
+
+	if changed:
+		_controls_dirty = true
 
 
 func _cd_text(seconds: float) -> String:
@@ -247,6 +309,8 @@ func _process(delta: float) -> void:
 		visible = should_show
 		if not should_show:
 			_release_all_touches()
+		else:
+			_mark_all_dirty()
 		return
 	if not visible:
 		return
@@ -254,13 +318,38 @@ func _process(delta: float) -> void:
 	_pulse_time += delta
 	if _kit_press_left > 0.0:
 		_kit_press_left = maxf(0.0, _kit_press_left - delta)
+		_controls_dirty = true
 	if _aim_clear_frames > 0:
 		_aim_clear_frames -= 1
 		if _aim_clear_frames == 0 and _aim_drag_button_id.is_empty():
 			if is_instance_valid(_player) and _player.has_method("set_touch_manual_aim"):
 				_player.set_touch_manual_aim(Vector2.ZERO)
 
-	_canvas.queue_redraw()
+	if _controls_dirty:
+		_controls_dirty = false
+		_canvas.queue_redraw()
+	if _joy_dirty:
+		_joy_dirty = false
+		_joy_canvas.queue_redraw()
+
+	# Throttle tiny target-reticle redraw to 20 Hz so mobile browsers never churn CanvasItem meshes at 60 FPS.
+	_reticle_timer += delta
+	if _reticle_timer >= 0.05:
+		_reticle_timer = 0.0
+		var has_reticle := _has_active_reticle()
+		if has_reticle or _had_reticle:
+			_had_reticle = has_reticle
+			_reticle_canvas.queue_redraw()
+
+
+func _has_active_reticle() -> bool:
+	if not is_instance_valid(_player):
+		return false
+	var manual_aim: Vector2 = _player.get("touch_manual_aim_dir")
+	if manual_aim.length_squared() > 0.04:
+		return true
+	var target: Node2D = _player.get("touch_auto_aim_target") as Node2D
+	return is_instance_valid(target) and not target.is_queued_for_deletion()
 
 
 func _compute_safe_insets() -> Vector4:
@@ -326,6 +415,8 @@ func _rebuild_layout() -> void:
 	var pw := 54.0 * s
 	var ph := 42.0 * s
 	_pause_rect = Rect2(_vp_size.x - _safe_insets.z - pw - 18.0 * s, _safe_insets.y + 16.0 * s, pw, ph)
+	_controls_dirty = true
+	_joy_dirty = true
 
 
 func _set_btn_geo(id: String, center: Vector2, radius: float) -> void:
@@ -369,6 +460,7 @@ func _handle_pointer_press(finger: int, pos: Vector2, pressed: bool) -> bool:
 		# 1. Top-right Pause button
 		if _pause_rect.grow(8.0 * _scale).has_point(pos):
 			_pause_finger = finger
+			_controls_dirty = true
 			return true
 
 		# 2. Bottom-center Kit/Element chips
@@ -376,6 +468,7 @@ func _handle_pointer_press(finger: int, pos: Vector2, pressed: bool) -> bool:
 			if _kit_rects[i].grow(4.0 * _scale).has_point(pos):
 				_kit_press_index = i
 				_kit_press_left = 0.14
+				_controls_dirty = true
 				if is_instance_valid(_player) and _player.has_method("switch_kit_slot"):
 					_player.switch_kit_slot(i + 1)
 				return true
@@ -412,6 +505,7 @@ func _handle_pointer_press(finger: int, pos: Vector2, pressed: bool) -> bool:
 		# Release Pause button
 		if _pause_finger == finger:
 			_pause_finger = -1
+			_controls_dirty = true
 			if _pause_rect.grow(14.0 * _scale).has_point(pos) and _pause_callback.is_valid():
 				_release_all_touches()
 				_pause_callback.call()
@@ -422,6 +516,7 @@ func _handle_pointer_press(finger: int, pos: Vector2, pressed: bool) -> bool:
 			_joy_finger = -1
 			_joy_vector = Vector2.ZERO
 			_joy_center = _joy_rest_center
+			_joy_dirty = true
 			if is_instance_valid(_player) and _player.has_method("set_touch_move_vector"):
 				_player.set_touch_move_vector(Vector2.ZERO)
 			return true
@@ -452,9 +547,12 @@ func _handle_pointer_drag(finger: int, pos: Vector2) -> bool:
 					btn["drag_vec"] = raw
 					_aim_drag_button_id = id
 					_aim_clear_frames = 0
+					_controls_dirty = true
 					if is_instance_valid(_player) and _player.has_method("set_touch_manual_aim"):
 						_player.set_touch_manual_aim(raw)
 				else:
+					if (btn["drag_vec"] as Vector2).length_squared() > 0.0:
+						_controls_dirty = true
 					btn["drag_vec"] = Vector2.ZERO
 					if _aim_drag_button_id == id:
 						_aim_drag_button_id = ""
@@ -473,6 +571,7 @@ func _update_joystick(pos: Vector2) -> void:
 	else:
 		var scaled := (raw.length() - JOY_DEADZONE) / (1.0 - JOY_DEADZONE)
 		_joy_vector = raw.normalized() * clampf(scaled, 0.0, 1.0)
+	_joy_dirty = true
 	if is_instance_valid(_player) and _player.has_method("set_touch_move_vector"):
 		_player.set_touch_move_vector(_joy_vector)
 
@@ -482,6 +581,7 @@ func _press_action_button(id: String, finger: int) -> void:
 	btn["finger"] = finger
 	btn["pressed"] = true
 	btn["drag_vec"] = Vector2.ZERO
+	_controls_dirty = true
 
 	if not is_instance_valid(_player):
 		return
@@ -505,6 +605,7 @@ func _release_action_button(id: String) -> void:
 	btn["finger"] = -1
 	btn["pressed"] = false
 	btn["drag_vec"] = Vector2.ZERO
+	_controls_dirty = true
 
 	if is_instance_valid(_player):
 		if was_release_trigger:
@@ -542,11 +643,27 @@ func _release_all_touches() -> void:
 # =============================================================================
 # DRAWING (Gothic Obsidian & Antique Gold Touch Controls)
 # =============================================================================
+func _draw_reticle_layer() -> void:
+	if not visible:
+		return
+	var prev_canvas := _canvas
+	_canvas = _reticle_canvas
+	_draw_target_reticle()
+	_canvas = prev_canvas
+
+
+func _draw_joystick_layer() -> void:
+	if not visible:
+		return
+	var prev_canvas := _canvas
+	_canvas = _joy_canvas
+	_draw_joystick()
+	_canvas = prev_canvas
+
+
 func _draw_controls() -> void:
 	if not visible:
 		return
-	_draw_target_reticle()
-	_draw_joystick()
 	_draw_action_buttons()
 	_draw_kit_bar()
 	_draw_pause_button()
@@ -877,26 +994,27 @@ func _draw_vintage_kit_pedestal() -> void:
 	])
 	_outline(inner2, Color(BRASS.r, BRASS.g, BRASS.b, 0.36), 1.0 * s)
 
-	# Subtle vintage engraved rune ticks along the top bar and side shoulders
-	var rune_col := Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.48)
-	var bar_mid_y := top_y + inset * 0.5
-	var x_cursor := left_x + shoulder_cut + 3.0 * s
-	var tick_idx := 0
-	while x_cursor < right_x - shoulder_cut - 3.0 * s:
-		_canvas.draw_line(Vector2(x_cursor, bar_mid_y - 1.8 * s), Vector2(x_cursor, bar_mid_y + 1.8 * s), rune_col, 1.0 * s, true)
-		if tick_idx % 2 == 0:
-			_canvas.draw_line(Vector2(x_cursor, bar_mid_y - 1.8 * s), Vector2(x_cursor + 2.4 * s, bar_mid_y - 0.6 * s), rune_col, 0.9 * s, true)
-		else:
-			_canvas.draw_line(Vector2(x_cursor, bar_mid_y + 1.8 * s), Vector2(x_cursor + 2.4 * s, bar_mid_y + 0.4 * s), rune_col, 0.9 * s, true)
-		x_cursor += 6.5 * s
-		tick_idx += 1
+	# Subtle vintage engraved rune ticks along the top bar and side shoulders (skipped on Web to trim draw calls)
+	if not _is_web:
+		var rune_col := Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.48)
+		var bar_mid_y := top_y + inset * 0.5
+		var x_cursor := left_x + shoulder_cut + 3.0 * s
+		var tick_idx := 0
+		while x_cursor < right_x - shoulder_cut - 3.0 * s:
+			_canvas.draw_line(Vector2(x_cursor, bar_mid_y - 1.8 * s), Vector2(x_cursor, bar_mid_y + 1.8 * s), rune_col, 1.0 * s, true)
+			if tick_idx % 2 == 0:
+				_canvas.draw_line(Vector2(x_cursor, bar_mid_y - 1.8 * s), Vector2(x_cursor + 2.4 * s, bar_mid_y - 0.6 * s), rune_col, 0.9 * s, true)
+			else:
+				_canvas.draw_line(Vector2(x_cursor, bar_mid_y + 1.8 * s), Vector2(x_cursor + 2.4 * s, bar_mid_y + 0.4 * s), rune_col, 0.9 * s, true)
+			x_cursor += 6.5 * s
+			tick_idx += 1
 
-	for side_dir: float in [-1.0, 1.0]:
-		var sx := (left_x + inset * 0.5) if side_dir < 0.0 else (right_x - inset * 0.5)
-		var y_cursor := top_y + shoulder_cut + 4.0 * s
-		while y_cursor < bottom_y - 10.0 * s:
-			_canvas.draw_line(Vector2(sx - 1.8 * s, y_cursor), Vector2(sx + 1.8 * s, y_cursor), rune_col, 1.0 * s, true)
-			y_cursor += 6.5 * s
+		for side_dir: float in [-1.0, 1.0]:
+			var sx := (left_x + inset * 0.5) if side_dir < 0.0 else (right_x - inset * 0.5)
+			var y_cursor := top_y + shoulder_cut + 4.0 * s
+			while y_cursor < bottom_y - 10.0 * s:
+				_canvas.draw_line(Vector2(sx - 1.8 * s, y_cursor), Vector2(sx + 1.8 * s, y_cursor), rune_col, 1.0 * s, true)
+				y_cursor += 6.5 * s
 
 
 func _draw_element_square(rect: Rect2, active: bool, accent: Color) -> void:

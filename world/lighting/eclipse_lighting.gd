@@ -2,6 +2,7 @@ class_name EclipseLighting
 extends Node2D
 
 const FogTextures = preload("res://world/lighting/fog_textures.gd")
+const PREFS = preload("res://screens/screen_preferences.gd")
 const SHROUD_SHADER_PATH: String = "res://world/shaders/fog_of_war_shroud.gdshader"
 
 # Calibrated lit-interior CanvasModulate colors (FogShroudRect delivers deep peripheral darkness)
@@ -38,6 +39,9 @@ var _vision_ring: PointLight2D = null
 var _wave_spawner: Node = null
 var _fog_shroud: ColorRect = null
 var _fog_mat: ShaderMaterial = null
+var _fog_sprite: Sprite2D = null
+var _use_sprite_fog: bool = false
+static var _cached_fog_vignette_tex: ImageTexture = null
 
 var _fallback_elapsed: float = 0.0
 var _pulse_clock: float = 0.0
@@ -194,6 +198,23 @@ func _ensure_modulate() -> void:
 
 
 func _ensure_fog_shroud() -> void:
+	_use_sprite_fog = OS.has_feature("web") and PREFS.is_touch_device()
+	if _use_sprite_fog:
+		# Mobile browser fast path: replace full-screen procedural noise+loop shader with a single
+		# cached 256x256 radial vignette Sprite2D (1 texture fetch per pixel, zero shader loops).
+		_fog_sprite = get_node_or_null("FogShroudSprite") as Sprite2D
+		if _fog_sprite == null:
+			_fog_sprite = Sprite2D.new()
+			_fog_sprite.name = "FogShroudSprite"
+			_fog_sprite.z_index = 16
+			_fog_sprite.z_as_relative = false
+			_fog_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			_fog_sprite.material = FogTextures.get_unshaded_mix_material()
+			_fog_sprite.texture = _get_fog_vignette_texture()
+			add_child(_fog_sprite)
+		_smooth_shroud_radius = get_current_vision_scale() * BASE_SHROUD_RADIUS_PER_SCALE
+		return
+
 	_fog_shroud = get_node_or_null("FogShroudRect") as ColorRect
 	if _fog_shroud == null:
 		_fog_shroud = ColorRect.new()
@@ -214,7 +235,48 @@ func _ensure_fog_shroud() -> void:
 			_smooth_shroud_radius = get_current_vision_scale() * BASE_SHROUD_RADIUS_PER_SCALE
 
 
+static func _get_fog_vignette_texture() -> ImageTexture:
+	if _cached_fog_vignette_tex != null:
+		return _cached_fog_vignette_tex
+	var sz: int = 256
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half: float = float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var dx: float = (float(x) + 0.5 - half) / half
+			var dy: float = (float(y) + 0.5 - half) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			# Clear spotlight in center (r < 0.24), smooth mist transition to opaque outer shroud (r >= 0.58)
+			var t1: float = clampf((r - 0.22) / 0.18, 0.0, 1.0)
+			var near_mist: float = t1 * t1 * (3.0 - 2.0 * t1) * 0.42
+			var t2: float = clampf((r - 0.36) / 0.24, 0.0, 1.0)
+			var far_shroud: float = t2 * t2 * (3.0 - 2.0 * t2) * 0.58
+			var alpha: float = clampf(near_mist + far_shroud, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+	_cached_fog_vignette_tex = ImageTexture.create_from_image(img)
+	return _cached_fog_vignette_tex
+
+
 func _update_fog_shroud(delta: float) -> void:
+	if _use_sprite_fog:
+		if not is_instance_valid(_fog_sprite):
+			return
+		var player_pos := _player_ref.global_position if is_instance_valid(_player_ref) else Vector2.ZERO
+		var target_radius := get_current_vision_scale() * BASE_SHROUD_RADIUS_PER_SCALE
+		if delta > 0.0:
+			var w := 1.0 - exp(-7.0 * delta)
+			_smooth_shroud_radius = lerpf(_smooth_shroud_radius, target_radius, w)
+		else:
+			_smooth_shroud_radius = target_radius
+		_fog_sprite.global_position = player_pos
+		# Texture inner radius 0.28 maps to _smooth_shroud_radius -> scale sprite to cover full viewport + outer shroud
+		var sprite_span: float = maxf(_smooth_shroud_radius * 7.2, 2600.0)
+		var sc: float = sprite_span / 256.0
+		_fog_sprite.scale = Vector2(sc, sc)
+		var fc := _get_fog_color_for_time(_get_current_run_time())
+		_fog_sprite.modulate = Color(fc.r, fc.g, fc.b, fc.a * clampf(_fog_opacity, 0.0, 1.0))
+		return
+
 	if not is_instance_valid(_fog_shroud) or _fog_mat == null:
 		return
 

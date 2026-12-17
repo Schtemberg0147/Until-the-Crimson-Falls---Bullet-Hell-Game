@@ -38,7 +38,9 @@ const WAVE_STARTS := [0, 90, 150, 300, 450, 570, 720]
 const PARRY_COOLDOWN := 0.9
 const LOW_HP_RATIO := 0.25
 
+@onready var _perimeter: Control = $perimeter
 @onready var _survival: Control = $perimeter/survival
+@onready var _run_info: Control = $perimeter/run_info
 @onready var _meta: Control = $perimeter/run_info/meta
 @onready var _counters: Control = $perimeter/run_info/counters
 @onready var _weapons: Control = $perimeter/weapons
@@ -117,6 +119,7 @@ func _ready() -> void:
 	for region: Control in [_survival, _meta, _counters, _weapons, _skills]:
 		region.resized.connect(region.queue_redraw)
 	_clock.timeout.connect(_on_clock_timeout)
+	get_viewport().size_changed.connect(_apply_mobile_safe_area)
 	_bind_sources()
 	refresh_touch_controls_visibility()
 
@@ -195,14 +198,19 @@ func refresh_touch_controls_visibility() -> void:
 	var use_mobile := PREFS.should_show_touch_controls()
 	_mobile_layout = use_mobile
 	if use_mobile:
-		# Move HP/Guard/XP bar to top-left above the virtual joystick
-		_survival.anchor_left = 0.018
-		_survival.anchor_top = 0.018
-		_survival.anchor_right = 0.30
+		# Clean non-overlapping 3-column mobile top bar (respecting safe-area insets on notched Android/iOS)
+		_survival.anchor_left = 0.010
+		_survival.anchor_top = 0.014
+		_survival.anchor_right = 0.305
 		_survival.anchor_bottom = 0.195
-		# Leave top-right room for the mobile Pause button
-		_counters.anchor_left = 0.62
-		_counters.anchor_right = 0.90
+		_run_info.anchor_left = 0.310
+		_run_info.anchor_top = 0.012
+		_run_info.anchor_right = 0.912
+		_run_info.anchor_bottom = 0.215
+		_meta.anchor_left = 0.0
+		_meta.anchor_right = 0.62
+		_counters.anchor_left = 0.63
+		_counters.anchor_right = 1.0
 		_skills.visible = false
 		_weapons.visible = false
 	else:
@@ -211,16 +219,50 @@ func refresh_touch_controls_visibility() -> void:
 		_survival.anchor_top = 0.035
 		_survival.anchor_right = 0.36
 		_survival.anchor_bottom = 0.22
+		_run_info.anchor_left = 0.25
+		_run_info.anchor_top = 0.014
+		_run_info.anchor_right = 0.976
+		_run_info.anchor_bottom = 0.22
+		_meta.anchor_left = 0.0
+		_meta.anchor_right = 0.688
 		_counters.anchor_left = 0.72
 		_counters.anchor_right = 1.0
 		_skills.visible = true
 		_weapons.visible = true
+	_apply_mobile_safe_area()
 	if is_instance_valid(_player) and _player.has_method("set_touch_aim_mode"):
 		_player.set_touch_aim_mode(use_mobile)
 	_survival.queue_redraw()
+	_meta.queue_redraw()
 	_counters.queue_redraw()
 	_skills.queue_redraw()
 	_weapons.queue_redraw()
+
+
+func _apply_mobile_safe_area() -> void:
+	if not is_instance_valid(_perimeter):
+		return
+	if not _mobile_layout or DisplayServer.get_name() == "headless" or get_viewport() == null:
+		_perimeter.offset_left = 0.0
+		_perimeter.offset_top = 0.0
+		_perimeter.offset_right = 0.0
+		_perimeter.offset_bottom = 0.0
+		return
+	var vp_size := get_viewport().get_visible_rect().size
+	var win_size := Vector2(DisplayServer.window_get_size())
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	if win_size.x <= 1.0 or win_size.y <= 1.0 or safe.size.x <= 0 or safe.size.y <= 0:
+		_perimeter.offset_left = 0.0
+		_perimeter.offset_top = 0.0
+		_perimeter.offset_right = 0.0
+		_perimeter.offset_bottom = 0.0
+		return
+	var sx := vp_size.x / win_size.x
+	var sy := vp_size.y / win_size.y
+	_perimeter.offset_left = clampf(float(safe.position.x) * sx, 0.0, vp_size.x * 0.10)
+	_perimeter.offset_top = clampf(float(safe.position.y) * sy, 0.0, vp_size.y * 0.10)
+	_perimeter.offset_right = -clampf(float(win_size.x - safe.end.x) * sx, 0.0, vp_size.x * 0.10)
+	_perimeter.offset_bottom = -clampf(float(win_size.y - safe.end.y) * sy, 0.0, vp_size.y * 0.10)
 
 
 func _load_weapon_icons() -> void:
