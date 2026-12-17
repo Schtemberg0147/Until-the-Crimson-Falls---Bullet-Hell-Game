@@ -1,6 +1,7 @@
 class_name DamageNumber
 extends Node2D
 
+const SANS_BOLD: Font = preload("res://screens/assets/fonts/ui_sans_bold.ttf")
 const COLOR_NORMAL: Color = Color(0.98, 0.96, 1.0, 1.0)
 const COLOR_CRIT: Color = Color("#ffd95a") # Antique gold for Perfect Parry / Awakening crits
 const COLOR_DOT: Color = Color(1.0, 0.58, 0.28, 0.92)
@@ -28,9 +29,10 @@ func _ready() -> void:
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.position = Vector2(-44.0, -14.0)
 	_label.size = Vector2(88.0, 28.0)
+	_label.add_theme_font_override("font", SANS_BOLD)
 	_label.add_theme_constant_override("outline_size", 4)
 	_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.08, 0.95))
-	_label.add_theme_font_size_override("font_size", 18)
+	_label.add_theme_font_size_override("font_size", 19)
 	_label.add_theme_color_override("font_color", Color.WHITE)
 	add_child(_label)
 

@@ -11,6 +11,7 @@ const INK := Color("#EFEAE0")
 const SHADE := Color(0.02, 0.01, 0.03)
 
 var _view: Control
+var _display_bold: FontVariation
 var _kicker: String = ""
 var _title: String = ""
 var _subtitle: String = ""
@@ -23,6 +24,9 @@ var _dur: float = 2.6
 
 func _ready() -> void:
 	layer = 20
+	_display_bold = FontVariation.new()
+	_display_bold.base_font = DISPLAY
+	_display_bold.variation_opentype = {&"wght": 650}
 	_view = Control.new()
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -102,9 +106,9 @@ func _draw_banner() -> void:
 	var ty: float = c.y + lift + base_size * (0.18 if _is_clear else 0.28)
 	var pos := Vector2(shake.x, ty + shake.y)
 	for off in [Vector2(-3, 0), Vector2(3, 0), Vector2(0, -3), Vector2(0, 3)]:
-		_view.draw_string(DISPLAY, pos + off, _title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(accent, 0.32 * a))
-	_view.draw_string_outline(DISPLAY, pos, _title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 8, Color(0, 0, 0, 0.85 * a))
-	_view.draw_string(DISPLAY, pos, _title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(INK, a))
+		_view.draw_string(_display_bold, pos + off, _title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(accent, 0.32 * a))
+	_view.draw_string_outline(_display_bold, pos, _title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 8, Color(0, 0, 0, 0.85 * a))
+	_view.draw_string(_display_bold, pos, _title, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(INK, a))
 
 	_view.draw_string(SANS_BOLD, Vector2(0.0, top + band_h - 22.0) + shake * 0.5, _subtitle, HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(GOLD, 0.95 * a))
 

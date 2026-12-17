@@ -284,17 +284,17 @@ func _on_skills_updated(dash_cd: float, _dash_max: float, parry_cd: float, q_cd:
 	var gold: Color = Color("#ffd95a")
 
 	if dash_cd <= 0.0:
-		dash_label.text = "[SHIFT] Dash\nREADY"
+		dash_label.text = "[SHIFT]\nDash"
 		dash_label.modulate = gold if overdrive else Color(0.75, 0.96, 1.0, 1.0)
 	else:
-		dash_label.text = "[SHIFT] Dash\n%.1fs" % dash_cd
+		dash_label.text = "[SHIFT]\nDash %.1fs" % dash_cd
 		dash_label.modulate = gold if overdrive else Color(0.62, 0.62, 0.68, 0.9)
 
 	if parry_cd <= 0.0:
-		parry_label.text = "[SPACE] Parry\nREADY"
+		parry_label.text = "[SPACE]\nParry"
 		parry_label.modulate = gold
 	else:
-		parry_label.text = "[SPACE] Parry\nCD %.1fs" % parry_cd
+		parry_label.text = "[SPACE]\nParry %.1fs" % parry_cd
 		parry_label.modulate = gold if overdrive else Color(0.6, 0.56, 0.6, 0.85)
 
 	var char_info: Dictionary = CharacterDatabase.get_character(player.character_id) if is_instance_valid(player) else CharacterDatabase.get_character("frey")
@@ -302,20 +302,20 @@ func _on_skills_updated(dash_cd: float, _dash_max: float, parry_cd: float, q_cd:
 	var e_name: String = String(char_info.get("e_skill_short", "Ultimate"))
 
 	if q_cd <= 0.0:
-		q_label.text = "[F] %s\nREADY" % f_name
+		q_label.text = "[F]\n%s" % f_name
 		q_label.modulate = gold if overdrive else Color(0.86, 0.72, 1.0, 1.0)
 	else:
-		q_label.text = "[F] %s\n%.1fs" % [f_name, q_cd]
+		q_label.text = "[F]\n%s %.1fs" % [f_name, q_cd]
 		q_label.modulate = gold if overdrive else Color(0.62, 0.62, 0.68, 0.9)
 
 	if overdrive:
-		ult_label.text = "[E] %s [2.5x CDR]\nACTIVE %.1fs" % [e_name, ult_active_left]
+		ult_label.text = "[E]\n%s %.1fs" % [e_name, ult_active_left]
 		ult_label.modulate = gold
 	elif ult_energy >= 100.0:
-		ult_label.text = "[E] %s\nREADY!" % e_name
+		ult_label.text = "[E]\n%s 100%%" % e_name
 		ult_label.modulate = gold
 	else:
-		ult_label.text = "[E] %s\n%d%%" % [e_name, int(ult_energy)]
+		ult_label.text = "[E]\n%s %d%%" % [e_name, int(ult_energy)]
 		ult_label.modulate = Color(0.78, 0.78, 0.86, 0.95)
 
 

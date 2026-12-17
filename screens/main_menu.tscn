@@ -1,0 +1,177 @@
+[gd_scene format=3 uid="uid://brh428ippfmon"]
+
+[ext_resource type="Texture2D" path="res://screens/assets/menu/backgrounds/main_menu_endless.png" id="endless_background"]
+[ext_resource type="Texture2D" path="res://screens/assets/menu/logo/game_logo.png" id="game_logo"]
+[ext_resource type="AnimationLibrary" path="res://screens/assets/menu/characters/animation/stage_animations.tres" id="motions"]
+[ext_resource type="Texture2D" path="res://screens/assets/menu/backgrounds/main_menu_normal.png" id="normal_background"]
+[ext_resource type="Script" path="res://screens/main_menu.gd" id="script"]
+[ext_resource type="Theme" uid="uid://jnodafmip6mo" path="res://screens/theme/gothic_theme.tres" id="theme"]
+
+[sub_resource type="Gradient" id="scrim_gradient"]
+offsets = PackedFloat32Array(0, 0.36, 0.58, 1)
+colors = PackedColorArray(0.025, 0.028, 0.042, 0.84, 0.025, 0.028, 0.042, 0.58, 0.025, 0.028, 0.042, 0, 0.025, 0.028, 0.042, 0)
+
+[sub_resource type="GradientTexture2D" id="scrim_texture"]
+gradient = SubResource("scrim_gradient")
+width = 512
+height = 8
+
+[node name="MainMenu" type="Control" unique_id=2137282140]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("theme")
+script = ExtResource("script")
+
+[node name="Courtyard" type="CanvasLayer" parent="." unique_id=1740838279]
+layer = -1
+
+[node name="NormalBackground" type="TextureRect" parent="Courtyard" unique_id=12010101]
+texture_filter = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("normal_background")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="EndlessBackground" type="TextureRect" parent="Courtyard" unique_id=12010102]
+modulate = Color(1, 1, 1, 0)
+texture_filter = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("endless_background")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="LeftScrim" type="TextureRect" parent="Courtyard" unique_id=12010103]
+texture_filter = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("scrim_texture")
+expand_mode = 1
+
+[node name="CharacterStage" type="Node2D" parent="." unique_id=2072974925]
+visible = false
+texture_filter = 2
+
+[node name="StageSprite" type="Sprite2D" parent="CharacterStage" unique_id=1298942475]
+texture_filter = 2
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterStage" unique_id=1686847362]
+libraries/ = ExtResource("motions")
+
+[node name="SafeAreaMargin" type="MarginContainer" parent="." unique_id=12010200]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 44
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 20
+
+[node name="MainLayout" type="HBoxContainer" parent="SafeAreaMargin" unique_id=12010201]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+
+[node name="LeftRail" type="VBoxContainer" parent="SafeAreaMargin/MainLayout" unique_id=12010202]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="ViewHolder" type="Control" parent="SafeAreaMargin/MainLayout/LeftRail" unique_id=12010203]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="TitleView" type="VBoxContainer" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder" unique_id=12010204]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="GameLogo" type="TextureRect" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder/TitleView" unique_id=2056498476]
+texture_filter = 2
+custom_minimum_size = Vector2(360, 200)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = ExtResource("game_logo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MenuStack" type="VBoxContainer" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder/TitleView" unique_id=464986194]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="LoadoutView" type="VBoxContainer" parent="SafeAreaMargin/MainLayout/LeftRail/ViewHolder" unique_id=12010205]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Footer" type="Label" parent="SafeAreaMargin/MainLayout/LeftRail" unique_id=2046008386]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.867, 0.839, 0.784, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
+theme_override_colors/font_outline_color = Color(0.025, 0.028, 0.04, 0.92)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+text = "[ENTER] SELECT  ·  [↑↓] NAVIGATE"
+
+[node name="RightShowcaseSpacer" type="Control" parent="SafeAreaMargin/MainLayout" unique_id=12010206]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Blackout" type="ColorRect" parent="." unique_id=68489190]
+modulate = Color(1, 1, 1, 0)
+z_index = 20
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
