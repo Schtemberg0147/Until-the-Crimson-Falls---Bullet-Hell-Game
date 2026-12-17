@@ -43,7 +43,7 @@ static func _ensure_built() -> void:
 	_add_tree("heavy_impact", "HEAVY IMPACT", "",
 		["power_impact", "Power Impact", "+35% Damage, +25% Projectile & Wave Size, and +50% Knockback.", "+35% Dmg | +25% Size | +50% KB"],
 		["colossus_rounds", "Colossus Rounds", "+40% Size (cap 2.0x) and +35% Damage, at -20% Atk Spd & -18% Proj Spd.", "+40% Size | +35% Damage", "-20% Atk Spd | -18% Proj Spd"],
-		["splinter_burst", "Splinter Burst", "Direct kills burst 4 piercing shards at 45% dmg (0.35s CD, no re-chain).", "4 Death Shards | 45% Dmg", "-12% Direct Hit Damage"],
+		["splinter_burst", "Splinter Burst", "Direct kills have a 35% chance to burst 4 piercing shards at 45% dmg (0.35s CD, no re-chain).", "35% Chance: 4 Death Shards | 45% Dmg", "-12% Direct Hit Damage"],
 		["shattering_force", "Shattering Force", "+65% Knockback; knocked mobs bowl into foes for 100% AoE dmg; bosses take full 30% recoil + 40% posture break.", "+65% KB | Mob Bowling AoE"]
 	)
 
@@ -100,7 +100,7 @@ static func _ensure_built() -> void:
 		["unstable_mark", "Unstable Mark", "Hits apply a 4s Volatile Mark; marked foes take +20% increased damage.", "4s Mark | +20% Taken Dmg"],
 		["chain_rupture", "Chain Rupture", "Marked foes explode on death in 95px for 65% dmg (0.30s CD, depth-1).", "95px Death Blast | 65% Dmg", "-15% Max Guard"],
 		["elemental_contagion", "Elemental Contagion", "Death explosions trigger your active character kit burst.", "Death Blast Triggers Kit Burst"],
-		["supernova_cascade", "Supernova Cascade", "+30% Chain Rupture radius; every 8th kill triggers a bullet-erasing detonation.", "+30% Radius | 8th Kill Supernova", "-15% Max HP"]
+		["supernova_cascade", "Supernova Cascade", "+30% Chain Rupture radius; direct kills have a 12% chance to trigger a bullet-erasing detonation (1.5s CD, no re-chain).", "+30% Radius | 12% Kill Supernova", "-15% Max HP"]
 	)
 
 	# 11. Arcane Barrage

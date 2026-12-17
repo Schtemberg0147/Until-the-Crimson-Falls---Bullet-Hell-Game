@@ -97,8 +97,7 @@ func _update_ai(delta: float) -> void:
 		core_visual.scale = Vector2.ONE * (0.95 + 0.12 * idle_p)
 		core_visual.color = COLOR_CORE_IDLE
 
-	var dir: Vector2 = (target_player.global_position - global_position).normalized()
-	_move_velocity = dir * move_speed
+	_move_velocity = _melee_approach_velocity(target_player.global_position - global_position)
 
 	_fire_timer -= delta * get_cooldown_rate()
 	if _fire_timer <= 0.0:

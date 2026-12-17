@@ -52,6 +52,8 @@ const IMPERFECT_PARRY_COOLDOWN: float = 0.9
 const INPUT_BUFFER_WINDOW: float = 0.12
 const KYLE_MORPH_DURATION: float = 0.22
 const HEAVY_MELEE_WEAPONS: Array[String] = ["aura_greatsword", "spear_halberd"]
+## Kyle's projections take the look of his active aura form (ElementVfx.ORB keys).
+const KYLE_FORM_LOOK: Dictionary = {"rend": "kyle_rend", "bulwark": "kyle_bulwark", "breaker": "kyle_breaker", "overdrive": "kyle_vortex"}
 const HEAVY_RANGED_WEAPONS: Array[String] = ["bow_obsidianwarbow", "proj_soullance"]
 
 enum SwingPhase {
@@ -2226,9 +2228,11 @@ func _execute_swing_active_snap() -> void:
 	slash_area.scale = Vector2.ONE * total_scale
 	# Frey's element swings leave the element's own crescent instead of the plain slash and smear.
 	var element_slash: bool = character_id == "frey" and ElementVfx.SLASH.has(active_kit_id)
+	var kyle_slash: bool = character_id == "kyle" # his own claw rake, a four-claw cleave when charged
+	var shirou_slash: bool = character_id == "shirou" # spear thrust and sweep in turn (as his body animation does), a drill lance when charged
 	slash_visual.color = slash_color
 	slash_visual.scale.y = -float(_swing_dir)
-	slash_visual.visible = not element_slash
+	slash_visual.visible = not (element_slash or kyle_slash or shirou_slash)
 	slash_collision.set_deferred("disabled", false)
 	if is_instance_valid(_custom_sword_visual) and _custom_sword_visual.get_meta("swing_only_visual", false) == true:
 		_custom_sword_visual.visible = true
@@ -2237,6 +2241,11 @@ func _execute_swing_active_snap() -> void:
 	var el_tint: Color = get_active_kit_data().get("accent_color", Color.WHITE)
 	if element_slash:
 		ElementVfx.spawn_slash(_get_projectiles_parent(), global_position, _aim_angle, active_kit_id, _swing_dir, total_scale * (1.25 if is_heavy else 1.0))
+	elif kyle_slash:
+		ElementVfx.spawn_slash(_get_projectiles_parent(), global_position, _aim_angle, "kyle_heavy" if is_heavy else "kyle", _swing_dir, total_scale)
+	elif shirou_slash:
+		var spear_key: String = "shirou_heavy" if is_heavy else ("shirou_thrust" if swing_counter % 2 == 1 else "shirou_sweep")
+		ElementVfx.spawn_slash(_get_projectiles_parent(), global_position, _aim_angle, spear_key, _swing_dir, total_scale)
 	else:
 		SlashSmear.spawn(
 			_get_projectiles_parent(),
@@ -2297,14 +2306,17 @@ func _execute_swing_active_snap() -> void:
 			if active_kit_id == "rend":
 				var rp: Dictionary = _blessing_fx.build_pooled_shot_params("wave", _current_swing_damage * 0.65, 560.0, 220.0 * _knockback_mult, false, is_vengeful, "", Color("#38b6ff"))
 				rp["clears_bullets"] = true
+				rp["vfx_look"] = "kyle_rend"
 				rp["pierce_left"] = int(rp["pierce_left"]) + 2
 				pool_k.spawn_volley(global_position, aim_vec, _blessing_fx.get_total_volley_count(1), 10.0, rp, _blessing_fx.has_b("split_fan"))
 			elif active_kit_id == "overdrive":
 				var op: Dictionary = _blessing_fx.build_pooled_shot_params("vortex", attack_damage * 0.72, 540.0, 175.0 * _knockback_mult, false, is_vengeful, "", Color("#5ce8ff"))
+				op["vfx_look"] = "kyle_vortex"
 				pool_k.spawn_radial_burst(global_position, 4, op, _aim_angle)
 			if _is_kyle_overdrive_active() and _blessing_fx != null:
 				var od_p: Dictionary = _blessing_fx.build_pooled_shot_params("wave", _current_swing_damage * 0.85 * monarch_mult, 620.0, 260.0 * _knockback_mult, is_heavy, is_vengeful, "", Color("#5ce8ff"))
 				od_p["clears_bullets"] = true
+				od_p["vfx_look"] = "kyle_rend"
 				od_p["pierce_left"] = int(od_p["pierce_left"]) + 4
 				pool_k.spawn_volley(global_position, aim_vec, _blessing_fx.get_total_volley_count(1), 10.0, od_p, _blessing_fx.has_b("split_fan"))
 
@@ -2530,32 +2542,48 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			spread_deg = maxf(spread_deg, 10.0)
 			extra_kit_params["clears_bullets"] = true
 	elif character_id == "kyle":
+		# Each form attacks its own way: Rend a close claw fan, Bulwark a slow wall, Breaker an instant rail, Overdrive a vortex.
 		match active_kit_id:
-			"rend":
+			"rend": # point-blank fan of short claws that shreds what is in front of him
 				is_wave = true
 				extra_kit_params["clears_bullets"] = true
-			"bulwark":
+				base_count = maxi(base_count, 5 if is_charged else 3)
+				spread_deg = 15.0 if is_charged else 18.0
+				shot_speed = 820.0
+				extra_kit_params["lifetime"] = 0.30 if is_charged else 0.24
+			"bulwark": # a broad aura wall that creeps forward, shoving foes and soaking bullets
 				is_wave = true
-				shot_kb *= 1.35
+				shot_kb *= 1.6
+				base_count = 1
+				shot_speed = 250.0 if is_charged else 210.0
+				shot_pierce = 99
+				extra_kit_params["clears_bullets"] = true
+				extra_kit_params["size_scale"] = 2.4 if is_charged else 1.9
+				extra_kit_params["lifetime"] = 1.25 if is_charged else 1.0
 			"breaker":
 				is_wave = false
-				shot_speed *= 1.38
-				shot_pierce += 4
-				extra_kit_params["boss_dmg_mult"] = 1.28
 			"overdrive":
-				shot_speed *= 1.15
-				base_count += 2
+				is_wave = true
 		if _is_kyle_overdrive_active():
 			base_count += 2
 			spread_deg = maxf(spread_deg, 14.0)
 			extra_kit_params["clears_bullets"] = true
+		extra_kit_params["vfx_look"] = KYLE_FORM_LOOK.get(active_kit_id, "kyle_rend") # "_charged" is added on a full charge
 
 	# Fire through 210-slot PlayerProjectilePool (supports Multi-Shot, Split Fan, Echo Barrage, Fusillade, Pierce, Ricochet, Prism)
 	var elem_col: Color = get_active_kit_data().get("accent_color", Color("#ffd95a"))
 	var kyle_monarch_mult: float = 1.25 if (_is_kyle_overdrive_active() and _blessing_fx != null and _blessing_fx.has_b("ashen_monarch")) else 1.0
 	var bolt_dmg: float = attack_damage * w_dmg_mult * undertow_dmg_mult * charge_dmg_mult * vengeful_mult * kyle_monarch_mult
 	var active_elem_tag: String = active_kit_id if character_id == "frey" else ""
-	if _blessing_fx != null:
+	if character_id == "kyle" and active_kit_id == "breaker":
+		_kyle_rail_strike(aim_dir, bolt_dmg * 1.15, shot_kb, is_charged)
+		if _blessing_fx != null:
+			_blessing_fx.on_attack_performed(aim_dir, false, bolt_dmg, is_charged, is_vengeful, elem_col)
+	elif character_id == "kyle" and active_kit_id == "overdrive":
+		_kyle_vortex_snare(aim_dir, bolt_dmg * 1.2, is_charged)
+		if _blessing_fx != null:
+			_blessing_fx.on_attack_performed(aim_dir, false, bolt_dmg, is_charged, is_vengeful, elem_col)
+	elif _blessing_fx != null:
 		extra_kit_params["bonus_pierce_override"] = shot_pierce
 		_blessing_fx.fire_pooled_ranged_volley(
 			aim_dir, base_count, spread_deg, bolt_dmg, shot_speed, shot_kb, is_charged, is_vengeful, is_wave, active_elem_tag, elem_col, extra_kit_params
@@ -2596,7 +2624,12 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 	var sec_id: String = String(secondary_weapon.get("id", ""))
 	var audio_r: Node = get_node_or_null("/root/AudioManager")
 	if audio_r != null and audio_r.has_method("play"):
-		if character_id == "kyle" or is_wave:
+		if character_id == "kyle":
+			audio_r.play("sfx_aura_shot")
+			audio_r.play("sfx_aura_swing", -1.0, -4.0)
+			if is_charged: # a full charge lands heavier
+				audio_r.play("sfx_spell_impact", -1.0, -5.0)
+		elif is_wave:
 			audio_r.play("sfx_aura_cast")
 		else:
 			audio_r.play("sfx_bow_release", 0.86 if is_charged else -1.0)
@@ -2610,6 +2643,77 @@ func _fire_ranged_attack(is_charged: bool) -> void:
 			feel_r.shake_directional(-aim_dir, 5.2 if is_charged else 2.8, 0.10)
 
 	_ranged_cooldown = (0.34 if is_charged else 0.42) / maxf(attack_speed * w_spd_mult, 0.1)
+
+
+## Breaker right-click: an instant rail of aura that strikes every foe along the line at once.
+func _kyle_rail_strike(aim_dir: Vector2, dmg: float, kb: float, is_charged: bool) -> void:
+	var fx_parent: Node = _get_projectiles_parent()
+	var start: Vector2 = global_position + aim_dir * 22.0
+	var length: float = 620.0 if is_charged else 470.0
+	var half_w: float = 24.0 if is_charged else 16.0
+	var end: Vector2 = start + aim_dir * length
+	var targets: Array = get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructible_props")
+	for node in targets:
+		var e := node as Node2D
+		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
+			continue
+		if e.has_method("is_destructible_intact") and not e.is_destructible_intact():
+			continue
+		if Geometry2D.get_closest_point_to_segment(e.global_position, start, end).distance_to(e.global_position) > half_w + 12.0:
+			continue
+		var final_dmg: float = dmg * (1.28 if bool(e.get("is_boss")) else 1.0)
+		var is_crit: bool = false
+		if e.is_in_group("enemies"):
+			var payload: Dictionary = compute_blessing_hit_payload(e, final_dmg, false)
+			final_dmg = float(payload.get("damage", final_dmg))
+			is_crit = bool(payload.get("is_crit", false))
+			e.set_meta("last_hit_by", "player")
+		if e is EnemyBase:
+			e.take_damage(final_dmg, aim_dir, kb, is_crit)
+		elif e.has_method("take_damage"):
+			e.take_damage(final_dmg)
+		if fx_parent != null:
+			ElementVfx.spawn_hit(fx_parent, e.global_position, "kyle_breaker", aim_dir.angle(), 28.0)
+	if fx_parent == null:
+		return
+	var mat := CanvasItemMaterial.new()
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var beam := Node2D.new()
+	beam.z_index = 8
+	fx_parent.add_child(beam)
+	for layer in [[half_w * 1.4, Color("#1830a0")], [half_w * 0.8, Color("#4f8cff")], [half_w * 0.3, Color("#e0ecff")]]:
+		var line := Line2D.new()
+		line.material = mat
+		line.points = PackedVector2Array([start, end])
+		line.width = layer[0]
+		line.default_color = layer[1]
+		line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		line.end_cap_mode = Line2D.LINE_CAP_ROUND
+		beam.add_child(line)
+	ElementVfx.spawn_hit(fx_parent, end, "kyle_breaker", aim_dir.angle(), 34.0)
+	var tw := beam.create_tween()
+	tw.tween_property(beam, "modulate:a", 0.0, 0.22).set_ease(Tween.EASE_IN)
+	tw.tween_callback(beam.queue_free)
+
+
+## Overdrive right-click: a vortex flung ahead that spins in place, drags foes into it, then bursts.
+func _kyle_vortex_snare(aim_dir: Vector2, dmg: float, is_charged: bool) -> void:
+	var fx_parent: Node = _get_projectiles_parent()
+	if fx_parent == null:
+		return
+	var vortex := AuraImplosion.new()
+	vortex.radius = (130.0 if is_charged else 92.0) * aoe_size_multiplier
+	vortex.pull_duration = 0.55 if is_charged else 0.40
+	vortex.damage = dmg
+	vortex.knockback_force = 140.0 * knockback_force_multiplier
+	vortex.owner_player = self
+	vortex.cast_sfx = ""
+	vortex.stun_duration = 0.0
+	vortex.armor_shred = false
+	vortex.ult_cap = 3.0
+	vortex.global_position = global_position + aim_dir * (260.0 if is_charged else 210.0)
+	fx_parent.add_child(vortex)
+	ElementVfx.spawn_hit(fx_parent, vortex.global_position, "kyle_vortex", aim_dir.angle(), vortex.radius * 0.5)
 
 
 func _deploy_sanctum_kit(target_pos: Vector2, is_charged: bool, vengeful_mult: float) -> void:
@@ -2747,6 +2851,10 @@ func _on_slash_area_body_entered(body: Node2D) -> void:
 	_flash_hit()
 	if character_id == "frey":
 		ElementVfx.spawn_hit(_get_projectiles_parent(), body.global_position, "fire_arrow" if _current_swing_element == "fire" else _current_swing_element, _aim_angle, 26.0)
+	elif character_id == "kyle":
+		ElementVfx.spawn_hit(_get_projectiles_parent(), body.global_position, "kyle_hit_charged" if _current_swing_is_heavy else "kyle_hit", _aim_angle, 44.0 if _current_swing_is_heavy else 30.0)
+	elif character_id == "shirou":
+		ElementVfx.spawn_hit(_get_projectiles_parent(), body.global_position, "shirou_hit_charged" if _current_swing_is_heavy else "shirou_hit", _aim_angle, 44.0 if _current_swing_is_heavy else 28.0)
 
 	body.set_meta("last_hit_by", "player")
 	body.set_meta("last_hit_proc_depth", 0)
@@ -2919,7 +3027,7 @@ func _trigger_kyle_bulwark_slam(primary_target: Node2D) -> void:
 
 	var fx_parent: Node = _get_projectiles_parent()
 	if fx_parent != null:
-		KitVfx.spawn_circular_blast(fx_parent, center, slam_radius, Color("#78c8ff"))
+		ElementVfx.spawn_hit(fx_parent, center, "kyle_bulwark_slam", 0.0, slam_radius)
 
 
 func _trigger_fire_enchant_splash(primary_target: Node2D, splash_damage: float, burn_dmg: float) -> void:

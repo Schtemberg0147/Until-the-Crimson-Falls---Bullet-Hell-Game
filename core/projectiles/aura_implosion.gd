@@ -9,6 +9,11 @@ var pull_duration: float = 0.28
 var damage: float = 48.0
 var knockback_force: float = 180.0
 var owner_player: Node2D = null
+## Tuning for smaller casts (Kyle's Overdrive right-click vortex); the F skill keeps the defaults.
+var cast_sfx: String = "sfx_aura_cast"
+var stun_duration: float = 0.9
+var armor_shred: bool = true
+var ult_cap: float = 15.0
 
 var _elapsed: float = 0.0
 var _detonated: bool = false
@@ -68,8 +73,8 @@ func _ready() -> void:
 	add_child(_aura_light)
 
 	var audio: Node = get_node_or_null("/root/AudioManager")
-	if audio != null and audio.has_method("play"):
-		audio.play("sfx_aura_cast", 1.12)
+	if audio != null and audio.has_method("play") and cast_sfx != "":
+		audio.play(cast_sfx, 1.12)
 
 
 func _physics_process(delta: float) -> void:
@@ -154,8 +159,9 @@ func _detonate() -> void:
 			is_crit = bool(payload.get("is_crit", false))
 
 		e.set_meta("last_hit_by", "player")
-		e.set_meta("armor_shred_until", shred_until)
-		e.set_meta("armor_shred_mult", 1.25)
+		if armor_shred:
+			e.set_meta("armor_shred_until", shred_until)
+			e.set_meta("armor_shred_mult", 1.25)
 
 		var outward: Vector2 = (e.global_position - global_position).normalized()
 		if outward.length_squared() < 0.001:
@@ -163,18 +169,18 @@ func _detonate() -> void:
 
 		if e is EnemyBase:
 			e.take_damage(final_dmg, outward, knockback_force, is_crit)
-			if not e.is_boss:
-				e.apply_stun(0.9)
+			if not e.is_boss and stun_duration > 0.0:
+				e.apply_stun(stun_duration)
 		elif e.has_method("take_damage"):
 			e.take_damage(final_dmg)
-			if not bool(e.get("is_boss")) and e.has_method("apply_stun"):
-				e.apply_stun(0.9)
+			if not bool(e.get("is_boss")) and e.has_method("apply_stun") and stun_duration > 0.0:
+				e.apply_stun(stun_duration)
 
 		if is_instance_valid(owner_player):
 			if owner_player.has_method("_on_kyle_aura_hit"):
 				owner_player._on_kyle_aura_hit()
-			if ult_gained < 15.0 and owner_player.has_method("add_ult_energy"):
-				var grant: float = minf(3.0, 15.0 - ult_gained)
+			if ult_gained < ult_cap and owner_player.has_method("add_ult_energy"):
+				var grant: float = minf(3.0, ult_cap - ult_gained)
 				owner_player.add_ult_energy(grant)
 				ult_gained += grant
 

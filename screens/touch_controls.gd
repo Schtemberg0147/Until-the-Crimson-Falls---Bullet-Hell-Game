@@ -659,7 +659,7 @@ func _draw_kit_bar() -> void:
 		var poly := _bevel(rect, 8.0 * _scale)
 		_canvas.draw_colored_polygon(poly, Color(IRON.r, IRON.g, IRON.b, 0.90) if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.74))
 		_outline(poly, slot_col if active else BRASS.darkened(0.4), (2.0 if active else 1.2) * _scale)
-		_draw_element_icon(element, rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.36), slot_col if active else MUTED, 0.62 * _scale)
+		_draw_element_icon(GothicUI.KIT_ICONS.get(_kit_character, ELEMENTS)[i], rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.36), slot_col if active else MUTED, 0.62 * _scale)
 		_draw_centered_text(slot_name, Vector2(rect.position.x + rect.size.x * 0.5, rect.end.y - 7.0 * _scale), maxi(9, roundi(10.0 * _scale)), INK if active else MUTED)
 
 
@@ -700,20 +700,7 @@ func _outline(polygon: PackedVector2Array, color: Color, width: float = 1.0) -> 
 
 
 func _draw_element_icon(kind: String, center: Vector2, color: Color, sc: float) -> void:
-	var paths: Array = []
-	match kind:
-		"fire":
-			paths = [[Vector2(-8, 4), Vector2(-7, -2), Vector2(-2, 0), Vector2(2, -10),
-				Vector2(8, -1), Vector2(8, 5), Vector2(4, 9), Vector2(-4, 9), Vector2(-8, 4)]]
-		"ice":
-			paths = [[Vector2(0, -10), Vector2(0, 10)], [Vector2(-9, -5), Vector2(9, 5)],
-				[Vector2(-9, 5), Vector2(9, -5)]]
-		"wind":
-			paths = [[Vector2(-10, -4), Vector2(3, -4), Vector2(7, -7), Vector2(4, -10)],
-				[Vector2(-10, 1), Vector2(8, 1), Vector2(11, -2)],
-				[Vector2(-7, 6), Vector2(3, 6), Vector2(6, 9)]]
-		"lightning":
-			paths = [[Vector2(2, -10), Vector2(-7, 1), Vector2(1, 1), Vector2(-2, 10), Vector2(8, -2), Vector2(1, -2), Vector2(2, -10)]]
+	var paths: Array = GothicUI.kit_icon_paths(kind)
 	for path: Array in paths:
 		var line := PackedVector2Array()
 		for pt: Vector2 in path:

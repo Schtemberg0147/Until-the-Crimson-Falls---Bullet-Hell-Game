@@ -52,6 +52,7 @@ var aoe_blast_radius: float = 0.0
 var aoe_blast_type: String = "" # "" | "fire" | "ice" | "lightning"
 var boss_dmg_mult: float = 1.0
 var element_type: String = ""
+var vfx_look: String = "" # look only (ElementVfx key), never gameplay: Kyle's shots fly as his own wave / lance
 var color: Color = Color("#ffd95a")
 var owner_player: Node2D = null
 var pool_ref: Node = null
@@ -79,6 +80,7 @@ var _last_mask: int = -1
 var _want_monitoring: bool = false
 var _want_monitorable: bool = false
 var _last_sweep_pos: Vector2 = Vector2.ZERO
+var _kyle_look: bool = false
 
 
 func _ready() -> void:
@@ -147,6 +149,8 @@ func activate(params: Dictionary) -> void:
 		infinite_pierce_on_kill = false
 	boss_dmg_mult = float(params.get("boss_dmg_mult", 1.0))
 	element_type = String(params.get("element_type", ""))
+	vfx_look = String(params.get("vfx_look", ""))
+	_kyle_look = vfx_look.begins_with("kyle")
 	color = params.get("color", Color("#ffd95a"))
 	owner_player = params.get("owner_player", null)
 	_target_enemy = params.get("target_enemy", null)
@@ -223,8 +227,10 @@ func _apply_visual_geometry() -> void:
 		trail_line.default_color = Color(out_col.r, out_col.g, out_col.b, 0.62)
 
 
-## Fire shots fly as a burning arrow (Frey's bow), not the ult's fireball.
+## Fire shots fly as a burning arrow (Frey's bow), not the ult's fireball; a set vfx_look wins.
 func _vfx_look() -> String:
+	if not vfx_look.is_empty():
+		return vfx_look
 	return "fire_arrow" if element_type == "fire" else element_type
 
 
@@ -273,6 +279,7 @@ func apply_prism_refraction(extra_dmg_mult: float = 1.20, extra_size_mult: float
 				"aoe_blast_type": aoe_blast_type,
 				"boss_dmg_mult": boss_dmg_mult,
 				"element_type": element_type,
+				"vfx_look": vfx_look,
 				"color": color,
 				"owner_player": owner_player,
 			}
@@ -295,7 +302,12 @@ func step_physics(delta: float, frame: int) -> void:
 	if element_visual.visible and ((frame + _slot_id) & 1) == 0:
 		element_visual.tick_anim(delta * 2.0)
 
-	global_position += direction * speed * delta
+	var surge: float = 1.0
+	if _kyle_look: # Kyle's projections snap out of his palm, grow to size, then settle to cruise speed
+		surge = 1.0 + 0.55 * exp(-_time_alive * 10.0)
+		if _time_alive < 0.15:
+			scale = Vector2.ONE * clampf(size_scale, 0.5, 2.4) * minf(1.0, 0.6 + _time_alive / 0.3)
+	global_position += direction * speed * surge * delta
 	if proc_depth == 0 or _pending_spawn_sweep:
 		_pending_spawn_sweep = false
 		_prev_pos = _last_sweep_pos

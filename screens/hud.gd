@@ -636,7 +636,7 @@ func _draw_weapons() -> void:
 		var x := i * 68.0
 		var chip := Rect2(x, 12, 62, 54)
 		_plate(c, chip, 10, IRON if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.90), slot_color if active else BRASS.darkened(0.4))
-		_icon(c, element, Vector2(x + 31, 31), slot_color if active else MUTED, 0.65)
+		_icon(c, GothicUI.KIT_ICONS.get(_kit_character, ELEMENTS)[i], Vector2(x + 31, 31), slot_color if active else MUTED, 0.65)
 		if active and _kit_character == "kyle" and _kit_flash > 0.0:
 			c.draw_arc(Vector2(x + 31, 31), 20.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 20, slot_color, 2.0, true)
 		_text(c, str(i + 1), Vector2(x + 4, 15), 10, 20, GOLD if active else MUTED)
@@ -737,20 +737,7 @@ func _text(c: Control, text: String, at: Vector2, font_size: int, width: float,
 
 
 func _icon(c: Control, kind: String, center: Vector2, color: Color, scale: float) -> void:
-	var paths: Array = []
-	match kind:
-		"fire":
-			paths = [[Vector2(-8, 4), Vector2(-7, -2), Vector2(-2, 0), Vector2(2, -10),
-				Vector2(8, -1), Vector2(8, 5), Vector2(4, 9), Vector2(-4, 9), Vector2(-8, 4)]]
-		"ice":
-			paths = [[Vector2(0, -10), Vector2(0, 10)], [Vector2(-9, -5), Vector2(9, 5)],
-				[Vector2(-9, 5), Vector2(9, -5)]]
-		"wind":
-			paths = [[Vector2(-10, -4), Vector2(3, -4), Vector2(7, -7), Vector2(4, -10)],
-				[Vector2(-10, 1), Vector2(8, 1), Vector2(11, -2)],
-				[Vector2(-7, 6), Vector2(3, 6), Vector2(6, 9)]]
-		"lightning":
-			paths = [[Vector2(2, -10), Vector2(-7, 1), Vector2(1, 1), Vector2(-2, 10), Vector2(8, -2), Vector2(1, -2), Vector2(2, -10)]]
+	var paths: Array = GothicUI.kit_icon_paths(kind)
 	for path: Array in paths:
 		var line := PackedVector2Array()
 		for point: Vector2 in path:

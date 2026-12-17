@@ -1,7 +1,8 @@
 extends Control
 
-## Shown between the menu and a run: loads the target scene on a background thread while
-## LOADING, the four element sigils, a progress bar and a tip animate, then hands over.
+## Shown between the menu and a run: loads the target scene, plus the scenes the arena would otherwise load
+## itself once it starts, one per frame while LOADING, the four element sigils, a progress bar and a tip animate.
+## Then it builds the arena behind a dark cover, so its first-frame setup never shows as an empty screen.
 
 const ARENA := "res://core/game_arena.tscn"
 const MIN_SHOW_SEC: float = 1.0 # so it never just flashes past on fast machines
@@ -33,6 +34,9 @@ var _alpha: float = 0.0 # content fade; the dark backdrop always stays opaque
 var _progress: float = 0.0
 var _loaded_scene: PackedScene = null
 var _load_started: bool = false
+var _queue: Array[String] = [] # still to load, one per frame
+var _queued_total: int = 1
+var _held: Array[Resource] = [] # kept referenced so the arena's own load() calls hit the cache
 var _done: bool = false
 var _tip: String = ""
 
@@ -53,12 +57,33 @@ func _process(delta: float) -> void:
 		if not _load_started and _t >= FADE_IN_SEC:
 			_load_started = true
 			_loaded_scene = ResourceLoader.load(target_path) as PackedScene
-		var target_prog: float = clampf(_t / MIN_SHOW_SEC, 0.0, 1.0)
-		_progress = maxf(_progress, target_prog)
-		if _load_started and _t >= MIN_SHOW_SEC:
+			_queue = _scenes_loaded_at_start(target_path)
+			_queued_total = _queue.size() + 1
+		elif _load_started and not _queue.is_empty():
+			var res: Resource = ResourceLoader.load(_queue.pop_front())
+			if res != null:
+				_held.append(res)
+		var loaded: float = float(_queued_total - _queue.size()) / float(_queued_total) if _load_started else 0.0
+		_progress = maxf(_progress, minf(loaded, clampf(_t / MIN_SHOW_SEC, 0.0, 1.0)))
+		if _load_started and _queue.is_empty() and _t >= MIN_SHOW_SEC:
 			_progress = 1.0
 			_finish()
 	queue_redraw()
+
+
+## Scene paths the target's script loads by itself in _ready (its *_PATH string constants), so they load here
+## instead of after the handover.
+static func _scenes_loaded_at_start(path: String) -> Array[String]:
+	var out: Array[String] = []
+	var root_script: Script = load(path.get_basename() + ".gd") as Script if ResourceLoader.exists(path.get_basename() + ".gd") else null
+	if root_script == null:
+		return out
+	var consts: Dictionary = root_script.get_script_constant_map()
+	for key in consts:
+		var value: Variant = consts[key]
+		if String(key).ends_with("_PATH") and value is String and String(value).ends_with(".tscn") and ResourceLoader.exists(value):
+			out.append(value)
+	return out
 
 
 func _finish() -> void:
@@ -66,10 +91,29 @@ func _finish() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "_alpha", 0.0, FADE_OUT_SEC)
 	await tw.finished
-	if _loaded_scene != null:
-		get_tree().change_scene_to_packed(_loaded_scene)
-	else:
+	if _loaded_scene == null:
 		get_tree().change_scene_to_file(target_path)
+		return
+	# A plain scene change leaves one frame with no scene at all. Instead the arena is built right here, under a
+	# backdrop-coloured cover that outlives this screen and fades once the arena has drawn its first frames.
+	var tree: SceneTree = get_tree()
+	var cover := CanvasLayer.new()
+	cover.layer = 128
+	cover.process_mode = Node.PROCESS_MODE_ALWAYS # still fades if the run opens paused
+	var shade := ColorRect.new()
+	shade.color = BG
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(shade)
+	tree.root.add_child(cover)
+	var scene: Node = _loaded_scene.instantiate()
+	tree.root.add_child(scene) # the arena's _ready runs now, behind the cover
+	tree.current_scene = scene
+	var reveal := cover.create_tween()
+	reveal.tween_interval(0.12) # its first frames compile shaders; let those land under the cover
+	reveal.tween_property(shade, "modulate:a", 0.0, FADE_OUT_SEC)
+	reveal.tween_callback(cover.queue_free)
+	queue_free()
 
 
 func _draw() -> void:

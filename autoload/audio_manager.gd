@@ -37,6 +37,7 @@ const CUE_FILES: Dictionary = {
 	"sfx_formula_shrapnel": ["sound pack/WAV Files/SFX/Spells/Rock Meteor Throw 1.wav", "sound pack/WAV Files/SFX/Spells/Rock Meteor Throw 2.wav"],
 	"sfx_formula_ward": ["sound pack/WAV Files/SFX/Spells/Ice Wall 1.wav", "sound pack/WAV Files/SFX/Spells/Ice Wall 2.wav"],
 	"sfx_aura_swing": ["Combat and Gore/swipe.wav"],
+	"sfx_aura_shot": ["Combat and Gore/punch_2.wav", "Combat and Gore/punch_3.wav"], # Kyle's right-click palm thrust
 	"sfx_spell_impact": ["sound pack/WAV Files/SFX/Spells/Spell Impact 1.wav", "sound pack/WAV Files/SFX/Spells/Spell Impact 2.wav", "sound pack/WAV Files/SFX/Spells/Spell Impact 3.wav"],
 	"sfx_ult_frey": ["sound pack/WAV Files/SFX/Spells/Rock Meteor Swarm 1.wav", "sound pack/WAV Files/SFX/Spells/Rock Meteor Swarm 2.wav"],
 	"sfx_ult_kyle": ["sound pack/WAV Files/SFX/Spells/Firebuff 1.wav", "sound pack/WAV Files/SFX/Spells/Firebuff 2.wav"],
@@ -94,6 +95,7 @@ const CUE_BASE_DB: Dictionary = {
 	"sfx_formula_shrapnel": -4.0,
 	"sfx_formula_ward": -4.0,
 	"sfx_aura_swing": -5.0,
+	"sfx_aura_shot": -5.0,
 	"sfx_spell_impact": -3.0,
 	"sfx_ult_frey": -1.0,
 	"sfx_ult_kyle": -1.0,

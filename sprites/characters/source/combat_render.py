@@ -4,7 +4,12 @@ Adds what the base rigs lack -- Kyle's spectral claw arm, Shirou's spear and buc
 every animation in 8 directions. The character faces -Y and +X is their left. Arm angles are (raise, roll, yaw):
 raise < 0 lifts the arm forward, yaw > 0 swings it towards their left.
 
-usage: blender -b <char>.blend -P combat_render.py -- <kyle|shirou> <raw_dir> [--dirs N,NE] [--anims idle,walk]
+Kyle's arm takes the form of the chosen weapon with --weapon <id> (aura_nocturneclaw, the claw, by default).
+
+--skip-fx leaves out the slash-effect renders, for strips pixelized with --no-fx, and keeps frames already rendered
+into raw_dir, so a stopped build picks up where it was.
+
+usage: blender -b <char>.blend -P combat_render.py -- <kyle|shirou> <raw_dir> [--dirs N,NE] [--anims idle,walk] [--weapon id] [--kit id] [--skip-fx]
 """
 import json, math, os, random, sys
 import bpy
@@ -99,8 +104,19 @@ def fill(ob, geo, smooth=False):
 
 # Flames are three nested copies of one shape, each nudged towards the (orthographic) camera so the hotter,
 # smaller layer draws over the cooler one without moving on screen.
+WEAPON = opt("--weapon", ["aura_nocturneclaw" if CHAR == "kyle" else "spear_vanguardpike"])[0]
+KIT = opt("--kit", ["kit_volatileflask"])[0]       # Shirou's secondary; Vanguard Pike + Volatile Flask is his base art
+# Kyle's flame colours per weapon (outer, mid, core): all in his azure family, so they match his attack effects.
+ARM_COLOURS = {
+    "aura_nocturneclaw": ((30, 78, 214), (64, 164, 255), (206, 244, 255)),
+    "aura_greatsword": ((24, 48, 170), (56, 120, 240), (190, 224, 255)),     # deep cobalt
+    "aura_phantompalm": ((24, 110, 200), (92, 200, 255), (226, 250, 255)),   # sky
+    "proj_riftgrasp": ((52, 40, 180), (110, 110, 255), (214, 214, 255)),     # indigo
+    "proj_veillash": ((14, 110, 170), (60, 214, 240), (210, 252, 255)),      # teal
+    "proj_soullance": ((40, 120, 210), (140, 224, 255), (244, 252, 255)),    # white-hot cyan
+}
 if CHAR == "kyle":
-    FLAME = [("outer", (30, 78, 214), 1.0, 0.0), ("mid", (64, 164, 255), 0.66, 0.07), ("core", (206, 244, 255), 0.30, 0.11)]
+    FLAME = [(n, c, s, o) for (n, s, o), c in zip((("outer", 1.0, 0.0), ("mid", 0.66, 0.07), ("core", 0.30, 0.11)), ARM_COLOURS[WEAPON])]
     arm_layers = [(make("MN_Aura_" + n, flat("MN_Aura_" + n, c), GEAR), s, o) for n, c, s, o in FLAME]
     TRAIL = [(30, 92, 226), (84, 184, 255), (222, 248, 255)]
 else:
@@ -112,6 +128,9 @@ else:
     shaft, blade, collar = make("TB_SpearShaft", WOOD, GEAR), make("TB_SpearBlade", STEEL, GEAR), make("TB_SpearCollar", BRASS, GEAR)
     disc, rim, boss = make("TB_BucklerDisc", IRON, GEAR), make("TB_BucklerRim", STEEL, GEAR), make("TB_BucklerBoss", BRASS, GEAR)
     vial = make("TB_HeldVial", flat("TB_HeldVial", (255, 168, 52)), GEAR)
+    PARCH = toon("TB_Parchment", [(150, 132, 104), (196, 182, 152), (226, 216, 190)], "TB_Leather")
+    glow = make("TB_Glow", flat("TB_Glow", (110, 240, 180)), GEAR)          # emerald: javelin edge, ward sigil
+    parch = make("TB_Scroll", PARCH, GEAR)
 fx_layers = [(make(f"FX_{i}", flat(f"FX_{i}", c), FX), w, o)
              for i, (c, w, o) in enumerate(zip(TRAIL, (1.0, 0.66, 0.30), (0.0, 0.02, 0.04)))]
 
@@ -158,6 +177,84 @@ def claw_tips(P):
     return [hand + axis * 0.23 * k + side * 0.125 * k * s + palm * 0.02 * k for s in FINGERS[:3]]
 
 
+def claw_hand(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick, reach=1.0, curl=1.0):
+    """Nocturne Claw: four flame fingers and a thumb. reach and curl stretch and hook the talons (Rift Grasp)."""
+    for f in FINGERS:
+        a = hand + side * 0.062 * k * f + axis * 0.04 * k
+        b = a + (axis * 0.095 + side * 0.040 * f - palm * 0.016) * k * grow * reach
+        c = b + (axis * 0.105 + side * 0.020 * f + palm * 0.050 * curl) * k * grow * reach
+        g.tube([a + n, b + n, c + n], [0.031 * k * s, 0.025 * k * s, 0.002], 8)
+    a = wrist.lerp(hand, 0.5) - side * 0.060 * k                                        # thumb
+    g.tube([a + n, a + (axis * 0.06 - side * 0.070 + palm * 0.03) * k * grow + n,
+            a + (axis * 0.15 - side * 0.080 + palm * 0.07) * k * grow + n], [0.028 * k * s, 0.022 * k * s, 0.002], 8)
+
+
+def ring(g, n, centre, u, v, radius, thick, seg=16):
+    """A flame band round the arm: a closed tube in the plane of u and v."""
+    pts = [centre + (u * math.cos(math.tau * i / seg) + v * math.sin(math.tau * i / seg)) * radius + n for i in range(seg + 1)]
+    g.tube(pts, [thick] * len(pts), 6)
+
+
+def arm_claw(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick):
+    claw_hand(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick)
+
+
+def arm_greatsword(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick):
+    """Aura Greatsword: a crossguard of flame and a broad claymore blade, two crossed planes so it never goes edge-on."""
+    g.tube([hand - side * 0.11 * k + n, hand + n, hand + side * 0.11 * k + n], [0.026 * k * s, 0.034 * k * s, 0.026 * k * s], 8)
+    base, tip = hand + axis * 0.02 * k, hand + axis * 0.62 * k * grow
+    for across in (side, palm):
+        pts = [base.lerp(tip, i / 8) for i in range(9)]
+        w = [0.070 * k * s * (1.0 if i < 6 else (8 - i) / 2.4) for i in range(9)]
+        g.ribbon([p - across * h + n for p, h in zip(pts, w)], [p + across * h + n for p, h in zip(pts, w)])
+
+
+def arm_palm(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick):
+    """Phantom Palm: an oversized open hand, thick round-tipped fingers splayed wide, a shockwave ring at the wrist."""
+    big = hand + axis * 0.04 * k
+    g.tube([hand + n, big + n, big + axis * 0.07 * k * grow + n], [0.10 * k * s, 0.12 * k * s, 0.09 * k * s], 14)
+    for f in FINGERS:
+        a = big + side * 0.085 * k * f + axis * 0.06 * k
+        b = a + (axis * 0.085 + side * 0.060 * f) * k * grow
+        c = b + (axis * 0.060 + side * 0.030 * f + palm * 0.02) * k * grow
+        g.tube([a + n, b + n, c + n], [0.040 * k * s, 0.036 * k * s, 0.026 * k * s], 8)
+    a = big - side * 0.10 * k
+    g.tube([a + n, a + (axis * 0.04 - side * 0.09) * k * grow + n], [0.038 * k * s, 0.026 * k * s], 8)
+    ring(g, n, wrist, side, palm, 0.13 * k, 0.018 * k * s)
+
+
+def arm_riftgrasp(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick):
+    """Rift Grasp: the claw with long hooked talons for dragging foes in, and two rift bands slanted round the forearm."""
+    claw_hand(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick, reach=1.7, curl=2.2)
+    for t, lean in ((0.25, 0.35), (0.75, -0.35)):
+        ring(g, n, o.lerp(wrist, t), (side + axis * lean).normalized(), palm, 0.09 * k, 0.014 * k * s)
+
+
+def arm_veillash(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick):
+    """Veil Lash: no hand -- two long whip tendrils stream from the wrist and sway apart."""
+    g.tube([hand + n, hand + axis * 0.05 * k + n], [0.07 * k * s, 0.05 * k * s], 12)
+    for sign in (-1, 1):
+        pts = []
+        for i in range(12):
+            t = i / 11
+            sway = math.sin(t * math.pi * 2 + flick * 0.9 + sign) * 0.06 * t
+            pts.append(hand + axis * 0.62 * k * t * grow + side * (sign * 0.05 * t + sway) * k + palm * 0.04 * math.sin(t * 3 + flick) * k + n)
+        g.tube(pts, [0.036 * k * s * (1 - t) + 0.002 for t in (i / 11 for i in range(12))], 8)
+
+
+def arm_soullance(g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick):
+    """Soul Lance: the hand closed into a fist round a long aura spear, four fins at its base."""
+    g.tube([hand + n, hand + axis * 0.05 * k + n, hand + axis * 0.08 * k + n], [0.085 * k * s, 0.09 * k * s, 0.06 * k * s], 12)
+    head = hand + axis * 0.06 * k
+    g.tube([head + n, head + axis * 0.12 * k + n, head + axis * 0.55 * k * grow + n], [0.045 * k * s, 0.040 * k * s, 0.002], 10)
+    for d in (side, -side, palm, -palm):
+        g.tube([head + axis * 0.08 * k + n, head + (axis * 0.02 + d * 0.07) * k * grow + n], [0.020 * k * s, 0.002], 6)
+
+
+ARMS = {"aura_nocturneclaw": arm_claw, "aura_greatsword": arm_greatsword, "aura_phantompalm": arm_palm,
+        "proj_riftgrasp": arm_riftgrasp, "proj_veillash": arm_veillash, "proj_soullance": arm_soullance}
+
+
 def draw_arm(P, flick):
     o, axis, side, palm = claw_frame(P); k = P["pow"]
     wrist, hand = o + axis * 0.15 * k, o + axis * 0.25 * k
@@ -176,14 +273,7 @@ def draw_arm(P, flick):
         grow = 0.4 + 0.6 * s                       # inner layers keep most of their length, so they read as a hot core
         g.tube([o - axis * 0.03 + n, o + axis * 0.04 + n, wrist + n, hand + n, hand + axis * 0.075 * k * grow + n],
                [0.050 * s, 0.064 * k * s, 0.056 * k * s, 0.092 * k * s, 0.050 * k * s], 14)
-        for f in FINGERS:
-            a = hand + side * 0.062 * k * f + axis * 0.04 * k
-            b = a + (axis * 0.095 + side * 0.040 * f - palm * 0.016) * k * grow
-            c = b + (axis * 0.105 + side * 0.020 * f + palm * 0.050) * k * grow
-            g.tube([a + n, b + n, c + n], [0.031 * k * s, 0.025 * k * s, 0.002], 8)
-        a = wrist.lerp(hand, 0.5) - side * 0.060 * k                                    # thumb
-        g.tube([a + n, a + (axis * 0.06 - side * 0.070 + palm * 0.03) * k * grow + n,
-                a + (axis * 0.15 - side * 0.080 + palm * 0.07) * k * grow + n], [0.028 * k * s, 0.022 * k * s, 0.002], 8)
+        ARMS[WEAPON](g, n, s, grow, k, o, axis, side, palm, wrist, hand, flick)
         if s > 0.4:                                # the core stays inside the arm
             for p0, p1, p2, r in licks:
                 g.tube([p0 + n, p0.lerp(p1, grow) + n, p0.lerp(p2, grow) + n], [r * s, r * 0.72 * s, 0.002], 7)
@@ -204,36 +294,139 @@ def spear_tip(P):
     return [c + d * (SPEAR_FRONT + BLADE)]
 
 
-def draw_weapons(P):
-    c, d = spear_line(P)
-    g = Geo(); g.tube([c - d * SPEAR_BACK, c + d * SPEAR_FRONT], [0.017, 0.017], 8); fill(shaft, g, True)
-    b = c + d * SPEAR_FRONT
-    g = Geo(); g.tube([b - d * 0.05, b - d * 0.02, b + d * 0.02], [0.022, 0.034, 0.024], 8)
-    g.tube([c - d * (SPEAR_BACK + 0.05), c - d * (SPEAR_BACK - 0.03)], [0.012, 0.025], 8); fill(collar, g, True)
-    flat_side = d.cross(TO_CAM)                    # turn the leaf blade flat-on so it never thins to a line
-    flat_side = flat_side.normalized() if flat_side.length > 0.05 else d.orthogonal().normalized()
-    thick = d.cross(flat_side).normalized() * 0.014
-    g = Geo()
-    for along, w in ((0.0, 0.016), (0.07, 0.052), (0.15, 0.040), (BLADE, 0.001)):
+def leaf(g, b, d, side, thick, profile):
+    """A flat blade facing the camera along d from b: profile is (distance along, half width) pairs."""
+    first = len(g.v)
+    for along, w in profile:
         p = b + d * along
-        g.v += [p + flat_side * w, p + thick * (w > 0.01), p - flat_side * w, p - thick * (w > 0.01)]
-    for i in range(3):
+        g.v += [p + side * w, p + thick * (w > 0.01), p - side * w, p - thick * (w > 0.01)]
+    for i in range(len(profile) - 1):
         for k in range(4):
-            n = (k + 1) % 4; g.f.append((4 * i + k, 4 * i + n, 4 * i + 4 + n, 4 * i + 4 + k))
-    fill(blade, g)
+            n = (k + 1) % 4; g.f.append((first + 4 * i + k, first + 4 * i + n, first + 4 * i + 4 + n, first + 4 * i + 4 + k))
+
+
+def blade_frame(d):
+    side = d.cross(TO_CAM)                         # turn blades flat-on so they never thin to a line
+    side = side.normalized() if side.length > 0.05 else d.orthogonal().normalized()
+    return side, d.cross(side).normalized() * 0.014
+
+
+def spear_pike(c, d):
+    """Vanguard Pike (base art): long ash shaft, brass collars, a leaf blade."""
+    sh, bl, co, gl = Geo(), Geo(), Geo(), Geo()
+    sh.tube([c - d * SPEAR_BACK, c + d * SPEAR_FRONT], [0.017, 0.017], 8)
+    b = c + d * SPEAR_FRONT
+    co.tube([b - d * 0.05, b - d * 0.02, b + d * 0.02], [0.022, 0.034, 0.024], 8)
+    co.tube([c - d * (SPEAR_BACK + 0.05), c - d * (SPEAR_BACK - 0.03)], [0.012, 0.025], 8)
+    side, thick = blade_frame(d)
+    leaf(bl, b, d, side, thick, ((0.0, 0.016), (0.07, 0.052), (0.15, 0.040), (BLADE, 0.001)))
+    return sh, bl, co, gl
+
+
+def spear_halberd(c, d):
+    """Sanctum Halberd: thicker, longer haft, a crescent axe blade on one side, a back hook and a top spike."""
+    sh, bl, co, gl = Geo(), Geo(), Geo(), Geo()
+    sh.tube([c - d * (SPEAR_BACK + 0.06), c + d * SPEAR_FRONT], [0.020, 0.020], 8)
+    b = c + d * SPEAR_FRONT
+    co.tube([b - d * 0.07, b - d * 0.03, b + d * 0.04], [0.026, 0.038, 0.028], 8)
+    co.tube([c - d * (SPEAR_BACK + 0.11), c - d * (SPEAR_BACK - 0.01)], [0.014, 0.028], 8)
+    side, thick = blade_frame(d)
+    leaf(bl, b + d * 0.02, d, side, thick, ((0.0, 0.014), (0.05, 0.028), (0.24, 0.001)))
+    inner, outer = [], []                           # axe: a crescent edge bellying out to one side
+    for i in range(9):
+        a = i / 8; along = -0.02 + 0.17 * a
+        inner.append(b + d * along + side * 0.022)
+        outer.append(b + d * (along + 0.03 * math.sin(math.pi * a) - 0.015) + side * (0.05 + 0.075 * math.sin(math.pi * a) ** 0.6))
+    bl.ribbon(inner, outer)
+    bl.tube([b + d * 0.05 - side * 0.02, b + d * 0.03 - side * 0.06, b - d * 0.01 - side * 0.085], [0.016, 0.010, 0.002], 6)
+    return sh, bl, co, gl
+
+
+def spear_javelin(c, d):
+    """Luminous Javelin: a short, slim skirmisher's shaft, a long narrow glowing blade and fins at the butt."""
+    sh, bl, co, gl = Geo(), Geo(), Geo(), Geo()
+    back = SPEAR_BACK * 0.62
+    sh.tube([c - d * back, c + d * (SPEAR_FRONT - 0.04)], [0.013, 0.013], 8)
+    b = c + d * (SPEAR_FRONT - 0.04)
+    co.tube([b - d * 0.04, b - d * 0.01, b + d * 0.015], [0.017, 0.026, 0.018], 8)
+    side, thick = blade_frame(d)
+    leaf(bl, b, d, side, thick, ((0.0, 0.012), (0.05, 0.034), (0.20, 0.022), (0.36, 0.001)))
+    leaf(gl, b + d * 0.03 + TO_CAM * 0.012, d, side * 0.45, thick * 0.4, ((0.0, 0.006), (0.05, 0.024), (0.20, 0.014), (0.31, 0.001)))
+    e = c - d * back
+    for k in (-1, 1):                               # two fins, flat to the camera
+        bl.ribbon([e + d * 0.02, e + d * 0.12], [e - d * 0.02 + side * 0.045 * k, e + d * 0.08 + side * 0.018 * k])
+    return sh, bl, co, gl
+
+
+SPEARS = {"spear_vanguardpike": spear_pike, "spear_halberd": spear_halberd, "spear_javelin": spear_javelin}
+
+
+def forearm_face():
     Q = frame_of("Forearm.L")
     nrm = (Q @ Vector((0.94, -0.34, 0))).normalized()     # outer side of the left forearm
-    m = joint("Forearm.L", 0.62) + nrm * 0.062
-    g = Geo(); g.tube([m, m + nrm * 0.020, m + nrm * 0.042], [0.168, 0.158, 0.070], 24); fill(disc, g)
-    ring = Geo(); a = nrm.orthogonal().normalized(); e = nrm.cross(a)
-    loop = [m + nrm * 0.012 + (a * math.cos(math.tau * i / 28) + e * math.sin(math.tau * i / 28)) * 0.172 for i in range(29)]
-    ring.tube(loop, [0.019] * 29, 7); fill(rim, ring, True)
-    g = Geo(); g.tube([m + nrm * 0.03, m + nrm * 0.055, m + nrm * 0.078], [0.056, 0.048, 0.016], 14); fill(boss, g, True)
+    return joint("Forearm.L", 0.62) + nrm * 0.062, nrm
+
+
+def buckler(m, nrm, R, studs=0, spike=False):
+    d, r, bo = Geo(), Geo(), Geo()
+    d.tube([m, m + nrm * 0.020, m + nrm * 0.042], [R, R * 0.94, R * 0.42], 24)
+    a = nrm.orthogonal().normalized(); e = nrm.cross(a)
+    loop = [m + nrm * 0.012 + (a * math.cos(math.tau * i / 28) + e * math.sin(math.tau * i / 28)) * (R + 0.004) for i in range(29)]
+    r.tube(loop, [0.019 * R / 0.168] * 29, 7)
+    if spike:
+        bo.tube([m + nrm * 0.03, m + nrm * 0.07, m + nrm * 0.15], [0.060, 0.046, 0.002], 14)
+    else:
+        bo.tube([m + nrm * 0.03, m + nrm * 0.055, m + nrm * 0.078], [0.056, 0.048, 0.016], 14)
+    for i in range(studs):                          # brass studs round the face
+        w = math.tau * i / studs; p = m + nrm * 0.03 + (a * math.cos(w) + e * math.sin(w)) * R * 0.72
+        bo.tube([p, p + nrm * 0.018], [0.016, 0.006], 8)
+    return d, r, bo
+
+
+def held_vial(P):
     g = Geo()
     if P["vial"] > 0.5:
         h = joint("Hand.L", 0.9); u = Vector((0, 0, 1))
         g.tube([h - u * 0.035, h, h + u * 0.035, h + u * 0.075], [0.028, 0.044, 0.030, 0.014], 10)
-    fill(vial, g, True)
+    return g
+
+
+def kit_flask(P):
+    """Volatile Flask (base art): the small buckler on the forearm and a glowing flask in hand for throws."""
+    return (*buckler(*forearm_face(), 0.168), held_vial(P), Geo(), Geo())
+
+
+def kit_aegis(P):
+    """Aegis Buckler: a broad shield with a spiked boss and studs, and the hand left free for the bash."""
+    return (*buckler(*forearm_face(), 0.215, studs=8, spike=True), Geo(), Geo(), Geo())
+
+
+def kit_scroll(P):
+    """Scroll of Warding: no shield -- an iron bracer with a glowing sigil, and a rolled scroll in hand for throws."""
+    m, nrm = forearm_face()
+    br, sig, sc_, rods = Geo(), Geo(), Geo(), Geo()
+    br.tube([joint("Forearm.L", 0.35), joint("Forearm.L", 0.85)], [0.052, 0.056], 14)
+    a = nrm.orthogonal().normalized(); e = nrm.cross(a); c0 = m - nrm * 0.004
+    sig.tube([c0 + (a * math.cos(math.tau * i / 20) + e * math.sin(math.tau * i / 20)) * 0.038 for i in range(21)], [0.009] * 21, 6)
+    sig.tube([c0 - a * 0.026, c0 + a * 0.026], [0.007, 0.007], 6); sig.tube([c0 - e * 0.026, c0 + e * 0.026], [0.007, 0.007], 6)
+    if P["vial"] > 0.5:
+        h = joint("Hand.L", 0.9); u = Vector((0, 0, 1))
+        sc_.tube([h - u * 0.06, h + u * 0.06], [0.024, 0.024], 12)
+        rods.tube([h - u * 0.085, h - u * 0.06], [0.014, 0.010], 8); rods.tube([h + u * 0.06, h + u * 0.085], [0.010, 0.014], 8)
+    return br, Geo(), Geo(), Geo(), sig, sc_, rods
+
+
+KITS = {"kit_volatileflask": kit_flask, "kit_aegisbuckler": kit_aegis, "kit_wardscroll": kit_scroll}
+
+
+def draw_weapons(P):
+    c, d = spear_line(P)
+    sh, bl, co, gl = SPEARS[WEAPON](c, d)
+    dk, rm, bo, vi, gl2, pa, wd = (list(KITS[KIT](P)) + [Geo()] * 7)[:7]
+    for into, g in ((gl, gl2), (sh, wd)):          # the ward sigil glows, the scroll rods are wood
+        into.f += [tuple(i + len(into.v) for i in f) for f in g.f]; into.v += g.v
+    fill(shaft, sh, True); fill(blade, bl); fill(collar, co, True); fill(glow, gl)
+    fill(disc, dk); fill(rim, rm, True); fill(boss, bo, True); fill(vial, vi, True); fill(parch, pa, True)
 
 
 # ---------- animations: (time, overrides) keys; whole numbers are frames, key -1 is the unseen wind-up ----------
@@ -278,50 +471,65 @@ GUARD = dict(uaL=(0.25, -0.34, 0.0), faL=-1.15)
 SHIELD = dict(uaL=(-0.55, -0.15, 0.30), faL=-1.45)
 if CHAR == "kyle":
     KEYS = {
-        # forehand claw rake
+        # forehand claw rake: coiled across the body, whips through, overshoots, the head stays on the target
         "sword1": (7, [
-            (-1, dict(lunge(0.4, -0.30), chest=(0.02, 0, -0.65), uaR=(-1.25, 0.2, -1.05), faR=-0.75, roll=1.35, pow=1.1, **GUARD)),
-            (0, dict(lunge(0.8, 0.0), chest=(0.16, 0, 0.0), uaR=(-1.42, 0, -0.15), faR=-0.15, roll=1.45, pow=1.25, **GUARD)),
-            (1, dict(lunge(1.0, 0.25), chest=(0.20, 0, 0.55), uaR=(-1.30, 0, 0.80), faR=-0.20, roll=1.5, pow=1.25, **GUARD)),
-            (2.5, dict(lunge(0.9, 0.28), chest=(0.16, 0, 0.62), uaR=(-1.12, 0, 0.95), faR=-0.45, roll=1.5, pow=1.15, **GUARD)),
+            (-1, dict(lunge(0.3, -0.35), chest=(0.0, 0, -0.75), uaR=(-1.10, 0.25, -1.20), faR=-0.95, roll=1.3, pow=1.05, crouch=0.04, **GUARD)),
+            (0, dict(lunge(0.85, -0.05), chest=(0.18, 0, -0.10), uaR=(-1.45, 0, -0.30), faR=-0.10, roll=1.45, pow=1.35, crouch=0.03, stream=0.8, **GUARD)),
+            (1, dict(lunge(1.1, 0.30), chest=(0.24, 0, 0.62), uaR=(-1.32, 0, 0.95), faR=-0.08, roll=1.55, pow=1.4, crouch=0.06, stream=1.2, **GUARD)),
+            (2, dict(lunge(1.05, 0.36), chest=(0.20, 0, 0.72), uaR=(-1.10, 0, 1.10), faR=-0.40, roll=1.55, pow=1.2, crouch=0.07, stream=1.0,
+                     head=(-0.10, 0, -0.45), **GUARD)),
+            (3.5, dict(lunge(0.8, 0.20), chest=(0.12, 0, 0.40), uaR=(-0.70, 0.1, 0.70), faR=-0.70, roll=1.2, pow=1.05, crouch=0.04, stream=0.6, **GUARD)),
             (6, {})]),
-        # rising backhand
+        # rising backhand: the torso lifts with the arm and arches past the top
         "sword2": (7, [
-            (-1, dict(lunge(0.6, 0.28), chest=(0.16, 0, 0.60), uaR=(-0.75, 0, 0.95), faR=-0.75, roll=1.3, pow=1.1, **GUARD)),
-            (0, dict(lunge(0.9, 0.0), chest=(0.08, 0, 0.05), uaR=(-1.35, 0, 0.15), faR=-0.15, roll=1.2, pow=1.25, **GUARD)),
-            (1, dict(lunge(1.0, -0.28), chest=(-0.02, 0, -0.55), uaR=(-1.80, 0, -0.75), faR=-0.10, roll=1.0, pow=1.25, **GUARD)),
-            (2.5, dict(lunge(0.8, -0.28), chest=(-0.04, 0, -0.60), uaR=(-1.95, 0, -0.95), faR=-0.35, roll=0.9, pow=1.15, **GUARD)),
+            (-1, dict(lunge(0.5, 0.35), chest=(0.14, 0, 0.70), uaR=(-0.70, 0.1, 1.05), faR=-0.95, roll=1.25, pow=1.05, crouch=0.05, **GUARD)),
+            (0, dict(lunge(0.9, 0.05), chest=(0.06, 0, 0.10), uaR=(-1.40, 0, 0.20), faR=-0.12, roll=1.15, pow=1.35, crouch=0.02, stream=0.8, **GUARD)),
+            (1, dict(lunge(1.05, -0.32), chest=(-0.06, 0, -0.62), uaR=(-1.95, 0, -0.85), faR=-0.05, roll=0.95, pow=1.4, crouch=0.0, stream=1.3, **GUARD)),
+            (2, dict(lunge(0.95, -0.38), chest=(-0.10, 0, -0.72), uaR=(-2.15, 0, -1.00), faR=-0.30, roll=0.85, pow=1.2, crouch=0.0, stream=1.1, **GUARD)),
+            (3.5, dict(lunge(0.75, -0.2), chest=(-0.02, 0, -0.40), uaR=(-1.40, 0.1, -0.60), faR=-0.65, roll=1.0, pow=1.05, crouch=0.03, stream=0.6, **GUARD)),
             (6, {})]),
-        # charged overhead slam
+        # charged overhead slam: rears back with the claw high and swelling (held on frame 3), drops over,
+        # crushes down into a deep crouch, squashes, then hauls back up
         "sword3": (12, [
-            (0, dict(lunge(0.3, -0.1), chest=(0.0, 0, -0.2), uaR=(-1.5, 0.25, -0.3), faR=-0.9, pow=1.1, **GUARD)),
-            (3, dict(lunge(0.5, -0.25), chest=(-0.20, 0, -0.40), uaR=(-2.70, 0.25, -0.25), faR=-0.75, crouch=0.05, pow=1.55, **GUARD)),
-            (4, dict(lunge(0.9, 0.0), chest=(0.20, 0, 0.0), uaR=(-1.95, 0.0, 0.0), faR=-0.15, crouch=0.02, pow=1.7, **GUARD)),
-            (5, dict(lunge(1.25, 0.15), chest=(0.55, 0, 0.20), uaR=(-1.00, 0.0, 0.12), faR=-0.05, head=(-0.35, 0, -0.2), crouch=0.10, pow=1.7, **GUARD)),
-            (7.5, dict(lunge(1.2, 0.15), chest=(0.52, 0, 0.20), uaR=(-0.95, 0.0, 0.12), faR=-0.10, head=(-0.35, 0, -0.2), crouch=0.10, pow=1.45, **GUARD)),
+            (0, dict(lunge(0.35, -0.15), chest=(-0.05, 0, -0.30), uaR=(-1.6, 0.25, -0.35), faR=-0.95, crouch=0.06, pow=1.2, stream=0.5, **GUARD)),
+            (2, dict(lunge(0.45, -0.30), chest=(-0.28, 0, -0.45), uaR=(-2.6, 0.25, -0.30), faR=-0.85, crouch=0.10, pow=1.55, stream=0.9,
+                     head=(0.15, 0, 0.2), **GUARD)),
+            (3, dict(lunge(0.5, -0.32), chest=(-0.34, 0, -0.48), uaR=(-2.85, 0.25, -0.25), faR=-0.70, crouch=0.12, pow=1.7, stream=1.1,
+                     head=(0.2, 0, 0.2), **GUARD)),
+            (4, dict(lunge(1.0, 0.0), chest=(0.30, 0, 0.05), uaR=(-1.85, 0.0, 0.0), faR=-0.10, crouch=0.0, pow=1.9, stream=1.6, **GUARD)),
+            (5, dict(lunge(1.35, 0.15), chest=(0.62, 0, 0.20), uaR=(-0.90, 0.0, 0.12), faR=-0.02, head=(-0.40, 0, -0.2), crouch=0.16, pow=1.95, stream=2.0, **GUARD)),
+            (6, dict(lunge(1.35, 0.15), chest=(0.66, 0, 0.22), uaR=(-0.82, 0.0, 0.14), faR=-0.05, head=(-0.42, 0, -0.2), crouch=0.18, pow=1.8, stream=1.6, **GUARD)),
+            (8, dict(lunge(1.2, 0.12), chest=(0.45, 0, 0.18), uaR=(-0.95, 0.0, 0.12), faR=-0.20, head=(-0.25, 0, -0.15), crouch=0.10, pow=1.45, stream=1.0, **GUARD)),
             (11, {})]),
-        # palm thrust that throws the projection
+        # palm thrust that throws the projection: full extension, then the release rocks him back
         "bow1": (7, [
-            (-1, dict(lunge(0.4, -0.3), chest=(0.0, 0, -0.55), uaR=(-0.60, 0.15, -0.35), faR=-1.9, pow=1.2, **GUARD)),
-            (0, dict(lunge(0.9, 0.1), chest=(0.12, 0, 0.15), uaR=(-1.30, 0, -0.20), faR=-0.55, pow=1.4, **GUARD)),
-            (1, dict(lunge(1.1, 0.25), chest=(0.18, 0, 0.45), uaR=(-1.52, 0, -0.42), faR=-0.03, pow=1.55, **GUARD)),
-            (3, dict(lunge(1.0, 0.22), chest=(0.15, 0, 0.40), uaR=(-1.45, 0, -0.38), faR=-0.15, pow=1.2, **GUARD)),
+            (-1, dict(lunge(0.35, -0.35), chest=(-0.02, 0, -0.60), uaR=(-0.55, 0.15, -0.40), faR=-1.95, crouch=0.04, pow=1.15, **GUARD)),
+            (0, dict(lunge(0.95, 0.12), chest=(0.16, 0, 0.20), uaR=(-1.42, 0, -0.28), faR=-0.20, pow=1.55, stream=0.9, **GUARD)),
+            (1, dict(lunge(1.15, 0.28), chest=(0.20, 0, 0.48), uaR=(-1.55, 0, -0.44), faR=0.0, pow=1.65, stream=1.2, **GUARD)),
+            (2, dict(lunge(0.95, 0.24), chest=(0.06, 0, 0.42), uaR=(-1.50, 0, -0.40), faR=-0.10, pow=1.3, stream=0.8, crouch=0.02, **GUARD)),
+            (3.5, dict(lunge(0.8, 0.15), chest=(0.08, 0, 0.30), uaR=(-1.20, 0.05, -0.30), faR=-0.45, pow=1.1, stream=0.5, **GUARD)),
             (6, {})]),
-        # underhand rising throw
+        # underhand rising throw: scoops low, the torso arches back as the arm flings up and out
         "bow2": (7, [
-            (-1, dict(lunge(0.5, -0.2), chest=(0.28, 0, -0.40), uaR=(0.75, 0.25, 0.0), faR=-0.35, pow=1.2, **GUARD)),
-            (0, dict(lunge(0.9, 0.0), chest=(0.15, 0, 0.0), uaR=(-0.75, 0.1, 0.0), faR=-0.15, pow=1.4, **GUARD)),
-            (1, dict(lunge(0.9, 0.2), chest=(-0.10, 0, 0.35), uaR=(-2.05, 0, 0.0), faR=-0.15, pow=1.5, **GUARD)),
-            (3, dict(lunge(0.7, 0.2), chest=(-0.12, 0, 0.38), uaR=(-2.25, 0, 0.05), faR=-0.40, pow=1.2, **GUARD)),
+            (-1, dict(lunge(0.55, -0.25), chest=(0.30, 0, -0.45), uaR=(0.80, 0.25, 0.0), faR=-0.40, crouch=0.07, pow=1.15, **GUARD)),
+            (0, dict(lunge(0.95, 0.0), chest=(0.15, 0, 0.0), uaR=(-0.80, 0.1, 0.0), faR=-0.12, crouch=0.03, pow=1.5, stream=1.0, **GUARD)),
+            (1, dict(lunge(0.95, 0.22), chest=(-0.14, 0, 0.38), uaR=(-2.10, 0, 0.0), faR=-0.10, pow=1.6, stream=1.3, **GUARD)),
+            (2, dict(lunge(0.85, 0.25), chest=(-0.18, 0, 0.42), uaR=(-2.35, 0, 0.05), faR=-0.30, pow=1.3, stream=1.0, **GUARD)),
+            (3.5, dict(lunge(0.7, 0.15), chest=(-0.06, 0, 0.25), uaR=(-1.60, 0.1, 0.05), faR=-0.60, pow=1.1, stream=0.5, **GUARD)),
             (6, {})]),
-        # charged: claw drawn back and swelling (frames 3-5 loop while held), then a full-body thrust
+        # charged: claw drawn back low and swelling, pulsing while held (frames 3-5 loop), then a full-body
+        # thrust that overextends and recoils him back a step
         "bow3": (13, [
-            (0, dict(lunge(0.3, -0.15), chest=(0.0, 0, -0.25), uaR=(-0.7, 0.2, -0.5), faR=-1.2, pow=1.1, **GUARD)),
-            (3, dict(lunge(0.8, -0.35), chest=(0.06, 0, -0.75), uaR=(-1.00, 0.30, -0.95), faR=-1.65, crouch=0.07, pow=1.75, **GUARD)),
-            (5, dict(lunge(0.8, -0.35), chest=(0.06, 0, -0.75), uaR=(-1.00, 0.30, -0.95), faR=-1.65, crouch=0.07, pow=1.8, **GUARD)),
-            (6, dict(lunge(1.1, 0.1), chest=(0.18, 0, 0.15), uaR=(-1.40, 0, -0.20), faR=-0.40, crouch=0.03, pow=1.9, **GUARD)),
-            (7, dict(lunge(1.3, 0.3), chest=(0.26, 0, 0.55), uaR=(-1.55, 0, -0.50), faR=0.0, crouch=0.05, pow=2.0, **GUARD)),
-            (9, dict(lunge(1.2, 0.28), chest=(0.22, 0, 0.50), uaR=(-1.45, 0, -0.45), faR=-0.12, crouch=0.04, pow=1.4, **GUARD)),
+            (0, dict(lunge(0.35, -0.15), chest=(0.0, 0, -0.25), uaR=(-0.75, 0.2, -0.5), faR=-1.25, crouch=0.03, pow=1.15, **GUARD)),
+            (2, dict(lunge(0.7, -0.32), chest=(0.04, 0, -0.65), uaR=(-0.95, 0.30, -0.85), faR=-1.60, crouch=0.07, pow=1.6, stream=0.6, **GUARD)),
+            (3, dict(lunge(0.85, -0.38), chest=(0.06, 0, -0.80), uaR=(-1.00, 0.32, -1.00), faR=-1.70, crouch=0.09, pow=1.8, stream=0.8, **GUARD)),
+            (4, dict(lunge(0.85, -0.40), chest=(0.07, 0, -0.82), uaR=(-1.02, 0.32, -1.02), faR=-1.72, crouch=0.10, pow=1.95, stream=1.0, **GUARD)),
+            (5, dict(lunge(0.85, -0.38), chest=(0.06, 0, -0.80), uaR=(-1.00, 0.32, -1.00), faR=-1.70, crouch=0.09, pow=1.85, stream=0.8, **GUARD)),
+            (6, dict(lunge(1.2, 0.12), chest=(0.22, 0, 0.20), uaR=(-1.45, 0, -0.25), faR=-0.30, crouch=0.04, pow=2.05, stream=1.6, **GUARD)),
+            (7, dict(lunge(1.4, 0.32), chest=(0.30, 0, 0.60), uaR=(-1.60, 0, -0.55), faR=0.0, crouch=0.06, pow=2.15, stream=2.0, **GUARD)),
+            (8, dict(lunge(1.25, 0.30), chest=(0.10, 0, 0.55), uaR=(-1.55, 0, -0.50), faR=-0.08, crouch=0.08, pow=1.7, stream=1.4,
+                     head=(-0.05, 0, -0.5), **GUARD)),
+            (10, dict(lunge(1.0, 0.22), chest=(0.12, 0, 0.40), uaR=(-1.25, 0.05, -0.40), faR=-0.40, crouch=0.05, pow=1.3, stream=0.8, **GUARD)),
             (12, {})]),
         # low tackle, claw first
         "dash": (5, [
@@ -352,29 +560,36 @@ if CHAR == "kyle":
 else:
     RUSH = dict(uaL=(-1.15, -0.10, 0.45), faL=-1.25, uaR=(0.65, 0.22, 0.0), faR=-0.25, slide=0.05)
     KEYS = {
-        # straight thrust
+        # straight thrust: coil behind the buckler, drive off the back foot, overshoot to full reach, snap back to guard
         "sword1": (7, [
-            (-1, dict(lunge(0.5, -0.3), chest=(0.06, 0, -0.50), uaR=(0.65, 0.22, 0.0), faR=-1.35, spear=(0.02, -1, 0.02), slide=-0.05, **SHIELD)),
-            (0, dict(lunge(1.0, 0.1), chest=(0.16, 0, 0.15), uaR=(-0.75, 0.10, -0.10), faR=-0.70, spear=(0.02, -1, 0.0), slide=0.05, **SHIELD)),
-            (1, dict(lunge(1.35, 0.3), chest=(0.26, 0, 0.50), uaR=(-1.42, 0.05, -0.45), faR=-0.08, spear=(0.0, -1, -0.02), slide=0.22, **SHIELD)),
-            (2.5, dict(lunge(1.25, 0.28), chest=(0.22, 0, 0.45), uaR=(-1.32, 0.05, -0.42), faR=-0.20, spear=(0.0, -1, -0.02), slide=0.18, **SHIELD)),
+            (-1, dict(lunge(0.40, -0.35), chest=(0.04, 0, -0.62), uaR=(0.75, 0.25, 0.0), faR=-1.45, spear=(0.03, -1, 0.04), slide=-0.12, **SHIELD)),
+            (0, dict(lunge(1.10, 0.10), chest=(0.18, 0, 0.20), uaR=(-0.90, 0.10, -0.15), faR=-0.55, spear=(0.02, -1, 0.0), slide=0.08, **SHIELD)),
+            (1, dict(lunge(1.45, 0.35), chest=(0.30, 0, 0.56), uaR=(-1.50, 0.05, -0.48), faR=0.0, crouch=0.05, spear=(0.0, -1, -0.02), slide=0.30, **SHIELD)),
+            (2, dict(lunge(1.35, 0.30), chest=(0.25, 0, 0.48), uaR=(-1.38, 0.05, -0.44), faR=-0.12, crouch=0.04, spear=(0.0, -1, -0.02), slide=0.20, **SHIELD)),
+            (3.5, dict(lunge(1.00, 0.12), chest=(0.14, 0, 0.20), uaR=(-0.70, 0.15, -0.20), faR=-0.80, spear=(0.0, -1, 0.04), slide=0.0, **SHIELD)),
             (6, {})]),
-        # right-to-left sweep
+        # wide sweep: spear cocked over the shoulder, torso unwinds, the blade carves past the target and drifts to rest
         "sword2": (7, [
-            (-1, dict(lunge(0.5, -0.3), chest=(0.05, 0, -0.60), uaR=(-1.10, 0.15, -0.95), faR=-0.45, spear=(-1.0, -0.15, 0.15), slide=0.10, **SHIELD)),
-            (0, dict(lunge(0.9, 0.0), chest=(0.14, 0, 0.0), uaR=(-1.25, 0, -0.20), faR=-0.25, spear=(-0.35, -1.0, 0.0), slide=0.12, **SHIELD)),
-            (1, dict(lunge(1.1, 0.25), chest=(0.18, 0, 0.50), uaR=(-1.20, 0, 0.45), faR=-0.35, spear=(0.95, -0.45, -0.08), slide=0.12, **SHIELD)),
-            (2.5, dict(lunge(1.0, 0.28), chest=(0.15, 0, 0.60), uaR=(-1.05, 0, 0.60), faR=-0.55, spear=(1.0, 0.0, -0.08), slide=0.08, **SHIELD)),
+            (-1, dict(lunge(0.45, -0.40), chest=(0.04, 0, -0.78), uaR=(-1.00, 0.20, -1.05), faR=-0.50, spear=(-1.0, -0.10, 0.18), slide=0.05, **SHIELD)),
+            (0, dict(lunge(0.95, -0.05), chest=(0.14, 0, -0.10), uaR=(-1.25, 0.0, -0.35), faR=-0.25, spear=(-0.50, -1.0, 0.02), slide=0.14, **SHIELD)),
+            (1, dict(lunge(1.20, 0.30), chest=(0.20, 0, 0.60), uaR=(-1.20, 0.0, 0.55), faR=-0.30, crouch=0.04, spear=(0.95, -0.50, -0.10), slide=0.16, **SHIELD)),
+            (2, dict(lunge(1.15, 0.38), chest=(0.18, 0, 0.80), uaR=(-1.00, 0.0, 0.78), faR=-0.50, crouch=0.03, spear=(1.0, 0.15, -0.10), slide=0.10, **SHIELD)),
+            (3.5, dict(lunge(0.90, 0.20), chest=(0.12, 0, 0.40), uaR=(-0.80, 0.10, 0.40), faR=-0.70, spear=(0.60, 0.30, 0.30), slide=0.08, **SHIELD)),
             (6, {})]),
-        # charged piercing lunge
+        # charged piercing lunge: sink low and draw the spear far back (it trembles while held), then explode forward
+        # into a long, low lunge that overreaches, buckler flung back for balance, and recover behind the shield
         "sword3": (12, [
-            (0, dict(lunge(0.5, -0.2), chest=(0.05, 0, -0.35), uaR=(0.30, 0.22, 0.0), faR=-1.2, spear=(0.0, -1, 0.10), slide=-0.02, **SHIELD)),
-            (3, dict(lunge(1.0, -0.4), chest=(0.16, 0, -0.75), uaR=(0.95, 0.25, 0.0), faR=-1.45, crouch=0.08, spear=(0.04, -1, 0.06), slide=-0.12, **SHIELD)),
-            (4, dict(lunge(1.3, 0.1), chest=(0.24, 0, 0.15), uaR=(-0.80, 0.08, -0.10), faR=-0.60, crouch=0.06, spear=(0.0, -1, 0.0), slide=0.12, **SHIELD)),
-            (5, dict(lunge(1.7, 0.35), chest=(0.36, 0, 0.60), uaR=(-1.50, 0.02, -0.55), faR=0.0, head=(-0.25, 0, -0.5), crouch=0.12,
-                     spear=(0.0, -1, -0.04), slide=0.34, uaL=(0.75, -0.45, 0), faL=-0.6)),
-            (7.5, dict(lunge(1.6, 0.35), chest=(0.34, 0, 0.58), uaR=(-1.45, 0.02, -0.52), faR=-0.08, head=(-0.25, 0, -0.5), crouch=0.11,
-                       spear=(0.0, -1, -0.04), slide=0.30, uaL=(0.70, -0.45, 0), faL=-0.6)),
+            (0, dict(lunge(0.50, -0.25), chest=(0.05, 0, -0.45), uaR=(0.40, 0.22, 0.0), faR=-1.25, spear=(0.0, -1, 0.12), slide=-0.04, **SHIELD)),
+            (2, dict(lunge(0.90, -0.45), chest=(0.14, 0, -0.85), uaR=(1.00, 0.26, 0.0), faR=-1.50, crouch=0.12, spear=(0.05, -1, 0.08), slide=-0.16, **SHIELD)),
+            (3, dict(lunge(1.05, -0.50), chest=(0.18, 0, -0.92), uaR=(1.06, 0.27, 0.02), faR=-1.53, crouch=0.15, spear=(0.06, -1, 0.07), slide=-0.19, **SHIELD)),
+            (4, dict(lunge(1.45, 0.15), chest=(0.28, 0, 0.20), uaR=(-0.90, 0.08, -0.10), faR=-0.50, crouch=0.08, spear=(0.0, -1, 0.0), slide=0.16, **SHIELD)),
+            (5, dict(lunge(1.85, 0.40), chest=(0.40, 0, 0.65), uaR=(-1.55, 0.02, -0.58), faR=0.02, head=(-0.28, 0, -0.52), crouch=0.14,
+                     spear=(0.0, -1, -0.04), slide=0.38, uaL=(0.80, -0.45, 0), faL=-0.55)),
+            (6, dict(lunge(1.80, 0.42), chest=(0.42, 0, 0.70), uaR=(-1.52, 0.02, -0.60), faR=0.0, head=(-0.28, 0, -0.55), crouch=0.15,
+                     spear=(0.0, -1, -0.04), slide=0.40, uaL=(0.82, -0.45, 0), faL=-0.55)),
+            (8, dict(lunge(1.55, 0.30), chest=(0.30, 0, 0.50), uaR=(-1.35, 0.04, -0.45), faR=-0.15, head=(-0.20, 0, -0.40), crouch=0.10,
+                     spear=(0.0, -1, -0.02), slide=0.24, uaL=(0.50, -0.40, 0.05), faL=-0.80)),
+            (9.5, dict(lunge(1.00, 0.10), chest=(0.15, 0, 0.20), uaR=(-0.60, 0.18, -0.15), faR=-0.90, spear=(0.0, -1, 0.06), slide=0.02, **SHIELD)),
             (11, {})]),
         # overhand flask throw
         "bow1": (7, [
@@ -596,6 +811,9 @@ def shoot(path, with_fx, ids):
     vl.material_override = None
 
 
+SKIP_FX = "--skip-fx" in ARGS
+
+
 def main():
     global CUR
     os.makedirs(RAW, exist_ok=True)
@@ -608,9 +826,11 @@ def main():
             if CHAR == "kyle": _cache["pose"] = [TAILS["run" if phase is not None or anim in ("walk", "dash") else "idle"][(phase or f) % 8]]
             for d in dirs:
                 pose("pose", 0, DIRS[d])
-                draw_arm(CUR, f) if CHAR == "kyle" else draw_weapons(CUR)
-                eye = eyes(); fade = draw_fx(CUR, attack, t, phase, math.radians(DIRS[d]))
                 key = f"{anim}_{d}_{f:02d}"; p = os.path.join(RAW, key)
+                if SKIP_FX and os.path.exists(p + ".png") and os.path.exists(p + "_id.png"):
+                    meta[key] = {"eyes": eyes(), "fx": 0.0}; continue
+                draw_arm(CUR, f) if CHAR == "kyle" else draw_weapons(CUR)
+                eye = eyes(); fade = 0.0 if SKIP_FX else draw_fx(CUR, attack, t, phase, math.radians(DIRS[d]))
                 shoot(p + ".png", False, False); shoot(p + "_id.png", False, True)
                 if fade: shoot(p + "_fx.png", True, False); shoot(p + "_fxid.png", True, True)
                 meta[key] = {"eyes": eye, "fx": fade}

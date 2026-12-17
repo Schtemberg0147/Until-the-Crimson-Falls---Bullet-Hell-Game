@@ -5,14 +5,18 @@ copies of every combat strip that has those pixels into elements/<slot>/combat/,
 slot's kit colours. directional_sprite_sync.gd swaps them in with his active_element, which for Shirou is the
 slot name (player.gd LEGACY_SLOTS): fire = 1 Acid, ice = 2 Flare, wind = 3 Shrapnel, lightning = 4 Ward.
 
-usage: python element_fx.py
+A weapon-pair folder (weapons/<primary>__<secondary>/, from build_weapon_sets.sh) can be given instead of his
+root: its own elements/ folder is written the same way.
+
+usage: python element_fx.py [root]
 """
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-SHIROU = Path(__file__).resolve().parents[1]
+SHIROU = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
 # Kit colours (vfx/source/build_formulas.py): dark, mid, light; keyed by the slot folder.
 RAMPS = {
     "fire": ((28, 92, 30), (107, 232, 90), (220, 255, 200)),        # acid
