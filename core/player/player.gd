@@ -2661,7 +2661,7 @@ func _kyle_rail_strike(aim_dir: Vector2, dmg: float, kb: float, is_charged: bool
 			continue
 		if Geometry2D.get_closest_point_to_segment(e.global_position, start, end).distance_to(e.global_position) > half_w + 12.0:
 			continue
-		var final_dmg: float = dmg * (1.28 if bool(e.get("is_boss")) else 1.0)
+		var final_dmg: float = dmg * (1.28 if e.get("is_boss") == true else 1.0)
 		var is_crit: bool = false
 		if e.is_in_group("enemies"):
 			var payload: Dictionary = compute_blessing_hit_payload(e, final_dmg, false)

@@ -131,7 +131,7 @@ func _bind_player() -> void:
 
 	_active_element = String(_player.get("active_element"))
 	_guard = float(_player.get("current_guard"))
-	_guard_broken = bool(_player.get("is_guard_broken"))
+	_guard_broken = _player.get("is_guard_broken") == true
 	_on_skills_updated(
 		float(_player.get("dash_cd_left")), float(_player.get("dash_cd_max")),
 		float(_player.get("parry_cd_left")), float(_player.get("q_cd_left")),

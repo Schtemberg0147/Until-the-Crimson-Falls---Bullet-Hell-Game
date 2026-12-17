@@ -84,7 +84,7 @@ func _apply_wind_vortex(delta: float) -> void:
 		var e := node as Node2D
 		if e == null or not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("_is_dead") == true:
 			continue
-		if bool(e.get("is_boss")):
+		if e.get("is_boss") == true:
 			continue
 		var to_center: Vector2 = global_position - e.global_position
 		var dist_sq: float = to_center.length_squared()
@@ -146,7 +146,7 @@ func _do_volley_tick() -> void:
 				if e.has_method("apply_freeze"):
 					e.apply_freeze(1.8, 0.35)
 			"lightning":
-				if not bool(e.get("is_boss")) and e.has_method("apply_stun"):
+				if e.get("is_boss") != true and e.has_method("apply_stun"):
 					e.apply_stun(0.35)
 				if lightning_origin == null:
 					lightning_origin = e
@@ -278,7 +278,7 @@ func _trigger_finale() -> void:
 						e.take_damage(burst_dmg, push, 120.0, true)
 					elif e.has_method("take_damage"):
 						e.take_damage(burst_dmg)
-					if not bool(e.get("is_boss")) and e.has_method("apply_stun"):
+					if e.get("is_boss") != true and e.has_method("apply_stun"):
 						e.apply_stun(0.5)
 			for prop_n in get_tree().get_nodes_in_group("destructible_props"):
 				var prop := prop_n as Node2D

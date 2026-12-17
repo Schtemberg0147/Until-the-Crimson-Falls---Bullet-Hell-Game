@@ -266,7 +266,7 @@ func _splash_enemies(
 			e.take_damage(final_dmg)
 			if freeze_dur > 0.0 and e.has_method("apply_freeze"):
 				e.apply_freeze(freeze_dur)
-			elif stun_dur > 0.0 and not bool(e.get("is_boss")) and e.has_method("apply_stun"):
+			elif stun_dur > 0.0 and e.get("is_boss") != true and e.has_method("apply_stun"):
 				e.apply_stun(stun_dur)
 		ult_sum += 3.0
 	for prop_n in get_tree().get_nodes_in_group("destructible_props"):

@@ -110,7 +110,7 @@ func _pull_enemies(delta: float) -> void:
 		var dist: float = sqrt(dist_sq)
 		if dist <= 36.0:
 			continue
-		var is_boss_node: bool = bool(e.get("is_boss"))
+		var is_boss_node: bool = e.get("is_boss") == true
 		var pull_speed: float = 105.0 if is_boss_node else 420.0
 		var step: float = minf(dist - 36.0, pull_speed * delta)
 		e.global_position += to_center.normalized() * step
@@ -173,7 +173,7 @@ func _detonate() -> void:
 				e.apply_stun(stun_duration)
 		elif e.has_method("take_damage"):
 			e.take_damage(final_dmg)
-			if not bool(e.get("is_boss")) and e.has_method("apply_stun") and stun_duration > 0.0:
+			if e.get("is_boss") != true and e.has_method("apply_stun") and stun_duration > 0.0:
 				e.apply_stun(stun_duration)
 
 		if is_instance_valid(owner_player):
