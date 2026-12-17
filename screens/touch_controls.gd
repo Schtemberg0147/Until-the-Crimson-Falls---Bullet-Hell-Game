@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const PREFS = preload("res://screens/screen_preferences.gd")
 const GOTHIC = preload("res://screens/gothic_ui.gd")
+const COMBAT = preload("res://screens/combat_visuals.gd")
 const SANS: Font = preload("res://screens/assets/fonts/ui_sans.ttf")
 const WEAPON_DIR := "res://screens/assets/menu/characters/weapons/"
 
@@ -44,6 +45,7 @@ var _safe_insets: Vector4 = Vector4.ZERO # left, top, right, bottom
 var _primary_tex: Texture2D
 var _secondary_tex: Texture2D
 var _kit_character: String = "frey"
+var _kit_slots: Array[Dictionary] = []
 var _active_element: String = "fire"
 var _guard_broken: bool = false
 var _guard: float = 100.0
@@ -68,6 +70,8 @@ var _joy_vector: Vector2 = Vector2.ZERO
 # Action button definitions: id -> {center, radius, action, label, drag_aim, release_trigger, finger, drag_vec, pressed}
 var _buttons: Dictionary = {}
 var _kit_rects: Array[Rect2] = []
+var _kit_press_index: int = -1
+var _kit_press_left: float = 0.0
 var _pause_rect: Rect2 = Rect2()
 var _pause_finger: int = -1
 var _aim_drag_button_id: String = ""
@@ -117,6 +121,7 @@ func _bind_player() -> void:
 	if not is_instance_valid(_player):
 		return
 	_kit_character = GameState.get_canonical_character_id()
+	_kit_slots = _player.get_kit_slots() if _player.has_method("get_kit_slots") else CharacterKitData.get_slots_for_character(_kit_character)
 	_primary_tex = _resolve_weapon_tex(GameState.selected_primary, "sword_dawnblade.png")
 	_secondary_tex = _resolve_weapon_tex(GameState.selected_secondary, "bow_galerecurve.png")
 
@@ -237,6 +242,8 @@ func _process(delta: float) -> void:
 		return
 
 	_pulse_time += delta
+	if _kit_press_left > 0.0:
+		_kit_press_left = maxf(0.0, _kit_press_left - delta)
 	if _aim_clear_frames > 0:
 		_aim_clear_frames -= 1
 		if _aim_clear_frames == 0 and _aim_drag_button_id.is_empty():
@@ -356,6 +363,8 @@ func _handle_pointer_press(finger: int, pos: Vector2, pressed: bool) -> bool:
 		# 2. Bottom-center Kit/Element chips
 		for i in range(_kit_rects.size()):
 			if _kit_rects[i].grow(4.0 * _scale).has_point(pos):
+				_kit_press_index = i
+				_kit_press_left = 0.14
 				if is_instance_valid(_player) and _player.has_method("switch_kit_slot"):
 					_player.switch_kit_slot(i + 1)
 				return true
@@ -600,41 +609,67 @@ func _draw_circle_button(id: String, icon_tex: Texture2D, skill_idx: int, locked
 		sweep = 1.0 if locked else _skill_sweeps[skill_idx]
 		cd_label = "LOCK" if locked else _skill_labels[skill_idx]
 
-	var bg_alpha := 0.88 if pressed else (0.76 if ready else 0.58)
-	var bg_col := Color(IRON.r, IRON.g, IRON.b, bg_alpha) if ready else Color(PANEL.r, PANEL.g, PANEL.b, bg_alpha)
-	if is_ult and ready:
-		var glow := 0.5 + 0.5 * sin(_pulse_time * 6.0)
-		bg_col = bg_col.lerp(Color(0.32, 0.24, 0.10, 0.88), glow * 0.45)
-	_canvas.draw_circle(center, r, bg_col)
+	var visual_r := r * (0.95 if pressed else 1.0)
+	var pulse := 0.5 + 0.5 * sin(_pulse_time * 2.4 + float(maxi(0, skill_idx)) * 0.55)
+
+	# Outer ready / active glow ring (matching desktop HUD)
+	if skill_idx >= 0 and ready:
+		var glow_color := CRIMSON if is_ult else READY_GOLD
+		_canvas.draw_arc(center, visual_r + 2.5 * _scale, 0.0, TAU, 44,
+			Color(glow_color.r, glow_color.g, glow_color.b, 0.14 + 0.14 * pulse), 3.2 * _scale, true)
+	elif icon_tex != null and pressed:
+		_canvas.draw_arc(center, visual_r + 2.5 * _scale, 0.0, TAU, 44,
+			Color(READY_GOLD.r, READY_GOLD.g, READY_GOLD.b, 0.28), 3.2 * _scale, true)
+
+	COMBAT.draw_round(_canvas, center, r, ready, pressed, is_ult)
+
+	# Inner ready shimmer ring
+	if skill_idx >= 0 and ready:
+		_canvas.draw_arc(center, visual_r - 1.5 * _scale, 0.0, TAU, 44,
+			Color(READY_GOLD.r, READY_GOLD.g, READY_GOLD.b, 0.22 + 0.28 * pulse), 1.5 * _scale, true)
 
 	# Cooldown / Ult progress arc
 	if is_ult and not _ult_active:
 		var fill_ratio := clampf(_ult_energy / 100.0, 0.0, 1.0)
 		if fill_ratio > 0.0:
-			_canvas.draw_arc(center, r - 3.5 * _scale, -PI * 0.5, -PI * 0.5 + TAU * fill_ratio, 36, READY_GOLD if ready else GOLD, 3.6 * _scale, true)
+			_canvas.draw_arc(center, visual_r - 7.5 * _scale, -PI * 0.5, -PI * 0.5 + TAU * fill_ratio, 36, READY_GOLD if ready else GOLD, 2.8 * _scale, true)
 	elif sweep > 0.0 and skill_idx >= 0:
-		_canvas.draw_arc(center, r - 3.0 * _scale, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - sweep), 32, Color(CRIMSON.r, CRIMSON.g, CRIMSON.b, 0.7) if locked else Color(BRASS.r, BRASS.g, BRASS.b, 0.6), 3.0 * _scale, true)
+		_canvas.draw_arc(center, visual_r - 7.5 * _scale, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - sweep), 32, Color(CRIMSON.r, CRIMSON.g, CRIMSON.b, 0.78) if locked else Color(BRASS.r, BRASS.g, BRASS.b, 0.78), 2.8 * _scale, true)
 
-	# Outer rim
-	var rim_col := READY_GOLD if (pressed or (is_ult and ready)) else (GOLD if ready else BRASS.darkened(0.42))
 	if locked:
-		rim_col = CRIMSON.darkened(0.2)
-	_canvas.draw_arc(center, r, 0.0, TAU, 36, rim_col, (2.6 if pressed or (is_ult and ready) else 1.8) * _scale, true)
+		_canvas.draw_arc(center, visual_r, 0.0, TAU, 40, CRIMSON.darkened(0.2), 1.7 * _scale, true)
 
-	# Weapon texture or text label
+	# "READY" indicator above available skill buttons (matching desktop upper row)
+	if skill_idx >= 0 and ready:
+		var ready_color := READY_GOLD.lerp(Color.WHITE, 0.25 + 0.15 * pulse)
+		_draw_centered_text("READY", Vector2(center.x, center.y - r - 4.5 * _scale), maxi(9, roundi(10.0 * _scale)), ready_color)
+
+	# Weapon or skill icon centered inside the circle
 	if icon_tex != null:
-		var icon_sz := r * 1.25
-		var icon_rect := Rect2(center - Vector2(icon_sz * 0.5, icon_sz * 0.56), Vector2(icon_sz, icon_sz))
-		_canvas.draw_texture_rect(icon_tex, icon_rect, false, Color.WHITE if pressed else Color(0.92, 0.90, 0.86, 0.95))
-		_draw_centered_text(String(btn["label"]), Vector2(center.x, center.y + r * 0.58), maxi(9, roundi(10.0 * _scale)), GOLD if pressed else MUTED)
+		var icon_sz := visual_r * 1.24
+		var icon_rect := Rect2(center - Vector2(icon_sz * 0.5, icon_sz * 0.54), Vector2(icon_sz, icon_sz))
+		_canvas.draw_texture_rect(icon_tex, icon_rect, false, Color.WHITE if pressed else Color(0.94, 0.92, 0.88, 0.96))
 	else:
-		var title_col := READY_GOLD if (ready and (id == "parry" or is_ult)) else (INK if ready else MUTED)
-		var main_size := maxi(10, roundi(11.5 * _scale))
-		if cd_label.is_empty():
-			_draw_centered_text(String(btn["label"]), center + Vector2(0.0, 3.0 * _scale), main_size, title_col)
-		else:
-			_draw_centered_text(String(btn["label"]), center - Vector2(0.0, 6.0 * _scale), maxi(9, roundi(10.0 * _scale)), MUTED)
-			_draw_centered_text(cd_label, center + Vector2(0.0, 12.0 * _scale), maxi(10, roundi(12.0 * _scale)), READY_GOLD if ready else INK)
+		var skill_icon: Texture2D = COMBAT.skill_icon(_kit_character, skill_idx)
+		var icon_sz := visual_r * 1.12
+		COMBAT.draw_icon(_canvas, skill_icon,
+			Rect2(center - Vector2.ONE * icon_sz * 0.5 - Vector2(0.0, 2.0 * _scale), Vector2.ONE * icon_sz),
+			Color.WHITE if ready else Color(0.42, 0.41, 0.44, 0.72))
+		if not cd_label.is_empty() and (is_ult or not ready or locked):
+			_canvas.draw_circle(center - Vector2(0.0, 2.0 * _scale), visual_r * 0.46, Color(0.04, 0.05, 0.08, 0.72))
+			_draw_centered_text(cd_label, center + Vector2(0.0, 3.0 * _scale), maxi(11, roundi(13.0 * _scale)), READY_GOLD if ready else INK)
+
+	# Dark beveled nameplate pill anchored to the bottom lip of the circle (matching desktop)
+	var label_text := String(btn["label"])
+	var pill_h := 16.0 * _scale
+	var pill_w := clampf(r * 1.55, 50.0 * _scale, 74.0 * _scale)
+	var pill_rect := Rect2(center.x - pill_w * 0.5, center.y + r - 13.0 * _scale, pill_w, pill_h)
+	var pill_poly := _bevel(pill_rect, 3.5 * _scale)
+	_canvas.draw_colored_polygon(pill_poly, Color(PANEL.r, PANEL.g, PANEL.b, 0.92))
+	var pill_rim := GOLD if (pressed or (skill_idx >= 0 and ready)) else BRASS.darkened(0.22)
+	_outline(pill_poly, pill_rim, 1.1 * _scale)
+	var label_col := READY_GOLD if pressed else (INK if (icon_tex != null or ready) else Color("#D6CFC2"))
+	_draw_centered_text(label_text, Vector2(center.x, pill_rect.position.y + pill_h - 4.0 * _scale), maxi(9, roundi(10.5 * _scale)), label_col)
 
 	# Drag-to-aim directional indicator around button
 	if pressed and bool(btn["drag_aim"]) and drag_vec.length() >= AIM_DRAG_DEADZONE:
@@ -652,15 +687,46 @@ func _draw_kit_bar() -> void:
 	var colors: Array = KIT_COLORS.get(_kit_character, KIT_COLORS["frey"])
 	for i in range(mini(4, _kit_rects.size())):
 		var rect: Rect2 = _kit_rects[i]
-		var element: String = ELEMENTS[i]
-		var slot_name: String = str(names[i])
-		var slot_col: Color = colors[i]
-		var active: bool = element == _active_element or slot_name.to_lower().replace(" ", "_") == _active_element
-		var poly := _bevel(rect, 8.0 * _scale)
-		_canvas.draw_colored_polygon(poly, Color(IRON.r, IRON.g, IRON.b, 0.90) if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.74))
-		_outline(poly, slot_col if active else BRASS.darkened(0.4), (2.0 if active else 1.2) * _scale)
-		_draw_element_icon(element, rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.36), slot_col if active else MUTED, 0.62 * _scale)
-		_draw_centered_text(slot_name, Vector2(rect.position.x + rect.size.x * 0.5, rect.end.y - 7.0 * _scale), maxi(9, roundi(10.0 * _scale)), INK if active else MUTED)
+		var slot: Dictionary = _kit_slots[i] if i < _kit_slots.size() else {}
+		var element: String = String(slot.get("id", ELEMENTS[i]))
+		var slot_name: String = String(slot.get("label", names[i])).capitalize()
+		var slot_col: Color = slot.get("accent_color", colors[i])
+		var active: bool = element == _active_element
+		var press_amount := _kit_press_left / 0.14 if _kit_press_index == i else 0.0
+		var side := rect.size.y * (1.0 - 0.06 * press_amount)
+		var relic := Rect2(rect.get_center() - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+		_draw_element_square(relic, active or press_amount > 0.0, slot_col)
+		var icon_tex: Texture2D = COMBAT.icon(element)
+		if icon_tex != null:
+			var icon_rect := relic.grow(-5.5 * _scale)
+			if active:
+				COMBAT.draw_icon(_canvas, icon_tex, relic.grow(-4.0 * _scale), Color(slot_col.r, slot_col.g, slot_col.b, 0.28))
+			var icon_tint := slot_col.lightened(0.22) if active else slot_col.lightened(0.05)
+			icon_tint.a = 1.0 if active else 0.90
+			COMBAT.draw_icon(_canvas, icon_tex, icon_rect, icon_tint)
+		var name_col := slot_col.lerp(INK, 0.45) if active else Color("#D6CFC2")
+		_draw_centered_text(slot_name, Vector2(relic.get_center().x, relic.end.y + 13.0 * _scale), maxi(9, roundi(10.5 * _scale)), name_col)
+
+
+func _draw_element_square(rect: Rect2, active: bool, accent: Color) -> void:
+	var outer := COMBAT.bevel(rect, minf(rect.size.x, rect.size.y) * 0.15)
+	var inner_rect := rect.grow(-2.8 * _scale)
+	var inner := COMBAT.bevel(inner_rect, minf(inner_rect.size.x, inner_rect.size.y) * 0.11)
+	if active:
+		var glow_poly := COMBAT.bevel(rect.grow(1.5 * _scale), minf(rect.size.x, rect.size.y) * 0.16)
+		_outline(glow_poly, Color(accent.r, accent.g, accent.b, 0.42), 2.8 * _scale)
+	_canvas.draw_colored_polygon(outer, Color("#29251f"))
+	_outline(outer, GOLD if active else BRASS, (1.8 if active else 1.3) * _scale)
+	var fill_color := PANEL.lerp(accent.darkened(0.55), 0.72 if active else 0.46)
+	_canvas.draw_colored_polygon(inner, fill_color)
+	var center := rect.get_center()
+	_canvas.draw_circle(center, rect.size.x * 0.37, Color(accent.r, accent.g, accent.b, 0.24 if active else 0.14))
+	_canvas.draw_circle(center, rect.size.x * 0.22, Color(accent.lightened(0.25), 0.26 if active else 0.14))
+	var inner_rim := accent.lightened(0.18) if active else Color(accent.r, accent.g, accent.b, 0.80)
+	_outline(inner, inner_rim, (1.9 if active else 1.4) * _scale)
+	if active:
+		_canvas.draw_rect(Rect2(rect.position + Vector2(8.0 * _scale, 3.0 * _scale), Vector2(rect.size.x - 16.0 * _scale, 1.5 * _scale)),
+			Color(accent.lightened(0.35), 0.85))
 
 
 func _draw_pause_button() -> void:
@@ -680,7 +746,9 @@ func _draw_pause_button() -> void:
 
 func _draw_centered_text(text: String, center_baseline: Vector2, font_size: int, color: Color) -> void:
 	var w := 120.0 * _scale
-	_canvas.draw_string(SANS, Vector2(center_baseline.x - w * 0.5, center_baseline.y), text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, color)
+	var pos := Vector2(center_baseline.x - w * 0.5, center_baseline.y)
+	_canvas.draw_string_outline(SANS, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, 3, Color(0.02, 0.03, 0.05, 0.96))
+	_canvas.draw_string(SANS, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size, color)
 
 
 func _bevel(rect: Rect2, cut: float) -> PackedVector2Array:
@@ -697,25 +765,3 @@ func _outline(polygon: PackedVector2Array, color: Color, width: float = 1.0) -> 
 	var closed := polygon.duplicate()
 	closed.append(polygon[0])
 	_canvas.draw_polyline(closed, color, width, true)
-
-
-func _draw_element_icon(kind: String, center: Vector2, color: Color, sc: float) -> void:
-	var paths: Array = []
-	match kind:
-		"fire":
-			paths = [[Vector2(-8, 4), Vector2(-7, -2), Vector2(-2, 0), Vector2(2, -10),
-				Vector2(8, -1), Vector2(8, 5), Vector2(4, 9), Vector2(-4, 9), Vector2(-8, 4)]]
-		"ice":
-			paths = [[Vector2(0, -10), Vector2(0, 10)], [Vector2(-9, -5), Vector2(9, 5)],
-				[Vector2(-9, 5), Vector2(9, -5)]]
-		"wind":
-			paths = [[Vector2(-10, -4), Vector2(3, -4), Vector2(7, -7), Vector2(4, -10)],
-				[Vector2(-10, 1), Vector2(8, 1), Vector2(11, -2)],
-				[Vector2(-7, 6), Vector2(3, 6), Vector2(6, 9)]]
-		"lightning":
-			paths = [[Vector2(2, -10), Vector2(-7, 1), Vector2(1, 1), Vector2(-2, 10), Vector2(8, -2), Vector2(1, -2), Vector2(2, -10)]]
-	for path: Array in paths:
-		var line := PackedVector2Array()
-		for pt: Vector2 in path:
-			line.append(center + pt * sc)
-		_canvas.draw_polyline(line, color, 1.5 * _scale, true)

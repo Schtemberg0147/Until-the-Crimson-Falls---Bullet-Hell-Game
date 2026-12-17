@@ -8,6 +8,7 @@ const GOTHIC = preload("res://screens/gothic_ui.gd")
 const PREFS = preload("res://screens/screen_preferences.gd")
 const RUN_OVERLAYS = preload("res://screens/run_overlays.gd")
 const TOUCH_CONTROLS = preload("res://screens/touch_controls.gd")
+const COMBAT = preload("res://screens/combat_visuals.gd")
 const FREY_PORTRAIT: Texture2D = preload("res://screens/assets/menu/characters/frey_portrait.png")
 const KYLE_PORTRAIT: Texture2D = preload("res://screens/assets/menu/characters/kyle_portrait.png")
 const WEAPON_DIR := "res://screens/assets/menu/characters/weapons/"
@@ -69,10 +70,11 @@ var _kit_tween: Tween
 var _vengeful_swings := 0
 var _overdrive := false
 var _overdrive_max := 1.0
-var _skill_values: Array[String] = ["READY", "READY", "READY", "0%"]
+var _skill_values: Array[String] = ["", "", "", "0%"]
 var _skill_sweeps: Array[float] = [0.0, 0.0, 0.0, 1.0]
 var _skill_ready: Array[bool] = [true, true, true, false]
 var _skill_flashes: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _skill_breath: float = 0.0
 var _flash_tweens: Dictionary = {}
 var _elapsed := 0
 var _endless := false
@@ -230,6 +232,9 @@ func _on_enemy_died(_enemy: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _mobile_layout and not _ended:
+		_skill_breath += delta * 2.0
+		_skills.queue_redraw()
 	_counters_refresh_timer += delta
 	if _counters_refresh_timer < 0.10:
 		return
@@ -240,7 +245,7 @@ func _process(delta: float) -> void:
 	if _skills_dirty:
 		_skills_dirty = false
 		_skills.queue_redraw()
-	set_process(false)
+	set_process(_skill_ready.any(func(available: bool) -> bool: return available) and not _mobile_layout and not _ended)
 
 
 func _on_clock_timeout() -> void:
@@ -402,7 +407,7 @@ func _on_skills_updated(dash: float, dash_max: float, parry: float, tactical: fl
 	if active:
 		_set_skill(3, _cooldown_text(active_left), _ratio(active_left, _overdrive_max), false)
 	else:
-		_set_skill(3, "READY" if energy >= 100.0 else "%d%%" % clampi(int(energy), 0, 100),
+		_set_skill(3, "%d%%" % clampi(int(energy), 0, 100),
 			1.0 - _ratio(energy, 100.0), energy >= 100.0)
 
 
@@ -410,11 +415,13 @@ func _set_skill(index: int, value: String, sweep: float, ready: bool) -> void:
 	if _skill_values[index] == value and is_equal_approx(_skill_sweeps[index], sweep) and _skill_ready[index] == ready:
 		return
 	var ready_flipped: bool = ready != _skill_ready[index]
-	if ready and not _skill_ready[index]:
+	if ready != _skill_ready[index]:
 		_flash_skill(index)
 	_skill_values[index] = value
 	_skill_sweeps[index] = sweep
 	_skill_ready[index] = ready
+	if ready and not _mobile_layout and not _ended:
+		set_process(true)
 	if ready_flipped:
 		_skills_dirty = false
 		_skills.queue_redraw()
@@ -627,31 +634,41 @@ func _draw_counters() -> void:
 
 
 # =============================================================================
-# 4. BOTTOM-RIGHT: KIT CHIPS + EQUIPPED WEAPON SLOTS (Mockup 6)
+# 4. BOTTOM-LEFT (LOWER ROW): KIT CHIPS + EQUIPPED WEAPON SLOTS (Desktop HUD)
 # =============================================================================
 func _draw_weapons() -> void:
 	var c := _weapons
-	_fit(c, Vector2(468, 78), Vector2(0.0, 1.0))
+	_fit(c, Vector2(516, 102), Vector2(0.0, 1.0))
 
-	# Left half: 4 compact Kit Slots [1]..[4] + [Q] Prev indicator
+	# Left half: 4 Elemental / Kit Square Slots [1]..[4] + [Q] Prev indicator
 	for i in range(mini(4, _kit_slots.size())):
 		var slot: Dictionary = _kit_slots[i]
 		var slot_id := String(slot.get("id", ELEMENTS[i]))
 		var slot_name := String(slot.get("label", slot_id)).capitalize()
 		var slot_color: Color = slot.get("accent_color", GOLD)
 		var active: bool = slot_id == _active_element
-		var x := i * 68.0
-		var chip := Rect2(x, 12, 62, 54)
-		_plate(c, chip, 10, IRON if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.90), slot_color if active else BRASS.darkened(0.4))
-		var icon: Texture2D = _kit_icons[i] if i < _kit_icons.size() else null
+		var x := i * 74.0
+		var chip := Rect2(x + 9.0, 19.0, 56.0, 56.0)
+		_draw_hotkey(c, "[%d]" % (i + 1), x + 37.0, 0.0, active)
+		_draw_element_square(c, chip, active, slot_color)
+		var icon: Texture2D = COMBAT.icon(slot_id)
+		if icon == null:
+			icon = _kit_icons[i] if i < _kit_icons.size() else null
 		if icon:
-			c.draw_texture_rect(icon, Rect2(x + 19, 20, 24, 24), false, Color.WHITE if active else Color(0.63, 0.61, 0.58, 0.8))
+			var icon_rect := chip.grow(-6.5)
+			if active:
+				COMBAT.draw_icon(c, icon, chip.grow(-5.0), Color(slot_color.r, slot_color.g, slot_color.b, 0.28))
+			var icon_tint := slot_color.lightened(0.22) if active else slot_color.lightened(0.05)
+			icon_tint.a = 1.0 if active else 0.90
+			COMBAT.draw_icon(c, icon, icon_rect, icon_tint)
 		else:
-			_icon(c, slot_id if _kit_character == "kyle" else ELEMENTS[i], Vector2(x + 31, 31), slot_color if active else MUTED, 0.65)
+			_icon(c, slot_id if _kit_character == "kyle" else ELEMENTS[i], chip.get_center(),
+				slot_color.lightened(0.15) if active else slot_color, 1.45)
 		if active and _kit_character == "kyle" and _kit_flash > 0.0:
-			c.draw_arc(Vector2(x + 31, 31), 20.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 20, slot_color, 2.0, true)
-		_text(c, "[%d]" % (i + 1), Vector2(x + 4, 15), 10, 22, GOLD if active else MUTED)
-		_text(c, slot_name, Vector2(x, 49), 10, 62, INK if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+			c.draw_arc(chip.get_center(), 23.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _kit_flash), 20, slot_color, 2.2, true)
+		var name_size := _fit_font_size(slot_name, 70.0, 11, 9)
+		var name_color := slot_color.lerp(INK, 0.45) if active else Color("#D6CFC2")
+		_text_shadow(c, slot_name, Vector2(x, 79.0), name_size, 74.0, name_color, HORIZONTAL_ALIGNMENT_CENTER)
 
 	if not _previous_element.is_empty():
 		var previous_label := _previous_element.capitalize()
@@ -659,54 +676,120 @@ func _draw_weapons() -> void:
 			if String(slot.get("id", "")) == _previous_element:
 				previous_label = String(slot.get("label", previous_label)).capitalize()
 				break
-		_text(c, "[Q]", Vector2(276, 21), 10, 62, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, previous_label, Vector2(276, 40), 10, 62, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		_draw_hotkey(c, "[Q]", 330.0, 26.0, true)
+		var prev_size := _fit_font_size(previous_label, 62.0, 11, 9)
+		_text_shadow(c, previous_label, Vector2(298.0, 47.0), prev_size, 64.0, Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER)
 
-	# Right corner: 2 Chamfered Weapon Icon Slots (Primary LMB & Secondary RMB)
+	# Right side: 2 Weapon Circle Slots (Primary LMB & Secondary RMB) matching upper-layer layout
 	for i in range(2):
 		var active := _sword_active == (i == 0)
-		var wx := 346.0 + i * 62.0
-		var box := Rect2(wx, 10, 56, 56)
-		var poly := _bevel(box, 8)
-		c.draw_colored_polygon(poly, IRON if active else Color(PANEL.r, PANEL.g, PANEL.b, 0.92))
+		var wx := 368.0 + i * 72.0
+		var center := Vector2(wx + 34.0, 33.0)
+		var radius := 29.0
+		if active:
+			c.draw_arc(center, 31.5, 0.0, TAU, 44, Color(READY_GOLD, 0.22), 3.2, true)
+		COMBAT.draw_round(c, center, radius, active)
+		if active:
+			c.draw_arc(center, 27.5, 0.0, TAU, 44, Color(READY_GOLD, 0.36), 1.5, true)
 		var tex := _primary_tex if i == 0 else _secondary_tex
 		if tex != null:
-			var icon_rect := Rect2(box.position + Vector2(8, 6), Vector2(40, 40))
-			c.draw_texture_rect(tex, icon_rect, false, Color.WHITE if active else Color(0.65, 0.63, 0.60, 0.85))
-		_outline(c, poly, GOLD if active else BRASS.darkened(0.45), 1.8 if active else 1.1)
-		_text(c, "LMB" if i == 0 else "RMB", Vector2(wx, 51), 9, 56, GOLD if active else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+			var icon_rect := Rect2(center - Vector2(18.0, 18.0), Vector2(36.0, 36.0))
+			c.draw_texture_rect(tex, icon_rect, false, Color.WHITE if active else Color(0.68, 0.66, 0.63, 0.85))
+		var weapon_label := "Sword" if i == 0 else "Bow"
+		var pill_w := 62.0
+		var pill_rect := Rect2(center.x - pill_w * 0.5, 65.0, pill_w, 17.0)
+		_plate(c, pill_rect, 4.0, Color(PANEL.r, PANEL.g, PANEL.b, 0.90),
+			GOLD if active else BRASS.darkened(0.25))
+		_text_shadow(c, weapon_label, Vector2(pill_rect.position.x, 66.5), 11,
+			pill_w, INK if active else Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER)
+		_draw_hotkey(c, "[LMB]" if i == 0 else "[RMB]", center.x, 84.0, active)
+
+
+func _draw_element_square(c: Control, rect: Rect2, active: bool, accent: Color) -> void:
+	var outer := COMBAT.bevel(rect, minf(rect.size.x, rect.size.y) * 0.15)
+	var inner_rect := rect.grow(-3.0)
+	var inner := COMBAT.bevel(inner_rect, minf(inner_rect.size.x, inner_rect.size.y) * 0.11)
+	if active:
+		var glow_poly := COMBAT.bevel(rect.grow(1.5), minf(rect.size.x, rect.size.y) * 0.16)
+		_outline(c, glow_poly, Color(accent.r, accent.g, accent.b, 0.42), 3.0)
+	c.draw_colored_polygon(outer, Color("#29251f"))
+	_outline(c, outer, GOLD if active else BRASS, 1.9 if active else 1.3)
+	var fill_color := PANEL.lerp(accent.darkened(0.55), 0.72 if active else 0.46)
+	c.draw_colored_polygon(inner, fill_color)
+	var center := rect.get_center()
+	c.draw_circle(center, rect.size.x * 0.37, Color(accent.r, accent.g, accent.b, 0.24 if active else 0.14))
+	c.draw_circle(center, rect.size.x * 0.22, Color(accent.lightened(0.25), 0.26 if active else 0.14))
+	var inner_rim := accent.lightened(0.18) if active else Color(accent.r, accent.g, accent.b, 0.80)
+	_outline(c, inner, inner_rim, 2.0 if active else 1.5)
+	if active:
+		c.draw_rect(Rect2(rect.position + Vector2(9.0, 3.5), Vector2(rect.size.x - 18.0, 1.5)),
+			Color(accent.lightened(0.35), 0.85))
 
 
 # =============================================================================
-# 5. BOTTOM-RIGHT (UPPER ROW): SKILL COOLDOWNS
+# 5. BOTTOM-LEFT (UPPER ROW): CIRCULAR SKILL BUTTONS (Desktop HUD)
 # =============================================================================
 func _draw_skills() -> void:
 	var c := _skills
-	_fit(c, Vector2(400, 68), Vector2(0.0, 1.0))
+	_fit(c, Vector2(340, 128), Vector2(0.0, 1.0))
+	var skill_fit := minf(c.size.x / 340.0, c.size.y / 128.0)
+	var weapons_fit := minf(_weapons.size.x / 516.0, _weapons.size.y / 102.0)
+	var alignment_scale := weapons_fit / skill_fit
+	var slot_width := 74.0 * alignment_scale
+	var label_width := 72.0 * alignment_scale
 	for i in range(4):
-		var x := i * 100.0
+		var x := i * slot_width
+		var center := Vector2(x + 37.0 * alignment_scale, 49.0)
+		var label_x := center.x - label_width * 0.5
 		var locked := i == 1 and (_guard_broken or _guard <= 0.0)
 		var ready := _skill_ready[i] and not locked
 		var flash: float = _skill_flashes[i]
-		var accent := READY_GOLD if i == 1 or i == 3 else INK
-		var tile := Rect2(x + 7, 2, 86, 48)
-		var points := _bevel(tile, 11)
-		c.draw_colored_polygon(points, Color(IRON.r, IRON.g, IRON.b, 0.94))
+		var pulse := 0.5 + 0.5 * sin(_skill_breath + float(i) * 0.55)
+		var press_scale := 1.0 - 0.06 * flash
+
+		# "READY" badge above the circular skill button when available
+		if ready:
+			var ready_color := READY_GOLD.lerp(Color.WHITE, 0.25 + 0.15 * pulse)
+			_text_shadow(c, "READY", Vector2(label_x, 1.0), 11, label_width, ready_color, HORIZONTAL_ALIGNMENT_CENTER)
+
+		var radius := 30.0 * press_scale
+		if ready:
+			var glow_color := CRIMSON if i == 3 else READY_GOLD
+			c.draw_arc(center, 32.5 * press_scale, 0.0, TAU, 44,
+				Color(glow_color, (0.14 + 0.14 * pulse + 0.20 * flash)), 3.4, true)
+		COMBAT.draw_round(c, center, radius, ready, flash > 0.0, i == 3)
+		if ready:
+			c.draw_arc(center, 28.5 * press_scale, 0.0, TAU, 44,
+				Color(READY_GOLD, 0.22 + 0.30 * pulse + 0.42 * flash), 1.6, true)
 		var sweep := 1.0 if locked else _skill_sweeps[i]
 		if sweep > 0.0:
-			var mask := _top_slice(points, tile.position.y + tile.size.y * sweep)
-			if mask.size() >= 3:
-				c.draw_colored_polygon(mask, Color("#090B10"))
+			c.draw_arc(center, 23.5, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - sweep), 36,
+				CRIMSON if locked else BRASS, 2.6, true)
 		if flash > 0.0 and not locked:
-			c.draw_colored_polygon(points, Color(accent, flash * 0.34))
-		var edge := BRASS if ready else BRASS.darkened(0.42)
-		_outline(c, points, edge.lerp(accent, flash if not locked else 0.0), 1.4 if ready else 1.0)
-		var value_color := INK if ready else MUTED
-		if ready and i == 1:
-			value_color = GOLD.lerp(accent, flash)
-		_text(c, _skill_values[i] if not locked else "LOCKED", Vector2(x + 7, 12), 11, 86, value_color, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, "[%s]" % SKILL_KEYS[i], Vector2(x + 7, 30), 10, 86, GOLD if ready else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(c, _skill_names[i], Vector2(x + 7, 52), 11, 86, INK, HORIZONTAL_ALIGNMENT_CENTER)
+			c.draw_arc(center, 25.5 * press_scale, -PI * 0.8, -PI * 0.2, 16,
+				Color(READY_GOLD, flash), 2.6, true)
+		var skill_icon: Texture2D = COMBAT.skill_icon(_kit_character, i)
+		var icon_size := 34.0 * press_scale
+		COMBAT.draw_icon(c, skill_icon, Rect2(center - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size),
+			Color.WHITE if ready else Color(0.42, 0.41, 0.44, 0.72))
+
+		var value := _skill_values[i]
+		if locked:
+			value = ""
+		if (i == 3 or (not ready and not locked)) and not value.is_empty():
+			c.draw_circle(center, 15.5, Color(0.04, 0.05, 0.08, 0.68))
+			_text_shadow(c, value, Vector2(label_x, center.y - 8.5), 14, label_width,
+				READY_GOLD if ready else INK, HORIZONTAL_ALIGNMENT_CENTER)
+
+		# Readable dark nameplate pill for skill name + high-contrast hotkey below
+		var pill_w := minf(label_width, 70.0)
+		var pill_rect := Rect2(center.x - pill_w * 0.5, 83.0, pill_w, 18.0)
+		_plate(c, pill_rect, 4.0, Color(PANEL.r, PANEL.g, PANEL.b, 0.90),
+			GOLD if ready else BRASS.darkened(0.25))
+		var skill_font_size := _fit_font_size(_skill_names[i], pill_w - 10.0, 11, 9)
+		_text_shadow(c, _skill_names[i], Vector2(pill_rect.position.x, 85.0), skill_font_size,
+			pill_w, INK if ready else Color("#D6CFC2"), HORIZONTAL_ALIGNMENT_CENTER)
+		_draw_hotkey(c, "[%s]" % SKILL_KEYS[i], center.x, 104.0, ready)
 
 
 func _fit(c: Control, design: Vector2, align: Vector2) -> void:
@@ -736,21 +819,31 @@ func _outline(c: Control, polygon: PackedVector2Array, color: Color, width: floa
 	c.draw_polyline(closed, color, width, true)
 
 
-func _top_slice(points: PackedVector2Array, y: float) -> PackedVector2Array:
-	var result := PackedVector2Array()
-	var previous := points[points.size() - 1]
-	for point in points:
-		if (point.y < y) != (previous.y < y):
-			result.append(previous.lerp(point, (y - previous.y) / (point.y - previous.y)))
-		if point.y < y:
-			result.append(point)
-		previous = point
-	return result
-
-
 func _text(c: Control, text: String, at: Vector2, font_size: int, width: float,
 		color: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, font: Font = SANS) -> void:
 	c.draw_string(font, at + Vector2(0, font.get_ascent(font_size)), text, align, width, font_size, color)
+
+
+func _text_shadow(c: Control, text: String, at: Vector2, font_size: int, width: float,
+		color: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, font: Font = SANS) -> void:
+	var outline := Color(0.02, 0.03, 0.05, 0.96)
+	var base := at + Vector2(0, font.get_ascent(font_size))
+	c.draw_string_outline(font, base, text, align, width, font_size, 3, outline)
+	c.draw_string(font, base, text, align, width, font_size, color)
+
+
+func _fit_font_size(text: String, max_width: float, preferred_size: int, min_size: int = 9, font: Font = SANS) -> int:
+	var sz := preferred_size
+	while sz > min_size and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > max_width:
+		sz -= 1
+	return sz
+
+
+func _draw_hotkey(c: Control, text: String, center_x: float, top_y: float, active: bool, font_size: int = 13) -> void:
+	var text_w := SANS.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width := maxf(68.0, text_w + 8.0)
+	var text_color := Color("#FFF0BE") if active else Color("#E6DFD1")
+	_text_shadow(c, text, Vector2(center_x - width * 0.5, top_y), font_size, width, text_color, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _icon(c: Control, kind: String, center: Vector2, color: Color, scale: float) -> void:
@@ -785,7 +878,7 @@ func _icon(c: Control, kind: String, center: Vector2, color: Color, scale: float
 
 func _cooldown_text(seconds: float) -> String:
 	if seconds <= 0.0:
-		return "READY"
+		return ""
 	if seconds < 1.0:
 		var tenths := clampi(ceili(seconds * 10.0), 1, 9)
 		return "0.%ds" % tenths
