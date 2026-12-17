@@ -15,6 +15,11 @@ run/main_scene="res://screens/main_menu_diorama.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://assets/icons/icon_512.png"
 
+[audio]
+
+driver/mix_rate=48000
+general/default_playback_type.web=1
+
 [autoload]
 
 GameState="*res://autoload/game_state.gd"

@@ -3,6 +3,8 @@ extends RefCounted
 
 const HIT_SPARKS_SCENE: PackedScene = preload("res://core/vfx/hit_sparks.tscn")
 const DEATH_BURST_SCENE: PackedScene = preload("res://core/vfx/death_burst.tscn")
+const HIT_FLASH_SHADER: Shader = preload("res://core/vfx/hit_flash.gdshader")
+const ELEMENT_TINT_SHADER: Shader = preload("res://sprites/visuals/element_tint.gdshader")
 
 const SPARK_POOL_SIZE: int = 24
 const DEATH_POOL_SIZE: int = 16
@@ -120,20 +122,59 @@ static func prewarm(tree: SceneTree) -> void:
 		return
 	if _ensure_pools(tree) == null:
 		return
-	# Emit a single off-screen warmup burst from one HitSparks and one DeathBurst under the loading cover
-	# so OpenGL compiles their particle pipelines before combat begins.
+	# Resolve an in-viewport world position so WebGL 2 frustum culling does not skip shader compilation.
+	var warm_pos: Vector2 = Vector2.ZERO
+	var cam: Camera2D = tree.root.get_camera_2d() if tree.root != null else null
+	if is_instance_valid(cam):
+		warm_pos = cam.get_screen_center_position()
+	else:
+		var player_node := tree.get_first_node_in_group("player") as Node2D
+		if is_instance_valid(player_node):
+			warm_pos = player_node.global_position
+	# Emit a barely-alpha warmup burst in-viewport under the opaque loading cover so WebGL 2 compiles particle shaders.
 	if not _sparks_pool.is_empty() and is_instance_valid(_sparks_pool[0]):
 		var sp := _sparks_pool[0]
-		sp.global_position = Vector2(-9999.0, -9999.0)
+		sp.global_position = warm_pos
+		sp.modulate = Color(1.0, 1.0, 1.0, 0.01)
 		sp.amount_ratio = 0.1
 		sp.restart()
 		sp.emitting = true
 	if not _death_pool.is_empty() and is_instance_valid(_death_pool[0]):
 		var db := _death_pool[0]
-		db.global_position = Vector2(-9999.0, -9999.0)
+		db.global_position = warm_pos
+		db.modulate = Color(1.0, 1.0, 1.0, 0.01)
 		db.amount_ratio = 0.1
 		db.restart()
 		db.emitting = true
+	# Force-compile combat canvas shaders (hit_flash & element_tint) inside the viewport behind the cover.
+	var warm_tex: Texture2D = _pool_root.get_meta("spark_tex", null) as Texture2D
+	if warm_tex != null:
+		var warmup_holder := Node2D.new()
+		warmup_holder.name = "ShaderWarmupSprites"
+		warmup_holder.global_position = warm_pos
+		warmup_holder.z_index = -50
+		_pool_root.add_child(warmup_holder)
+
+		var flash_mat := ShaderMaterial.new()
+		flash_mat.shader = HIT_FLASH_SHADER
+		flash_mat.set_shader_parameter("flash_amount", 0.5)
+		var flash_sp := Sprite2D.new()
+		flash_sp.texture = warm_tex
+		flash_sp.material = flash_mat
+		flash_sp.modulate = Color(1.0, 1.0, 1.0, 0.01)
+		warmup_holder.add_child(flash_sp)
+
+		var tint_mat := ShaderMaterial.new()
+		tint_mat.shader = ELEMENT_TINT_SHADER
+		var tint_sp := Sprite2D.new()
+		tint_sp.texture = warm_tex
+		tint_sp.material = tint_mat
+		tint_sp.modulate = Color(1.0, 1.0, 1.0, 0.01)
+		warmup_holder.add_child(tint_sp)
+
+		var cleanup_tw := warmup_holder.create_tween()
+		cleanup_tw.tween_interval(0.15)
+		cleanup_tw.tween_callback(warmup_holder.queue_free)
 
 
 static func _ensure_pools(tree: SceneTree) -> Node2D:

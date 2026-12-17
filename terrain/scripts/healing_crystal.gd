@@ -85,12 +85,13 @@ func _process(delta: float) -> void:
 		return
 	_pulse_time += delta
 	var wave: float = 0.5 + 0.5 * sin(_pulse_time * 3.1)
-	if is_instance_valid(crystal_light):
+	if is_instance_valid(crystal_light) and crystal_light.enabled:
 		crystal_light.energy = lerpf(0.85, 1.22, wave)
 		crystal_light.texture_scale = lerpf(1.65, 1.92, wave)
 	if is_instance_valid(glow_halo):
-		glow_halo.modulate = Color(1.0, 0.24, 0.45, lerpf(0.22, 0.36, wave))
-		var s: float = lerpf(1.08, 1.24, wave)
+		var halo_boost: float = 1.45 if OS.has_feature("web") else 1.0
+		glow_halo.modulate = Color(1.0, 0.24, 0.45, lerpf(0.22, 0.36, wave) * halo_boost)
+		var s: float = lerpf(1.08, 1.24, wave) * (1.14 if OS.has_feature("web") else 1.0)
 		glow_halo.scale = Vector2(s, s)
 
 
@@ -448,6 +449,9 @@ func _configure_lighting_and_particles() -> void:
 		crystal_light.blend_mode = Light2D.BLEND_MODE_ADD
 		crystal_light.energy = 1.0
 		crystal_light.texture_scale = 1.78
+		if not Engine.is_editor_hint() and OS.has_feature("web"):
+			crystal_light.enabled = false
+			crystal_light.visible = false
 
 	var dot_tex: Texture2D = SanctumTextures.get_soft_dot_texture(32)
 	var unshaded_add := SanctumTextures.get_unshaded_add_material()

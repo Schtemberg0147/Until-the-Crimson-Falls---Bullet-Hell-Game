@@ -454,9 +454,9 @@ func _step_background_element_warmup() -> void:
 		if _pending_warm_element.is_empty():
 			return
 
-	# Pull up to 2 ready sheets per frame so warmup never causes a frame drop.
-	var budget: int = 2
+	# Pull up to 2 ready sheets per frame on desktop, or 1 per frame on single-threaded Web.
 	var use_threaded: bool = not OS.has_feature("web")
+	var budget: int = 2 if use_threaded else 1
 	while budget > 0 and not _pending_warm_paths.is_empty():
 		var path: String = _pending_warm_paths[_pending_warm_paths.size() - 1]
 		if use_threaded:
@@ -642,7 +642,7 @@ func _step_tier2_stream() -> void:
 							req_seen[p] = true
 							ResourceLoader.load_threaded_request(p, "", false)
 
-	var budget: int = 4
+	var budget: int = 4 if use_threaded else 1
 	var idx: int = 0
 	while budget > 0 and idx < _tier2_jobs.size():
 		var job: Dictionary = _tier2_jobs[idx]

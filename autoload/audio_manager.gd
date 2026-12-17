@@ -118,13 +118,44 @@ var _xp_combo_index: int = 0
 var _xp_last_usec: int = 0
 var _music: AudioStreamPlayer = null
 var _music_tween: Tween = null
+var _web_audio_unlocked: bool = not OS.has_feature("web")
+var _pending_music_path: String = ""
+var _pending_music_fade: float = 1.2
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process_input(not _web_audio_unlocked)
 	_ensure_audio_buses()
 	_build_sfx_pool()
 	_preload_all_cues()
+
+
+func _input(event: InputEvent) -> void:
+	if _web_audio_unlocked:
+		set_process_input(false)
+		return
+	var is_gesture: bool = (
+		(event is InputEventMouseButton and event.pressed)
+		or (event is InputEventKey and event.pressed and not event.is_echo())
+		or (event is InputEventScreenTouch and event.pressed)
+		or (event is InputEventJoypadButton and event.pressed)
+	)
+	if not is_gesture:
+		return
+	_web_audio_unlocked = true
+	set_process_input(false)
+	if not _pending_music_path.is_empty() and _music != null:
+		var path: String = _pending_music_path
+		var fade: float = _pending_music_fade
+		_pending_music_path = ""
+		if not _music.playing or _music.get_playback_position() <= 0.01:
+			if _music.stream == null or _music.stream.resource_path != path:
+				play_music(path, fade)
+			else:
+				_music.volume_db = MUSIC_SILENT_DB
+				_music.play()
+				_fade_music(MUSIC_VOLUME_DB, fade, false)
 
 
 func _ensure_audio_buses() -> void:
@@ -234,6 +265,7 @@ func play_music(path: String, fade_sec: float = 1.2) -> void:
 		_music = AudioStreamPlayer.new()
 		_music.name = "MusicPlayer"
 		_music.bus = &"Music"
+		_music.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		_music.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(_music)
 	if _music.playing and _music.stream != null and _music.stream.resource_path == path:
@@ -247,6 +279,9 @@ func play_music(path: String, fade_sec: float = 1.2) -> void:
 		return
 	if "loop" in stream:
 		stream.set("loop", true)
+	if not _web_audio_unlocked:
+		_pending_music_path = path
+		_pending_music_fade = fade_sec
 	_music.stream = stream
 	_music.volume_db = MUSIC_SILENT_DB
 	_music.play()
@@ -265,6 +300,7 @@ func play_stream(stream: AudioStream, volume_db: float = 0.0) -> void:
 
 
 func stop_music(fade_sec: float = 0.8) -> void:
+	_pending_music_path = ""
 	if _music != null and _music.playing:
 		_fade_music(MUSIC_SILENT_DB, fade_sec, true)
 

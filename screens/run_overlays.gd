@@ -67,6 +67,9 @@ func request_pause() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_back_pressed()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if DisplayServer.get_name() != "headless" and not get_tree().paused:
+			request_pause()
 
 
 func _input(event: InputEvent) -> void:

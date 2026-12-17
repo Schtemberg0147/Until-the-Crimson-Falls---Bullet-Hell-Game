@@ -991,7 +991,12 @@ func _build_title_view() -> void:
 	_endless_btn = OrnateGothicButton.new("ENDLESS MODE", _open_loadout.bind(true), "crimson", 18)
 	_chronicles_btn = OrnateGothicButton.new("ACHIEVEMENTS", _open_chronicles, "standard", 17)
 	_settings_btn = OrnateGothicButton.new("SETTINGS", _open_settings, "standard", 17)
-	_exit_btn = OrnateGothicButton.new("EXIT", _open_confirm_exit, "standard", 17)
+	var lobby_buttons: Array[OrnateGothicButton] = [_play_btn, _endless_btn, _chronicles_btn, _settings_btn]
+	if not OS.has_feature("web"):
+		_exit_btn = OrnateGothicButton.new("EXIT", _open_confirm_exit, "standard", 17)
+		lobby_buttons.append(_exit_btn)
+	else:
+		_exit_btn = null
 	# Click sound on the main lobby buttons only (not modal or close buttons)
 	var click_stream: AudioStream = load(CLICK_SFX_PATH) as AudioStream if ResourceLoader.exists(CLICK_SFX_PATH) else null
 	if click_stream != null:
@@ -1000,10 +1005,10 @@ func _build_title_view() -> void:
 		click.bus = &"SFX"
 		click.volume_db = -6.0
 		add_child(click)
-		for b in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
+		for b in lobby_buttons:
 			b.pressed.connect(click.play)
 
-	for btn in [_play_btn, _endless_btn, _chronicles_btn, _settings_btn, _exit_btn]:
+	for btn in lobby_buttons:
 		btn.on_focused_cb = _move_menu_embers_to
 		stack.add_child(btn)
 		if btn == _endless_btn:
@@ -1038,7 +1043,8 @@ func _sync_endless_lock_ui() -> void:
 		nav_ring.append(_endless_btn)
 	nav_ring.append(_chronicles_btn)
 	nav_ring.append(_settings_btn)
-	nav_ring.append(_exit_btn)
+	if is_instance_valid(_exit_btn):
+		nav_ring.append(_exit_btn)
 
 	for i in nav_ring.size():
 		nav_ring[i].focus_neighbor_top = nav_ring[posmod(i - 1, nav_ring.size())].get_path()
@@ -1562,6 +1568,8 @@ func _open_chronicles() -> void:
 
 
 func _open_confirm_exit() -> void:
+	if OS.has_feature("web"):
+		return
 	var modal := Control.new()
 	modal.name = "ExitConfirmModal"
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -170,6 +170,15 @@ func _configure_collision_and_lighting() -> void:
 				crystal_light.energy = 0.62
 				crystal_light.texture_scale = 1.80
 
+	# Keep WebGL 2 well under Compatibility's 16-lights-per-object limit by using additive GlowHalo on Web.
+	if not Engine.is_editor_hint() and OS.has_feature("web"):
+		if is_instance_valid(crystal_light):
+			crystal_light.enabled = false
+			crystal_light.visible = false
+		if is_instance_valid(glow_halo):
+			glow_halo.modulate.a = minf(glow_halo.modulate.a * 1.65, 0.34)
+			glow_halo.scale *= 1.18
+
 
 func _build_small_shard(rng: RandomNumberGenerator) -> void:
 	# Back tiny side sliver

@@ -42,6 +42,8 @@ var _save_tween: Tween
 var _focus_ring: Array[Control] = []
 var _back: GothicUI.GothicButton
 var _controls_grid: GridContainer
+var _save_debounce_timer: Timer
+var _dirty_prefs: bool = false
 
 
 func _ready() -> void:
@@ -105,6 +107,13 @@ func _ready() -> void:
 	columns.add_child(left)
 
 	# AUDIO
+	_save_debounce_timer = Timer.new()
+	_save_debounce_timer.one_shot = true
+	_save_debounce_timer.wait_time = 0.30
+	_save_debounce_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_save_debounce_timer.timeout.connect(_flush_pending_prefs)
+	add_child(_save_debounce_timer)
+
 	left.add_child(_section_heading("AUDIO"))
 	for bus_name: String in PREFS.BUSES:
 		var title := "Master Volume" if bus_name == "Master" else bus_name
@@ -113,7 +122,10 @@ func _ready() -> void:
 		var slider := GothicUI.GothicSliderRow.new(title, cur_val)
 		slider.value_changed.connect(func(v: float) -> void:
 			PREFS.apply_volume(bus_name, v)
-			PREFS.save("audio", bus_name, v)
+			PREFS.stage("audio", bus_name, v)
+			_dirty_prefs = true
+			if is_instance_valid(_save_debounce_timer):
+				_save_debounce_timer.start()
 			if bus_name == "SFX":
 				GothicUI.play_cue(self)
 			_flash_saved()
@@ -304,7 +316,19 @@ func _input(event: InputEvent) -> void:
 		_dismiss()
 
 
+func _flush_pending_prefs() -> void:
+	if not _dirty_prefs:
+		return
+	_dirty_prefs = false
+	PREFS.flush()
+
+
+func _exit_tree() -> void:
+	_flush_pending_prefs()
+
+
 func _dismiss() -> void:
+	_flush_pending_prefs()
 	hide()
 	dismissed.emit()
 	queue_free()

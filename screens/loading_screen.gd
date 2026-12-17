@@ -52,6 +52,7 @@ var _load_started: bool = false
 var _use_threaded: bool = false
 var _required_paths: Dictionary = {} # path -> true (paths this LoadingScreen run is waiting on)
 var _web_queue: Array[String] = [] # single-threaded Web fallback queue
+var _web_is_hero: Dictionary = {} # path -> bool (for Web cache routing)
 var _queued_total: int = 1
 var _hero_visual_path: String = ""
 var _hero_sheets_queued: bool = false
@@ -270,6 +271,7 @@ func _begin_loading() -> void:
 	_load_started = true
 	_required_paths.clear()
 	_web_queue.clear()
+	_web_is_hero.clear()
 	_hero_sheets_queued = false
 
 	var shared_paths: Array[String] = _get_shared_arena_paths(target_path)
@@ -288,12 +290,25 @@ func _begin_loading() -> void:
 		_pump_bg(12)
 	else:
 		for p in shared_paths:
-			_web_enqueue(p)
+			_web_enqueue_with_deps(p, false)
 		if target_path == ARENA:
 			var cid: String = CharacterDatabase.resolve_id(GameState.selected_character)
+			var p_wep: Dictionary = WeaponDatabase.get_weapon(GameState.selected_primary, cid, "primary")
+			var s_wep: Dictionary = WeaponDatabase.get_weapon(GameState.selected_secondary, cid, "secondary")
+			var web_key: String = "%s|%s|%s" % [cid, String(p_wep.get("id", "")), String(s_wep.get("id", ""))]
 			_hero_visual_path = _resolve_hero_visual_path_for(cid)
+			if web_key != _warm_hero_key:
+				var keep_vis: Resource = _warm_hero_cache.get(_hero_visual_path, null) if _warm_hero_visual_path == _hero_visual_path else null
+				_warm_hero_cache.clear()
+				if keep_vis != null:
+					_warm_hero_cache[_hero_visual_path] = keep_vis
+				_warm_hero_key = web_key
+				_warm_hero_sheets_queued = false
+			_warm_hero_visual_path = _hero_visual_path
 			if not _hero_visual_path.is_empty():
-				_web_enqueue(_hero_visual_path)
+				_web_enqueue_with_deps(_hero_visual_path, true)
+				if _is_cached(_hero_visual_path):
+					_register_hero_sheets_from_scene(_get_cached(_hero_visual_path) as PackedScene)
 		_queued_total = maxi(1, _required_paths.size())
 
 
@@ -311,10 +326,35 @@ func _register_required(path: String, is_hero: bool) -> void:
 		_bg_enqueue(path, is_hero)
 
 
-func _web_enqueue(path: String) -> void:
+static func _extract_texture_dependencies(scene_path: String) -> Array[String]:
+	var out: Array[String] = []
+	if not scene_path.ends_with("_visual.tscn") or not ResourceLoader.exists(scene_path):
+		return out
+	var seen: Dictionary = {}
+	for raw_dep in ResourceLoader.get_dependencies(scene_path):
+		var dep_path: String = String(raw_dep)
+		if "::" in dep_path:
+			dep_path = dep_path.get_slice("::", 2)
+		if dep_path.ends_with(".png") and not seen.has(dep_path) and ResourceLoader.exists(dep_path):
+			seen[dep_path] = true
+			out.append(dep_path)
+	return out
+
+
+func _web_enqueue_with_deps(path: String, is_hero: bool) -> void:
+	if path.is_empty():
+		return
+	if path.ends_with("_visual.tscn") and not _is_cached(path):
+		for dep_path in _extract_texture_dependencies(path):
+			_web_enqueue(dep_path, is_hero)
+	_web_enqueue(path, is_hero)
+
+
+func _web_enqueue(path: String, is_hero: bool = false) -> void:
 	if path.is_empty() or _required_paths.has(path):
 		return
 	_required_paths[path] = true
+	_web_is_hero[path] = is_hero
 	if _is_cached(path):
 		var res := _get_cached(path)
 		if res != null:
@@ -339,7 +379,7 @@ func _register_hero_sheets_from_scene(hero_scene: PackedScene) -> void:
 		if _use_threaded:
 			_register_required(p, true)
 		else:
-			_web_enqueue(p)
+			_web_enqueue(p, true)
 	_queued_total = maxi(1, _required_paths.size())
 	if _use_threaded:
 		_pump_bg(12)
@@ -372,10 +412,12 @@ func _process(delta: float) -> void:
 				while not _web_queue.is_empty():
 					var next_path: String = _web_queue.pop_front()
 					var res: Resource = ResourceLoader.load(next_path)
-					var is_hero: bool = next_path == _hero_visual_path or next_path.ends_with(".png")
-					_store_warm_resource(next_path, res, is_hero)
+					var is_hero: bool = bool(_web_is_hero.get(next_path, false))
 					if res != null:
+						_store_warm_resource(next_path, res, is_hero)
 						_held.append(res)
+					else:
+						_bg_failed[next_path] = true
 					if next_path == target_path:
 						_loaded_scene = res as PackedScene
 					elif next_path == _hero_visual_path and res is PackedScene:
@@ -437,8 +479,14 @@ func _finish() -> void:
 	if target_path == ARENA:
 		PlayerProjectilePool.get_or_create(tree)
 		CombatVfx.prewarm(tree)
+	# Ensure at least 2 rendered frames land behind the opaque cover so WebGL 2 finishes compiling shaders.
+	await tree.process_frame
+	await tree.process_frame
+	if not is_instance_valid(cover):
+		queue_free()
+		return
 	var reveal := cover.create_tween()
-	reveal.tween_interval(0.06) # its first frames compile shaders; let those land under the cover
+	reveal.tween_interval(0.04)
 	reveal.tween_property(shade, "modulate:a", 0.0, FADE_OUT_SEC)
 	reveal.tween_callback(cover.queue_free)
 	queue_free()

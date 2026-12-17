@@ -24,6 +24,12 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+		if world_env != null and world_env.environment != null:
+			var env_copy := world_env.environment.duplicate() as Environment
+			env_copy.glow_enabled = false
+			world_env.environment = env_copy
 	generate_arena()
 
 

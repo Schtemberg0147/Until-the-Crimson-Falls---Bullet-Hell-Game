@@ -71,11 +71,19 @@ static func read(section: String, key: String, fallback: Variant) -> Variant:
 	return data.get_value(section, key, fallback)
 
 
-static func save(section: String, key: String, value: Variant) -> void:
+static func stage(section: String, key: String, value: Variant) -> void:
 	data.set_value(section, key, value)
+
+
+static func flush() -> void:
 	var error := data.save(FILE)
 	if error != OK:
 		push_warning("Could not save screen preferences: %s" % error_string(error))
+
+
+static func save(section: String, key: String, value: Variant) -> void:
+	stage(section, key, value)
+	flush()
 
 
 static func notify_combat_feel(tree: SceneTree) -> void:
