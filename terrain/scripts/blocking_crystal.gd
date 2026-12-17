@@ -170,8 +170,9 @@ func _configure_collision_and_lighting() -> void:
 				crystal_light.energy = 0.62
 				crystal_light.texture_scale = 1.80
 
-	# Keep WebGL 2 well under Compatibility's 16-lights-per-object limit by using additive GlowHalo on Web.
-	if not Engine.is_editor_hint() and OS.has_feature("web"):
+	# Keep WebGL 2 / mobile GLES3 well under Compatibility's 16-lights-per-object limit by using additive GlowHalo.
+	var low_light_budget: bool = OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	if not Engine.is_editor_hint() and low_light_budget:
 		if is_instance_valid(crystal_light):
 			crystal_light.enabled = false
 			crystal_light.visible = false

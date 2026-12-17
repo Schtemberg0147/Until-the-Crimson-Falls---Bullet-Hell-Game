@@ -45,6 +45,10 @@ static var _shared_sparkle_mat: ParticleProcessMaterial = null
 static var _shared_shatter_mat: ParticleProcessMaterial = null
 
 
+static func _uses_low_light_budget() -> bool:
+	return OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+
+
 func _ready() -> void:
 	collision_layer = 1 # Bit 1 (world) only; ArrowHitbox (AnimatableBody2D) owns Bit 3 (enemies)
 	collision_mask = 0
@@ -89,9 +93,10 @@ func _process(delta: float) -> void:
 		crystal_light.energy = lerpf(0.85, 1.22, wave)
 		crystal_light.texture_scale = lerpf(1.65, 1.92, wave)
 	if is_instance_valid(glow_halo):
-		var halo_boost: float = 1.45 if OS.has_feature("web") else 1.0
+		var low_light: bool = _uses_low_light_budget()
+		var halo_boost: float = 1.45 if low_light else 1.0
 		glow_halo.modulate = Color(1.0, 0.24, 0.45, lerpf(0.22, 0.36, wave) * halo_boost)
-		var s: float = lerpf(1.08, 1.24, wave) * (1.14 if OS.has_feature("web") else 1.0)
+		var s: float = lerpf(1.08, 1.24, wave) * (1.14 if low_light else 1.0)
 		glow_halo.scale = Vector2(s, s)
 
 
@@ -449,7 +454,7 @@ func _configure_lighting_and_particles() -> void:
 		crystal_light.blend_mode = Light2D.BLEND_MODE_ADD
 		crystal_light.energy = 1.0
 		crystal_light.texture_scale = 1.78
-		if not Engine.is_editor_hint() and OS.has_feature("web"):
+		if not Engine.is_editor_hint() and _uses_low_light_budget():
 			crystal_light.enabled = false
 			crystal_light.visible = false
 
