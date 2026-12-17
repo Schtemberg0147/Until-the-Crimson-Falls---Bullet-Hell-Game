@@ -9,11 +9,15 @@ const WEAPON_DIR := "res://screens/assets/menu/characters/weapons/"
 const PANEL := Color("#0E121A")
 const IRON := Color("#161B26")
 const BRASS := Color("#A98D5C")
+const BRONZE_DARK := Color("#3A3022")
 const GOLD := Color("#D8BE84")
+const GOLD_BRIGHT := Color("#F3DFA8")
 const READY_GOLD := Color("#E8C872")
 const INK := Color("#EFEAE0")
 const MUTED := Color("#A8A194")
 const CRIMSON := Color("#C4333C")
+const GEM_CYAN := Color("#6EF6FF")
+const GEM_TEAL := Color("#1FB8CC")
 
 const ELEMENTS := ["fire", "ice", "wind", "lightning"]
 const KIT_NAMES := {
@@ -291,23 +295,24 @@ func _rebuild_layout() -> void:
 	# Right ergonomic 2-thumb MOBA arc (Mobile Legends style: basic attack in corner,
 	# Ranged / Skill / Ult fanning in a natural quarter-circle, Parry & Dash beside the arc)
 	var anchor := Vector2(_vp_size.x - _safe_insets.z, _vp_size.y - _safe_insets.w)
-	_set_btn_geo("melee", anchor + Vector2(-98.0 * s, -98.0 * s), 54.0 * s)
-	_set_btn_geo("ranged", anchor + Vector2(-222.0 * s, -78.0 * s), 44.0 * s)
-	_set_btn_geo("skill", anchor + Vector2(-202.0 * s, -188.0 * s), 40.0 * s)
-	_set_btn_geo("ult", anchor + Vector2(-92.0 * s, -224.0 * s), 42.0 * s)
-	_set_btn_geo("parry", anchor + Vector2(-318.0 * s, -118.0 * s), 38.0 * s)
-	_set_btn_geo("dash", anchor + Vector2(-304.0 * s, -212.0 * s), 36.0 * s)
+	_set_btn_geo("melee", anchor + Vector2(-104.0 * s, -104.0 * s), 60.0 * s)
+	_set_btn_geo("ranged", anchor + Vector2(-238.0 * s, -82.0 * s), 50.0 * s)
+	_set_btn_geo("skill", anchor + Vector2(-218.0 * s, -206.0 * s), 46.0 * s)
+	_set_btn_geo("ult", anchor + Vector2(-98.0 * s, -248.0 * s), 48.0 * s)
+	_set_btn_geo("parry", anchor + Vector2(-344.0 * s, -124.0 * s), 44.0 * s)
+	_set_btn_geo("dash", anchor + Vector2(-330.0 * s, -238.0 * s), 42.0 * s)
 
-	# Bottom-center 4-slot Kit/Element tap bar (centered in open gap between joystick and Parry)
+	# Bottom-center 4-slot Kit/Element tap bar (truly centered horizontally on screen, thumb-friendly sizing)
 	_kit_rects.clear()
-	var chip_w := 62.0 * s
-	var chip_h := 46.0 * s
-	var gap := 7.0 * s
+	var chip_w := 76.0 * s
+	var chip_h := 68.0 * s
+	var gap := 12.0 * s
 	var total_w := chip_w * 4.0 + gap * 3.0
-	var gap_left := _joy_rest_center.x + _joy_radius + 16.0 * s
-	var gap_right := anchor.x - 318.0 * s - 38.0 * s - 16.0 * s
-	var start_x := (gap_left + gap_right - total_w) * 0.5
-	var chip_y := _vp_size.y - _safe_insets.w - chip_h - 18.0 * s
+	var gap_left := _joy_rest_center.x + _joy_radius + 24.0 * s
+	var gap_right := anchor.x - 344.0 * s - 44.0 * s - 16.0 * s
+	var centered_x := (_vp_size.x - total_w) * 0.5
+	var start_x := clampf(centered_x, gap_left, maxf(gap_left, gap_right - total_w))
+	var chip_y := _vp_size.y - _safe_insets.w - chip_h - 26.0 * s
 	for i in range(4):
 		_kit_rects.append(Rect2(start_x + i * (chip_w + gap), chip_y, chip_w, chip_h))
 
@@ -568,20 +573,121 @@ func _draw_target_reticle() -> void:
 
 func _draw_joystick() -> void:
 	var active := _joy_finger != -1
-	var ring_alpha := 0.78 if active else 0.42
-	_canvas.draw_circle(_joy_center, _joy_radius, Color(PANEL.r, PANEL.g, PANEL.b, 0.42 if active else 0.26))
-	_canvas.draw_arc(_joy_center, _joy_radius, 0.0, TAU, 40, Color(BRASS.r, BRASS.g, BRASS.b, ring_alpha), 2.2 * _scale, true)
-	_canvas.draw_arc(_joy_center, _joy_radius * 0.52, 0.0, TAU, 28, Color(BRASS.r, BRASS.g, BRASS.b, ring_alpha * 0.35), 1.0 * _scale, true)
+	var s := _scale
+	var c := _joy_center
+	var r := _joy_radius
+	var alpha_boost := 1.0 if active else 0.78
+	var pulse := 0.5 + 0.5 * sin(_pulse_time * 2.6)
 
-	# Cardinal diamond pips
-	for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var pip := _joy_center + dir * (_joy_radius - 8.0 * _scale)
-		GOTHIC.draw_diamond(_canvas, pip, 3.0 * _scale, Color(GOLD.r, GOLD.g, GOLD.b, ring_alpha * 0.7))
+	# 1. Translucent obsidian base (lets arena floor & crystals peek through)
+	_canvas.draw_circle(c, r - 2.0 * s, Color(PANEL.r, PANEL.g, PANEL.b, 0.48 if active else 0.34))
 
-	var knob_pos := _joy_center + _joy_vector * (_joy_radius - _joy_knob_radius * 0.55)
-	_canvas.draw_circle(knob_pos, _joy_knob_radius, Color(IRON.r, IRON.g, IRON.b, 0.88 if active else 0.66))
-	_canvas.draw_arc(knob_pos, _joy_knob_radius, 0.0, TAU, 32, GOLD if active else BRASS, (2.4 if active else 1.6) * _scale, true)
-	_canvas.draw_circle(knob_pos, 6.0 * _scale, READY_GOLD if active else Color(BRASS.r, BRASS.g, BRASS.b, 0.65))
+	# 2. Engraved antique-bronze outer bezel band
+	var band_w := 10.5 * s
+	var band_r := r - band_w * 0.5
+	_canvas.draw_arc(c, band_r, 0.0, TAU, 56, Color(BRONZE_DARK.r, BRONZE_DARK.g, BRONZE_DARK.b, 0.92 * alpha_boost), band_w, true)
+	_canvas.draw_arc(c, r, 0.0, TAU, 56, Color(GOLD.r, GOLD.g, GOLD.b, (0.90 if active else 0.68)), 1.9 * s, true)
+	_canvas.draw_arc(c, r - band_w, 0.0, TAU, 56, Color(BRASS.r, BRASS.g, BRASS.b, (0.82 if active else 0.58)), 1.4 * s, true)
+
+	# Subtle arcane rune ticks along the 4 diagonal quadrants of the bronze bezel
+	var rune_col := Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.44 if active else 0.28)
+	for q in range(4):
+		var q_start := float(q) * PI * 0.5 + 0.28
+		for step in range(5):
+			var a := q_start + float(step) * 0.24
+			var dir := Vector2(cos(a), sin(a))
+			var tan_v := Vector2(-dir.y, dir.x)
+			var p_in := c + dir * (band_r - 2.6 * s)
+			var p_out := c + dir * (band_r + 2.6 * s)
+			_canvas.draw_line(p_in, p_out, rune_col, 1.1 * s, true)
+			if step % 2 == 0:
+				_canvas.draw_line(p_out, p_out + tan_v * (2.2 * s), rune_col, 1.0 * s, true)
+			else:
+				_canvas.draw_line(p_in, p_in - tan_v * (2.0 * s), rune_col, 1.0 * s, true)
+
+	# 3. Glowing cyan inner energy ring (4 clean arcs between cardinal compass labels)
+	var cyan_r := r - 13.5 * s
+	var cyan_halo := Color(GEM_TEAL.r, GEM_TEAL.g, GEM_TEAL.b, (0.28 + 0.08 * pulse) if active else 0.16)
+	var cyan_core := Color(GEM_CYAN.r, GEM_CYAN.g, GEM_CYAN.b, (0.88 if active else 0.58))
+	for q in range(4):
+		var a0 := float(q) * PI * 0.5 + 0.22
+		var a1 := float(q + 1) * PI * 0.5 - 0.22
+		_canvas.draw_arc(c, cyan_r, a0, a1, 18, cyan_halo, 4.4 * s, true)
+		_canvas.draw_arc(c, cyan_r, a0, a1, 18, cyan_core, 1.6 * s, true)
+
+	# 4. 4 Diagonal gold compass spikes pointing inward (NE, SE, SW, NW)
+	for q in range(4):
+		var a := float(q) * PI * 0.5 + PI * 0.25
+		var dir := Vector2(cos(a), sin(a))
+		var perp := Vector2(-dir.y, dir.x)
+		var base_pt := c + dir * (cyan_r + 1.0 * s)
+		var tip_pt := c + dir * (cyan_r - 9.5 * s)
+		var spike := PackedVector2Array([tip_pt, base_pt + perp * (3.0 * s), base_pt - perp * (3.0 * s)])
+		_canvas.draw_colored_polygon(spike, Color(GOLD.r, GOLD.g, GOLD.b, 0.85 if active else 0.62))
+		_outline(spike, Color(BRONZE_DARK.r, BRONZE_DARK.g, BRONZE_DARK.b, 0.85), 0.9 * s)
+
+	# 5. 4 Cardinal cyan crystal arrowheads mounted on the outer bezel (N, E, S, W)
+	var cardinals: Array[Dictionary] = [
+		{"dir": Vector2.UP, "label": "N"},
+		{"dir": Vector2.RIGHT, "label": "E"},
+		{"dir": Vector2.DOWN, "label": "S"},
+		{"dir": Vector2.LEFT, "label": "W"},
+	]
+	var letter_font_sz := maxi(9, roundi(11.0 * s))
+	for card: Dictionary in cardinals:
+		var d: Vector2 = card["dir"]
+		var perp := Vector2(-d.y, d.x)
+		# Soft cyan glow under the crystal arrowhead
+		_canvas.draw_circle(c + d * (r + 1.0 * s), 7.5 * s, Color(GEM_CYAN.r, GEM_CYAN.g, GEM_CYAN.b, 0.22 if active else 0.12))
+		# Outer gold triangular housing
+		var housing := PackedVector2Array([
+			c + d * (r + 8.5 * s),
+			c + d * (r - 5.5 * s) + perp * (8.5 * s),
+			c + d * (r - 5.5 * s) - perp * (8.5 * s),
+		])
+		_canvas.draw_colored_polygon(housing, BRONZE_DARK)
+		_outline(housing, GOLD_BRIGHT if active else GOLD, 1.3 * s)
+		# Inner faceted cyan crystal triangle
+		var gem := PackedVector2Array([
+			c + d * (r + 5.2 * s),
+			c + d * (r - 3.6 * s) + perp * (5.2 * s),
+			c + d * (r - 3.6 * s) - perp * (5.2 * s),
+		])
+		_canvas.draw_colored_polygon(gem, GEM_CYAN if active else GEM_TEAL)
+		# Cardinal compass letter inside the ring
+		var lbl_pos := c + d * (r - 22.5 * s) + Vector2(0.0, 4.0 * s)
+		_draw_centered_text(String(card["label"]), lbl_pos, letter_font_sz,
+			Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.92 if active else 0.72))
+
+	# 6. Luminous cyan-rimmed glassy thumb knob
+	var knob_pos := c + _joy_vector * (r - _joy_knob_radius * 0.58)
+	var kr := _joy_knob_radius
+	# Outer cyan aura halo around the knob
+	_canvas.draw_circle(knob_pos, kr + 8.5 * s, Color(GEM_CYAN.r, GEM_CYAN.g, GEM_CYAN.b, (0.16 + 0.06 * pulse) if active else 0.09))
+	_canvas.draw_arc(knob_pos, kr + 3.2 * s, 0.0, TAU, 36, Color(GEM_CYAN.r, GEM_CYAN.g, GEM_CYAN.b, 0.88 if active else 0.58), 2.0 * s, true)
+	# Metallic antique-gold double bezel
+	_canvas.draw_circle(knob_pos, kr, Color("#241F19"))
+	_canvas.draw_arc(knob_pos, kr, 0.0, TAU, 36, GOLD_BRIGHT if active else GOLD, 2.2 * s, true)
+	# Translucent smoked-glass center dome
+	_canvas.draw_circle(knob_pos, kr - 3.2 * s, Color(0.11, 0.15, 0.21, 0.84 if active else 0.74))
+	_canvas.draw_arc(knob_pos, kr - 3.2 * s, 0.0, TAU, 32, Color(GEM_TEAL.r, GEM_TEAL.g, GEM_TEAL.b, 0.45 if active else 0.28), 1.1 * s, true)
+	# Soft glassy specular dome sheen (upper-left)
+	_canvas.draw_circle(knob_pos - Vector2(kr * 0.16, kr * 0.20), kr * 0.46, Color(0.85, 0.92, 1.0, 0.11 if active else 0.07))
+
+	# 4 Glowing cyan directional chevrons inside the knob (brighten toward active drag direction)
+	for card: Dictionary in cardinals:
+		var d: Vector2 = card["dir"]
+		var perp := Vector2(-d.y, d.x)
+		var align := maxf(0.0, _joy_vector.dot(d)) if active else 0.0
+		var chev_alpha := clampf((0.68 if active else 0.46) + 0.32 * align, 0.0, 1.0)
+		var chev_col := Color(GEM_CYAN.r, GEM_CYAN.g, GEM_CYAN.b, chev_alpha)
+		var tip := knob_pos + d * (kr - 7.5 * s)
+		var wing_base := knob_pos + d * (kr - 12.0 * s)
+		_canvas.draw_polyline(PackedVector2Array([
+			wing_base + perp * (4.5 * s),
+			tip,
+			wing_base - perp * (4.5 * s),
+		]), chev_col, (2.0 if align > 0.35 else 1.5) * s, true)
 
 
 func _draw_action_buttons() -> void:
@@ -683,6 +789,9 @@ func _draw_circle_button(id: String, icon_tex: Texture2D, skill_idx: int, locked
 
 
 func _draw_kit_bar() -> void:
+	if _kit_rects.is_empty():
+		return
+	_draw_vintage_kit_pedestal()
 	var names: Array = KIT_NAMES.get(_kit_character, KIT_NAMES["frey"])
 	var colors: Array = KIT_COLORS.get(_kit_character, KIT_COLORS["frey"])
 	for i in range(mini(4, _kit_rects.size())):
@@ -698,14 +807,90 @@ func _draw_kit_bar() -> void:
 		_draw_element_square(relic, active or press_amount > 0.0, slot_col)
 		var icon_tex: Texture2D = COMBAT.icon(element)
 		if icon_tex != null:
-			var icon_rect := relic.grow(-5.5 * _scale)
+			var icon_rect := relic.grow(-7.0 * _scale)
 			if active:
-				COMBAT.draw_icon(_canvas, icon_tex, relic.grow(-4.0 * _scale), Color(slot_col.r, slot_col.g, slot_col.b, 0.28))
+				COMBAT.draw_icon(_canvas, icon_tex, relic.grow(-5.0 * _scale), Color(slot_col.r, slot_col.g, slot_col.b, 0.28))
 			var icon_tint := slot_col.lightened(0.22) if active else slot_col.lightened(0.05)
 			icon_tint.a = 1.0 if active else 0.90
 			COMBAT.draw_icon(_canvas, icon_tex, icon_rect, icon_tint)
 		var name_col := slot_col.lerp(INK, 0.45) if active else Color("#D6CFC2")
-		_draw_centered_text(slot_name, Vector2(relic.get_center().x, relic.end.y + 13.0 * _scale), maxi(9, roundi(10.5 * _scale)), name_col)
+		_draw_centered_text(slot_name, Vector2(relic.get_center().x, relic.end.y + 17.5 * _scale), maxi(10, roundi(12.5 * _scale)), name_col)
+
+
+func _draw_vintage_kit_pedestal() -> void:
+	var s := _scale
+	var first: Rect2 = _kit_rects[0]
+	var last: Rect2 = _kit_rects[mini(3, _kit_rects.size() - 1)]
+	var left_x := first.position.x - 30.0 * s
+	var right_x := last.end.x + 30.0 * s
+	var top_y := first.position.y + first.size.y * 0.42
+	var bottom_y := _vp_size.y - _safe_insets.w + 2.0 * s
+	var shoulder_cut := 14.0 * s
+	var flare_w := 16.0 * s
+	var flare_y := bottom_y - 18.0 * s
+
+	# Outer vintage antique-bronze pedestal silhouette with chamfered shoulders & lower flares
+	var outer := PackedVector2Array([
+		Vector2(left_x - flare_w, bottom_y),
+		Vector2(left_x - flare_w * 0.45, flare_y),
+		Vector2(left_x, flare_y - 4.0 * s),
+		Vector2(left_x, top_y + shoulder_cut),
+		Vector2(left_x + shoulder_cut, top_y),
+		Vector2(right_x - shoulder_cut, top_y),
+		Vector2(right_x, top_y + shoulder_cut),
+		Vector2(right_x, flare_y - 4.0 * s),
+		Vector2(right_x + flare_w * 0.45, flare_y),
+		Vector2(right_x + flare_w, bottom_y),
+	])
+	_canvas.draw_colored_polygon(outer, Color(BRONZE_DARK.r, BRONZE_DARK.g, BRONZE_DARK.b, 0.96))
+	_outline(outer, GOLD, 1.8 * s)
+
+	# Recessed dark obsidian-navy inner bay
+	var inset := 6.5 * s
+	var inner_cut := 9.0 * s
+	var inner := PackedVector2Array([
+		Vector2(left_x + inset, bottom_y),
+		Vector2(left_x + inset, top_y + inset + inner_cut),
+		Vector2(left_x + inset + inner_cut, top_y + inset),
+		Vector2(right_x - inset - inner_cut, top_y + inset),
+		Vector2(right_x - inset, top_y + inset + inner_cut),
+		Vector2(right_x - inset, bottom_y),
+	])
+	_canvas.draw_colored_polygon(inner, Color(PANEL.r, PANEL.g, PANEL.b, 0.95))
+	_outline(inner, Color("#2A3A4E"), 1.3 * s)
+
+	# Secondary inner pinstripe border for vintage framed depth
+	var inset2 := 9.5 * s
+	var inner2 := PackedVector2Array([
+		Vector2(left_x + inset2, bottom_y),
+		Vector2(left_x + inset2, top_y + inset2 + 7.0 * s),
+		Vector2(left_x + inset2 + 7.0 * s, top_y + inset2),
+		Vector2(right_x - inset2 - 7.0 * s, top_y + inset2),
+		Vector2(right_x - inset2, top_y + inset2 + 7.0 * s),
+		Vector2(right_x - inset2, bottom_y),
+	])
+	_outline(inner2, Color(BRASS.r, BRASS.g, BRASS.b, 0.36), 1.0 * s)
+
+	# Subtle vintage engraved rune ticks along the top bar and side shoulders
+	var rune_col := Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.48)
+	var bar_mid_y := top_y + inset * 0.5
+	var x_cursor := left_x + shoulder_cut + 3.0 * s
+	var tick_idx := 0
+	while x_cursor < right_x - shoulder_cut - 3.0 * s:
+		_canvas.draw_line(Vector2(x_cursor, bar_mid_y - 1.8 * s), Vector2(x_cursor, bar_mid_y + 1.8 * s), rune_col, 1.0 * s, true)
+		if tick_idx % 2 == 0:
+			_canvas.draw_line(Vector2(x_cursor, bar_mid_y - 1.8 * s), Vector2(x_cursor + 2.4 * s, bar_mid_y - 0.6 * s), rune_col, 0.9 * s, true)
+		else:
+			_canvas.draw_line(Vector2(x_cursor, bar_mid_y + 1.8 * s), Vector2(x_cursor + 2.4 * s, bar_mid_y + 0.4 * s), rune_col, 0.9 * s, true)
+		x_cursor += 6.5 * s
+		tick_idx += 1
+
+	for side_dir: float in [-1.0, 1.0]:
+		var sx := (left_x + inset * 0.5) if side_dir < 0.0 else (right_x - inset * 0.5)
+		var y_cursor := top_y + shoulder_cut + 4.0 * s
+		while y_cursor < bottom_y - 10.0 * s:
+			_canvas.draw_line(Vector2(sx - 1.8 * s, y_cursor), Vector2(sx + 1.8 * s, y_cursor), rune_col, 1.0 * s, true)
+			y_cursor += 6.5 * s
 
 
 func _draw_element_square(rect: Rect2, active: bool, accent: Color) -> void:

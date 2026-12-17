@@ -16,13 +16,20 @@ const WEAPON_DIR := "res://screens/assets/menu/characters/weapons/"
 const PANEL: Color = Color("#0E121A")
 const IRON: Color = Color("#161B26")
 const BRASS: Color = Color("#A98D5C")
+const BRONZE_DARK: Color = Color("#4B3C27")
 const GOLD: Color = Color("#D8BE84")
+const GOLD_BRIGHT: Color = Color("#F3DFA8")
 const READY_GOLD: Color = Color("#E8C872")
 const INK: Color = Color("#EFEAE0")
 const MUTED: Color = Color("#A8A194")
 const CRIMSON: Color = Color("#C4333C")
+const HP_BRIGHT: Color = Color("#FF6A5E")
 const GUARD_GOLD: Color = Color("#C89D4C")
+const GUARD_BRIGHT: Color = Color("#FFE28A")
 const XP_VIOLET: Color = Color("#8669B8")
+const GEM_CYAN: Color = Color("#6EF6FF")
+const GEM_TEAL: Color = Color("#1FB8CC")
+const GEM_DARK: Color = Color("#0C4D5C")
 
 const ELEMENTS := ["fire", "ice", "wind", "lightning"]
 const SKILL_KEYS := ["SHIFT", "SPACE", "F", "E"]
@@ -79,6 +86,8 @@ var _flash_tweens: Dictionary = {}
 var _elapsed := 0
 var _endless := false
 var _kills := 0
+var _kills_flash := 0.0
+var _kills_tween: Tween
 var _counters_dirty: bool = false
 var _skills_dirty: bool = false
 var _counters_refresh_timer: float = 0.0
@@ -228,6 +237,15 @@ func _watch_enemy(enemy: Node) -> void:
 func _on_enemy_died(_enemy: Node) -> void:
 	_kills = GameState.kills
 	_counters_dirty = true
+	if not _ended:
+		if _kills_tween and _kills_tween.is_valid():
+			_kills_tween.kill()
+		_kills_flash = 1.0
+		_kills_tween = create_tween()
+		_kills_tween.tween_method(func(v: float) -> void:
+			_kills_flash = v
+			_counters.queue_redraw()
+		, 1.0, 0.0, 0.22)
 	set_process(true)
 
 
@@ -487,11 +505,11 @@ func _on_boss_hp_changed(current: float, maximum: float, boss_name: String, boss
 
 
 # =============================================================================
-# 1. BOTTOM-LEFT: GOTHIC HP / GUARD / XP HOUSING (Mockup 6)
+# 1. TOP-LEFT: ORNATE GOTHIC PLAYER STATUS CARD (HP / GUARD / XP / PORTRAIT)
 # =============================================================================
 func _draw_survival() -> void:
 	var c := _survival
-	_fit(c, Vector2(368, 118), Vector2(0.0, 0.0))
+	_fit(c, Vector2(380, 124), Vector2(0.0, 0.0))
 
 	# Warning / Buff tags cleanly above the housing
 	var warnings: Array[String] = []
@@ -505,95 +523,249 @@ func _draw_survival() -> void:
 	if _vengeful_swings > 0:
 		buffs.append("VENGEFUL ×%d" % _vengeful_swings)
 	if not warnings.is_empty():
-		_text(c, " / ".join(warnings), Vector2(68, 1), 11, 290, Color("#F39389"))
+		_text_shadow(c, " / ".join(warnings), Vector2(84, 1), 11, 286, Color("#FF9A91"))
 	if not buffs.is_empty():
-		_text(c, " / ".join(buffs), Vector2(68, 13 if not warnings.is_empty() else 4), 11, 290, GOLD)
+		_text_shadow(c, " / ".join(buffs), Vector2(84, 13 if not warnings.is_empty() else 4), 11, 286, GOLD_BRIGHT)
 
-	# Outer chamfered obsidian-gold housing frame
-	var housing := _bevel(Rect2(6, 24, 356, 84), 12)
-	c.draw_colored_polygon(housing, Color(PANEL.r, PANEL.g, PANEL.b, 0.92))
-	_outline(c, housing, BRASS, 1.4)
+	# Main ornate double-beveled obsidian-gold housing (to the right of the hex portrait)
+	var body_rect := Rect2(56, 25, 312, 82)
+	var outer_poly := _bevel(body_rect, 11)
+	var inner_poly := _bevel(body_rect.grow(-3.5), 8)
+	c.draw_colored_polygon(outer_poly, Color("#241F19"))
+	_outline(c, outer_poly, GOLD, 1.7)
+	c.draw_colored_polygon(inner_poly, Color(PANEL.r, PANEL.g, PANEL.b, 0.94))
+	_outline(c, inner_poly, BRASS.darkened(0.28), 1.1)
 
-	# Left Level Crest / Portrait Bevel
-	var crest_rect := Rect2(12, 30, 56, 60)
-	var crest_poly := _bevel(crest_rect, 11)
-	c.draw_colored_polygon(crest_poly, IRON)
-	if _portrait:
-		var uv := PackedVector2Array()
-		for pt in crest_poly:
-			uv.append((pt - crest_rect.position) / crest_rect.size)
-		c.draw_polygon(crest_poly, PackedColorArray([Color.WHITE]), uv, _portrait)
-	_outline(c, crest_poly, GOLD, 1.5)
-	_plate(c, Rect2(12, 76, 56, 22), 6, PANEL, BRASS)
-	_text(c, "LV %d" % _level, Vector2(12, 80), 11, 56, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	# Top-left stepped decorative gold lip & right corner brackets with cyan studs
+	c.draw_polyline(PackedVector2Array([
+		Vector2(66, 25), Vector2(138, 25), Vector2(146, 30), Vector2(356, 30)
+	]), GOLD_BRIGHT, 1.3, true)
+	c.draw_polyline(PackedVector2Array([
+		Vector2(66, 107), Vector2(138, 107), Vector2(146, 102), Vector2(356, 102)
+	]), BRASS.darkened(0.15), 1.1, true)
+	_draw_corner_stud(c, Vector2(363, 30), 2.8)
+	_draw_corner_stud(c, Vector2(363, 102), 2.8)
 
-	# HP Bar (Pointed Gothic Bevel)
-	var bx := 78.0
-	var bw := 274.0
-	_text(c, "HP", Vector2(bx, 31), 11, 56, INK)
-	_text(c, "%.0f / %.0f" % [_hp, _max_hp], Vector2(bx + 100, 31), 11, bw - 100, INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	_pointed_bar(c, Rect2(bx, 45, bw, 13), _ratio(_hp, _max_hp), CRIMSON.lerp(Color("#FF9A91"), _hp_flash * 0.8), _ghost_ratio)
+	# Right-center glowing cyan crystal gem mounted on the housing edge
+	_draw_crystal_gem(c, Vector2(369, 66), 7.5, 6.2)
 
-	# Guard Bar
-	_text(c, "GUARD", Vector2(bx, 64), 11, 70, Color("#F39389") if _guard_broken else MUTED)
-	_text(c, "%.0f / %.0f" % [_guard, _max_guard], Vector2(bx + 100, 64), 11, bw - 100, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
-	_pointed_bar(c, Rect2(bx, 79, bw, 9), _ratio(_guard, _max_guard), CRIMSON if _guard_broken else GUARD_GOLD, 0.0)
+	# HP Bar (Chevron-Segmented Luminous Crimson Bar)
+	var bx := 88.0
+	var bw := 264.0
+	var hp_ratio := _ratio(_hp, _max_hp)
+	_text_shadow(c, "HP", Vector2(bx, 30), 11, 56, GOLD.lerp(INK, 0.45))
+	_text_shadow(c, "%.0f / %.0f" % [_hp, _max_hp], Vector2(bx + 86, 29), 12, bw - 86, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_chevron_bar(c, Rect2(bx, 45, bw, 15), hp_ratio,
+		CRIMSON.lerp(Color("#FF9A91"), _hp_flash * 0.8),
+		HP_BRIGHT.lerp(Color.WHITE, _hp_flash * 0.5), _ghost_ratio, 6, true)
 
-	# Integrated XP Progress Strip along bottom lip
-	var xp_rect := Rect2(bx, 91, bw, 7)
-	c.draw_rect(xp_rect, Color("#0A0D13"))
+	# Guard Bar (Chevron-Segmented Luminous Gold Bar)
+	var guard_ratio := _ratio(_guard, _max_guard)
+	_text_shadow(c, "GUARD", Vector2(bx, 63), 11, 74, Color("#FF9A91") if _guard_broken else GOLD.lerp(INK, 0.35))
+	_text_shadow(c, "%.0f / %.0f" % [_guard, _max_guard], Vector2(bx + 86, 62), 12, bw - 86, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_chevron_bar(c, Rect2(bx, 78, bw, 12), guard_ratio,
+		CRIMSON if _guard_broken else GUARD_GOLD,
+		HP_BRIGHT if _guard_broken else GUARD_BRIGHT, 0.0, 6, false)
+
+	# Integrated XP Progress Strip tucked cleanly along bottom inner lip
+	var xp_rect := Rect2(bx, 95, bw, 5)
+	c.draw_rect(xp_rect, Color("#090C12"))
 	var xp_f := _ratio(_xp, _xp_target)
 	if xp_f > 0.0:
 		c.draw_rect(Rect2(xp_rect.position, Vector2(bw * xp_f, xp_rect.size.y)), XP_VIOLET)
-	c.draw_rect(xp_rect, BRASS.darkened(0.45), false, 1.0)
+		c.draw_rect(Rect2(xp_rect.position, Vector2(bw * xp_f, 1.5)), XP_VIOLET.lightened(0.32))
+	c.draw_rect(xp_rect, BRASS.darkened(0.42), false, 1.0)
+
+	# Left Hexagonal Portrait Crest (overlapping the housing left side)
+	var p_center := Vector2(46.0, 64.0)
+	var hex_outer := _portrait_hex(p_center, 35.0, 39.0)
+	var hex_mid := _portrait_hex(p_center, 31.0, 35.0)
+	var hex_inner := _portrait_hex(p_center, 27.5, 31.5)
+	c.draw_colored_polygon(hex_outer, Color("#241F19"))
+	_outline(c, hex_outer, GOLD, 1.8)
+	c.draw_colored_polygon(hex_mid, BRONZE_DARK)
+	_outline(c, hex_mid, BRASS, 1.2)
+	c.draw_colored_polygon(hex_inner, IRON)
+	if _portrait:
+		var bounds := Rect2(p_center - Vector2(27.5, 31.5), Vector2(55.0, 63.0))
+		var uv := PackedVector2Array()
+		for pt in hex_inner:
+			uv.append((pt - bounds.position) / bounds.size)
+		c.draw_polygon(hex_inner, PackedColorArray([Color.WHITE]), uv, _portrait)
+	# Subtle dark inner vignette framing the portrait bust inside the hex
+	_outline(c, hex_inner, Color(0.03, 0.05, 0.08, 0.65), 3.6)
+	c.draw_colored_polygon(PackedVector2Array([
+		p_center + Vector2(-24.0, 12.0),
+		p_center + Vector2(24.0, 12.0),
+		p_center + Vector2(26.0, 16.0),
+		p_center + Vector2(0.0, 31.0),
+		p_center + Vector2(-26.0, 16.0),
+	]), Color(0.03, 0.04, 0.07, 0.52))
+	_outline(c, hex_inner, Color(GEM_TEAL.r, GEM_TEAL.g, GEM_TEAL.b, 0.78), 1.4)
+
+	# Glowing Cyan Crystal Gems flanking the hex portrait (top kite + left + right)
+	_draw_crystal_gem(c, Vector2(p_center.x, p_center.y - 38.0), 6.0, 9.5)
+	_draw_crystal_gem(c, Vector2(p_center.x - 34.0, p_center.y), 6.2, 5.2)
+	_draw_crystal_gem(c, Vector2(p_center.x + 34.0, p_center.y), 5.4, 4.6)
+
+	# Bottom Level Plaque ("LV X") anchored at the lower tip of the hex portrait
+	var lv_rect := Rect2(p_center.x - 27.0, 92.0, 54.0, 20.0)
+	var lv_poly := _bevel(lv_rect, 5.5)
+	c.draw_colored_polygon(lv_poly, Color(PANEL.r, PANEL.g, PANEL.b, 0.96))
+	_outline(c, lv_poly, GOLD, 1.5)
+	_text_shadow(c, "LV %d" % _level, Vector2(lv_rect.position.x, 95.0), 11, lv_rect.size.x, GOLD_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER)
+	_draw_crystal_gem(c, Vector2(p_center.x, 114.5), 3.6, 4.2)
 
 
-func _pointed_bar(c: Control, rect: Rect2, fraction: float, fill: Color, ghost: float) -> void:
-	var cut := minf(5.0, rect.size.y * 0.42)
+func _portrait_hex(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		center + Vector2(0.0, -ry),
+		center + Vector2(rx, -ry * 0.46),
+		center + Vector2(rx, ry * 0.46),
+		center + Vector2(0.0, ry),
+		center + Vector2(-rx, ry * 0.46),
+		center + Vector2(-rx, -ry * 0.46),
+	])
+
+
+func _chevron_bar(c: Control, rect: Rect2, fraction: float, fill: Color, highlight: Color,
+		ghost: float, segments: int, is_hp: bool) -> void:
+	var cut := minf(6.5, rect.size.y * 0.46)
 	var track := _bevel(rect, cut)
-	c.draw_colored_polygon(track, IRON)
+	c.draw_colored_polygon(track, Color("#0A0D13"))
 	if ghost > fraction:
 		var gw := rect.size.x * ghost
 		c.draw_colored_polygon(_bevel(Rect2(rect.position, Vector2(gw, rect.size.y)), minf(cut, gw * 0.45)), Color("#7A3E3A"))
 	if fraction > 0.0:
-		var fw := rect.size.x * fraction
-		c.draw_colored_polygon(_bevel(Rect2(rect.position, Vector2(fw, rect.size.y)), minf(cut, fw * 0.45)), fill)
-	_outline(c, track, BRASS.darkened(0.32), 1.1)
+		var fw := maxf(4.0, rect.size.x * fraction)
+		var fill_rect := Rect2(rect.position, Vector2(fw, rect.size.y))
+		var fill_poly := _bevel(fill_rect, minf(cut, fw * 0.45))
+		c.draw_colored_polygon(fill_poly, fill)
+		# Upper luminous metallic sheen inside the bar
+		var sheen_rect := Rect2(rect.position + Vector2(2.0, 1.5), Vector2(maxf(2.0, fw - 4.0), rect.size.y * 0.42))
+		var sheen_cut := minf(2.5, minf(sheen_rect.size.x, sheen_rect.size.y) * 0.42)
+		c.draw_colored_polygon(_bevel(sheen_rect, sheen_cut), Color(highlight.r, highlight.g, highlight.b, 0.55))
+		# Crisp internal hot-edge highlight along the active leading edge (no overhang)
+		if is_hp and fraction < 0.99 and fw > 8.0:
+			var edge_x := rect.position.x + fw - 4.0
+			c.draw_line(Vector2(edge_x, rect.position.y + 2.5), Vector2(edge_x + 2.0, rect.get_center().y),
+				Color(highlight.lightened(0.35), 0.80), 2.0, true)
+			c.draw_line(Vector2(edge_x + 2.0, rect.get_center().y), Vector2(edge_x, rect.end.y - 2.5),
+				Color(highlight.lightened(0.35), 0.80), 2.0, true)
+	# Subtle chevron segment notches (> shaped) across the bar
+	var seg_w := rect.size.x / float(segments)
+	var mid_y := rect.get_center().y
+	for i in range(1, segments):
+		var sx := rect.position.x + seg_w * float(i)
+		var filled := (sx - rect.position.x) <= rect.size.x * fraction
+		var chev_col := Color(highlight.r, highlight.g, highlight.b, 0.42) if filled else Color(fill.r, fill.g, fill.b, 0.28)
+		c.draw_polyline(PackedVector2Array([
+			Vector2(sx - 3.5, rect.position.y + 1.5),
+			Vector2(sx + 2.0, mid_y),
+			Vector2(sx - 3.5, rect.end.y - 1.5),
+		]), chev_col, 1.2, true)
+	_outline(c, track, BRASS, 1.3)
 
 
 # =============================================================================
-# 2. TOP-CENTER: WINGED GOTHIC TIMER BADGE + WAVE / BOSS BAR (Mockup 6)
+# 2. TOP-CENTER: ORNATE WINGED GOTHIC TIMER BADGE + WAVE / BOSS BAR
 # =============================================================================
 func _draw_meta() -> void:
 	var c := _meta
-	_fit(c, Vector2(440, 132), Vector2(0.5, 0.0))
-	var cx := 220.0
+	_fit(c, Vector2(460, 136), Vector2(0.5, 0.0))
+	var cx := 230.0
 
-	# Swept antique-gold wing flourishes flanking the timer plaque
-	for dir in [-1.0, 1.0]:
-		c.draw_colored_polygon(PackedVector2Array([
-			Vector2(cx + dir * 68.0, 14.0),
-			Vector2(cx + dir * 136.0, 3.0),
-			Vector2(cx + dir * 116.0, 18.0),
-			Vector2(cx + dir * 124.0, 25.0),
-			Vector2(cx + dir * 70.0, 30.0),
-		]), Color(PANEL.r, PANEL.g, PANEL.b, 0.90))
+	# Hanging vertical gothic banner ribbons cleanly flanking the lower wave plaque
+	for dir: float in [-1.0, 1.0]:
+		var bx: float = cx + dir * 80.0
+		var banner := PackedVector2Array([
+			Vector2(bx - 8.5, 38.0),
+			Vector2(bx + 8.5, 38.0),
+			Vector2(bx + 8.5, 81.0),
+			Vector2(bx, 73.5),
+			Vector2(bx - 8.5, 81.0),
+		])
+		c.draw_colored_polygon(banner, Color(PANEL.r, PANEL.g, PANEL.b, 0.92))
+		_outline(c, banner, BRASS, 1.3)
+		c.draw_line(Vector2(bx, 48.0), Vector2(bx, 66.0), Color(BRASS.r, BRASS.g, BRASS.b, 0.55), 1.1, true)
+		GothicUI.draw_diamond(c, Vector2(bx, 57.0), 2.3, GOLD, PANEL)
+
+	# Multi-layered sculpted antique-gold wings with tapered feather tips
+	for dir: float in [-1.0, 1.0]:
+		# Lower tertiary feather (bronze shadow, tucked inward)
+		var f3 := PackedVector2Array([
+			Vector2(cx + dir * 72.0, 34.0),
+			Vector2(cx + dir * 134.0, 32.0),
+			Vector2(cx + dir * 142.0, 34.0),
+			Vector2(cx + dir * 124.0, 44.0),
+			Vector2(cx + dir * 70.0, 42.0),
+		])
+		c.draw_colored_polygon(f3, BRONZE_DARK)
+		_outline(c, f3, BRASS, 1.1)
+		# Middle secondary feather (sweeping mid-wing tip)
+		var f2 := PackedVector2Array([
+			Vector2(cx + dir * 70.0, 22.0),
+			Vector2(cx + dir * 150.0, 16.0),
+			Vector2(cx + dir * 164.0, 18.0),
+			Vector2(cx + dir * 144.0, 31.0),
+			Vector2(cx + dir * 132.0, 33.0),
+			Vector2(cx + dir * 70.0, 35.0),
+		])
+		c.draw_colored_polygon(f2, BRASS.darkened(0.20))
+		_outline(c, f2, GOLD, 1.2)
+		# Upper primary sweeping wing feather (curved arch to pointed tip)
+		var f1 := PackedVector2Array([
+			Vector2(cx + dir * 68.0, 13.0),
+			Vector2(cx + dir * 124.0, 8.0),
+			Vector2(cx + dir * 178.0, 1.0),
+			Vector2(cx + dir * 162.0, 15.0),
+			Vector2(cx + dir * 142.0, 21.0),
+			Vector2(cx + dir * 72.0, 25.0),
+		])
+		c.draw_colored_polygon(f1, BRASS)
+		_outline(c, f1, GOLD_BRIGHT, 1.4)
+		# Inner sculpted feather ridge highlights
 		c.draw_polyline(PackedVector2Array([
-			Vector2(cx + dir * 68.0, 14.0),
-			Vector2(cx + dir * 136.0, 3.0),
-			Vector2(cx + dir * 116.0, 18.0),
-			Vector2(cx + dir * 124.0, 25.0),
-			Vector2(cx + dir * 70.0, 30.0),
-		]), BRASS, 1.3, true)
+			Vector2(cx + dir * 76.0, 17.0),
+			Vector2(cx + dir * 128.0, 12.0),
+			Vector2(cx + dir * 166.0, 6.0),
+		]), Color(GOLD_BRIGHT.r, GOLD_BRIGHT.g, GOLD_BRIGHT.b, 0.78), 1.1, true)
+		c.draw_line(Vector2(cx + dir * 78.0, 28.0), Vector2(cx + dir * 148.0, 22.0),
+			Color(GOLD.r, GOLD.g, GOLD.b, 0.50), 1.0, true)
 
-	# Central chamfered timer plaque
-	var plaque := GothicUI.draw_hex_button_poly(Rect2(cx - 72.0, 4.0, 144.0, 40.0), 14.0)
-	c.draw_colored_polygon(plaque, Color(PANEL.r, PANEL.g, PANEL.b, 0.95))
-	_outline(c, plaque, GOLD, 1.6)
-	GothicUI.draw_diamond(c, Vector2(cx, 44.0), 4.0, GOLD, PANEL)
+	# Lower Wave Sub-Plaque tucked cleanly under the main timer hex
+	var wave_poly := PackedVector2Array([
+		Vector2(cx - 76.0, 46.0),
+		Vector2(cx + 76.0, 46.0),
+		Vector2(cx + 66.0, 69.0),
+		Vector2(cx + 12.0, 69.0),
+		Vector2(cx, 75.0),
+		Vector2(cx - 12.0, 69.0),
+		Vector2(cx - 66.0, 69.0),
+	])
+	c.draw_colored_polygon(wave_poly, Color(PANEL.r, PANEL.g, PANEL.b, 0.94))
+	_outline(c, wave_poly, BRASS, 1.4)
 
+	# Central double-beveled hexagonal timer plaque
+	var outer_hex := GothicUI.draw_hex_button_poly(Rect2(cx - 86.0, 8.0, 172.0, 42.0), 16.0)
+	var inner_hex := GothicUI.draw_hex_button_poly(Rect2(cx - 82.0, 11.5, 164.0, 35.0), 13.5)
+	c.draw_colored_polygon(outer_hex, Color("#241F19"))
+	_outline(c, outer_hex, GOLD_BRIGHT, 1.8)
+	c.draw_colored_polygon(inner_hex, Color(PANEL.r, PANEL.g, PANEL.b, 0.96))
+	# Subtle recessed top bevel shadow inside the hex
+	c.draw_rect(Rect2(cx - 67.0, 12.2, 134.0, 4.5), Color(0.02, 0.03, 0.05, 0.55))
+	_outline(c, inner_hex, BRASS.darkened(0.25), 1.1)
+
+	# Forged wing-mount rivets at the left/right hex tips + top cyan gem + bottom pip
+	GothicUI.draw_diamond(c, Vector2(cx - 84.5, 29.0), 3.0, GOLD_BRIGHT, BRONZE_DARK)
+	GothicUI.draw_diamond(c, Vector2(cx + 84.5, 29.0), 3.0, GOLD_BRIGHT, BRONZE_DARK)
+	_draw_crystal_gem(c, Vector2(cx, 8.0), 5.6, 6.2)
+	GothicUI.draw_diamond(c, Vector2(cx, 74.5), 3.2, GOLD_BRIGHT, PANEL)
+
+	# Optically centered stopwatch icon (live hand sweep) + crisp time digits
+	_draw_stopwatch_icon(c, Vector2(cx - 42.0, 29.5), 9.5, _elapsed % 60)
 	var minutes := floori(float(_elapsed) / 60.0)
-	_text(c, "%02d:%02d" % [minutes, _elapsed % 60], Vector2(cx - 72.0, 9.0), 27, 144.0, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
+	_text_shadow(c, "%02d:%02d" % [minutes, _elapsed % 60], Vector2(cx - 28.0, 13.0), 27, 94.0, Color("#F5EFE2"), HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
 
 	var wave := 1
 	for start: int in WAVE_STARTS:
@@ -603,16 +775,16 @@ func _draw_meta() -> void:
 	if _endless and _elapsed >= 900:
 		wave = WAVE_STARTS.size() + 1 + floori(float(_elapsed - 900) / 60.0)
 
-	var mode_tag := "ENDLESS  ·  WAVE %02d" % wave if _endless else "WAVE %02d  ·  GOAL 15:00" % wave
-	_text(c, mode_tag, Vector2(0, 51), 11, 440, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	var mode_tag := "ENDLESS · WAVE %02d" % wave if _endless else "WAVE %02d · GOAL 15:00" % wave
+	_text_shadow(c, mode_tag, Vector2(cx - 72.0, 54.5), 11, 144.0, GOLD_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER)
 
 	if _boss_name.is_empty():
 		return
-	_text(c, _boss_name, Vector2(0, 72), 20, 440, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
+	_text_shadow(c, _boss_name, Vector2(0, 80), 19, 460, INK, HORIZONTAL_ALIGNMENT_CENTER, DISPLAY)
 	var seg_w := 124.0
 	var start_x := cx - (seg_w * 3.0 + 8.0) * 0.5
 	for i in range(3):
-		var segment := Rect2(start_x + i * (seg_w + 4.0), 102, seg_w, 7)
+		var segment := Rect2(start_x + i * (seg_w + 4.0), 108, seg_w, 7)
 		c.draw_rect(segment, IRON)
 		var fill := clampf(_boss_ratio * 3.0 - i, 0.0, 1.0) * seg_w
 		if fill > 0.0:
@@ -621,16 +793,111 @@ func _draw_meta() -> void:
 
 
 # =============================================================================
-# 3. TOP-RIGHT: CLEAN FOES COUNTER (No fake Soul Shards placeholder)
+# 3. TOP-RIGHT: ORNATE FOES SLAIN COUNTER WITH SKULL ICON & CYAN GEMS
 # =============================================================================
 func _draw_counters() -> void:
 	var c := _counters
-	_fit(c, Vector2(180, 44), Vector2(1.0, 0.0))
-	var plaque := _bevel(Rect2(16, 4, 160, 32), 8)
-	c.draw_colored_polygon(plaque, Color(PANEL.r, PANEL.g, PANEL.b, 0.88))
-	_outline(c, plaque, BRASS.darkened(0.25), 1.2)
-	_text(c, "FOES SLAIN", Vector2(26, 12), 11, 84, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
-	_text(c, GothicUI.format_number(_kills), Vector2(116, 10), 14, 50, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_fit(c, Vector2(244, 54), Vector2(1.0, 0.0))
+	var rect := Rect2(10, 6, 226, 38)
+	var outer := _bevel(rect, 7)
+	var inner := _bevel(rect.grow(-3.0), 5)
+	c.draw_colored_polygon(outer, Color("#241F19"))
+	_outline(c, outer, GOLD.lerp(READY_GOLD, _kills_flash * 0.7), 1.7 + 0.4 * _kills_flash)
+	c.draw_colored_polygon(inner, Color(PANEL.r, PANEL.g, PANEL.b, 0.94))
+	_outline(c, inner, BRASS.darkened(0.25), 1.1)
+
+	# 4 corner cyan gem studs
+	_draw_corner_stud(c, Vector2(15, 11), 2.8)
+	_draw_corner_stud(c, Vector2(15, 39), 2.8)
+	_draw_corner_stud(c, Vector2(231, 11), 2.8)
+	_draw_corner_stud(c, Vector2(231, 39), 2.8)
+
+	# Gold skull & crossed-bones icon on left
+	_draw_skull_icon(c, Vector2(36, 25), 1.0)
+	_text_shadow(c, "FOES SLAIN", Vector2(56, 17), 13, 108, GOLD.lerp(INK, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+	var count_color := GOLD_BRIGHT.lerp(Color.WHITE, _kills_flash * 0.75)
+	_text_shadow(c, GothicUI.format_number(_kills), Vector2(162, 12), 20, 62, count_color, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _draw_crystal_gem(c: Control, center: Vector2, rx: float, ry: float) -> void:
+	# Soft cyan halo behind crystal
+	c.draw_circle(center, maxf(rx, ry) * 1.15, Color(GEM_CYAN.r, GEM_CYAN.g, GEM_CYAN.b, 0.22))
+	var diamond := PackedVector2Array([
+		center + Vector2(0.0, -ry),
+		center + Vector2(rx, 0.0),
+		center + Vector2(0.0, ry),
+		center + Vector2(-rx, 0.0),
+	])
+	c.draw_colored_polygon(diamond, GEM_TEAL)
+	# Bright upper-left facet
+	c.draw_colored_polygon(PackedVector2Array([
+		center + Vector2(0.0, -ry),
+		center + Vector2(rx * 0.4, -ry * 0.1),
+		center,
+		center + Vector2(-rx, 0.0),
+	]), GEM_CYAN)
+	# Shaded lower-right facet
+	c.draw_colored_polygon(PackedVector2Array([
+		center + Vector2(rx, 0.0),
+		center + Vector2(0.0, ry),
+		center,
+	]), GEM_DARK)
+	_outline(c, diamond, GOLD, 1.1)
+
+
+func _draw_corner_stud(c: Control, center: Vector2, r: float) -> void:
+	var pts := PackedVector2Array([
+		center + Vector2(0.0, -r),
+		center + Vector2(r, 0.0),
+		center + Vector2(0.0, r),
+		center + Vector2(-r, 0.0),
+	])
+	c.draw_colored_polygon(pts, GEM_CYAN)
+	_outline(c, pts, GOLD, 0.9)
+
+
+func _draw_stopwatch_icon(c: Control, center: Vector2, r: float, seconds: int = 0) -> void:
+	# Top crown stem & side button
+	c.draw_line(center + Vector2(0.0, -r - 3.0), center + Vector2(0.0, -r), GOLD_BRIGHT, 1.9, true)
+	c.draw_line(center + Vector2(-3.2, -r - 3.0), center + Vector2(3.2, -r - 3.0), GOLD_BRIGHT, 1.7, true)
+	c.draw_line(center + Vector2(r * 0.65, -r * 0.65), center + Vector2(r * 0.96, -r * 0.96), GOLD, 1.7, true)
+	# Outer rim & dark dial
+	c.draw_circle(center, r, Color(PANEL.r, PANEL.g, PANEL.b, 0.95))
+	c.draw_arc(center, r, 0.0, TAU, 28, GOLD_BRIGHT, 1.8, true)
+	# Live sweeping hand & subtle elapsed wedge (1 revolution per minute)
+	var sweep_angle := TAU * (float(seconds % 60) / 60.0)
+	var hand_angle := -PI * 0.5 + sweep_angle
+	var wedge_span := maxf(PI * 0.35, sweep_angle)
+	var steps := maxi(6, int(ceil(wedge_span / 0.35)))
+	var wedge := PackedVector2Array([center])
+	for step in range(steps + 1):
+		var a := -PI * 0.5 + wedge_span * (float(step) / float(steps))
+		wedge.append(center + Vector2(cos(a), sin(a)) * (r - 2.6))
+	c.draw_colored_polygon(wedge, Color(READY_GOLD.r, READY_GOLD.g, READY_GOLD.b, 0.45))
+	c.draw_line(center, center + Vector2(cos(hand_angle), sin(hand_angle)) * (r - 2.2), GOLD_BRIGHT, 1.6, true)
+	c.draw_circle(center, 1.8, GOLD_BRIGHT)
+
+
+func _draw_skull_icon(c: Control, center: Vector2, s: float) -> void:
+	# Crossed bones/blades behind skull
+	c.draw_line(center + Vector2(-10.0, -8.5) * s, center + Vector2(10.0, 8.5) * s, BRASS, 2.1 * s, true)
+	c.draw_line(center + Vector2(10.0, -8.5) * s, center + Vector2(-10.0, 8.5) * s, BRASS, 2.1 * s, true)
+	for tip: Vector2 in [Vector2(-10.0, -8.5), Vector2(10.0, 8.5), Vector2(10.0, -8.5), Vector2(-10.0, 8.5)]:
+		c.draw_circle(center + tip * s, 1.8 * s, GOLD)
+	# Cranium & jaw
+	c.draw_circle(center + Vector2(0.0, -2.0) * s, 6.8 * s, GOLD_BRIGHT)
+	c.draw_rect(Rect2(center + Vector2(-4.0, 2.5) * s, Vector2(8.0, 4.5) * s), GOLD)
+	# Eye sockets & nose
+	c.draw_circle(center + Vector2(-2.6, -1.8) * s, 1.8 * s, PANEL)
+	c.draw_circle(center + Vector2(2.6, -1.8) * s, 1.8 * s, PANEL)
+	c.draw_colored_polygon(PackedVector2Array([
+		center + Vector2(0.0, 0.2) * s,
+		center + Vector2(-1.1, 2.2) * s,
+		center + Vector2(1.1, 2.2) * s,
+	]), PANEL)
+	# Teeth lines
+	c.draw_line(center + Vector2(-1.5, 4.2) * s, center + Vector2(-1.5, 7.0) * s, PANEL, 1.0 * s)
+	c.draw_line(center + Vector2(1.5, 4.2) * s, center + Vector2(1.5, 7.0) * s, PANEL, 1.0 * s)
 
 
 # =============================================================================
@@ -827,8 +1094,9 @@ func _text(c: Control, text: String, at: Vector2, font_size: int, width: float,
 func _text_shadow(c: Control, text: String, at: Vector2, font_size: int, width: float,
 		color: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, font: Font = SANS) -> void:
 	var outline := Color(0.02, 0.03, 0.05, 0.96)
+	var outline_size := 2 if font_size <= 12 else 3
 	var base := at + Vector2(0, font.get_ascent(font_size))
-	c.draw_string_outline(font, base, text, align, width, font_size, 3, outline)
+	c.draw_string_outline(font, base, text, align, width, font_size, outline_size, outline)
 	c.draw_string(font, base, text, align, width, font_size, color)
 
 
