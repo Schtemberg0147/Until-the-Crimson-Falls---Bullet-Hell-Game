@@ -36,24 +36,27 @@ static func get_radial_light_texture(size: int = 256) -> GradientTexture2D:
 	return tex
 
 
-static func get_soft_shadow_texture(width: int = 128, height: int = 64) -> ImageTexture:
+static func get_soft_shadow_texture(width: int = 128, height: int = 64) -> Texture2D:
 	var key := "%dx%d" % [width, height]
 	if _shadow_cache.has(key):
-		return _shadow_cache[key] as ImageTexture
+		return _shadow_cache[key] as Texture2D
 
-	var img := Image.create(width, height, false, Image.FORMAT_RGBA8)
-	var half_w: float = float(width) * 0.5
-	var half_h: float = float(height) * 0.5
-	for y in range(height):
-		var dy: float = (float(y) + 0.5 - half_h) / half_h
-		for x in range(width):
-			var dx: float = (float(x) + 0.5 - half_w) / half_w
-			var dist: float = sqrt(dx * dx + dy * dy)
-			var alpha: float = clampf(1.0 - dist, 0.0, 1.0)
-			alpha = alpha * alpha * (3.0 - 2.0 * alpha)
-			img.set_pixel(x, y, Color(0.02, 0.02, 0.05, alpha))
-
-	var tex := ImageTexture.create_from_image(img)
+	var grad := Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.35, 0.72, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.02, 0.02, 0.05, 1.0),
+		Color(0.02, 0.02, 0.05, 0.72),
+		Color(0.02, 0.02, 0.05, 0.20),
+		Color(0.02, 0.02, 0.05, 0.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.width = width
+	tex.height = height
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.gradient = grad
 	_shadow_cache[key] = tex
 	return tex
 
@@ -87,19 +90,23 @@ static func get_god_ray_texture(width: int = 128, height: int = 512) -> ImageTex
 	if _god_ray_cache.has(key):
 		return _god_ray_cache[key] as ImageTexture
 
-	var img := Image.create(width, height, false, Image.FORMAT_RGBA8)
-	for y in range(height):
-		var v: float = float(y) / maxf(1.0, float(height - 1))
+	# Build at 16x64 (1,024 px instead of 65,536 px) and upscale in C++ with bilinear interpolation.
+	var sw: int = mini(width, 16)
+	var sh: int = mini(height, 64)
+	var img := Image.create(sw, sh, false, Image.FORMAT_RGBA8)
+	for y in range(sh):
+		var v: float = float(y) / maxf(1.0, float(sh - 1))
 		var top_fade: float = smoothstep_val(0.0, 0.20, v)
 		var bottom_fade: float = 1.0 - smoothstep_val(0.45, 1.0, v)
 		var v_alpha: float = top_fade * bottom_fade
-		for x in range(width):
-			var u: float = float(x) / maxf(1.0, float(width - 1))
+		for x in range(sw):
+			var u: float = float(x) / maxf(1.0, float(sw - 1))
 			var center_dist: float = absf(u - 0.5) * 2.0
 			var h_alpha: float = clampf(1.0 - center_dist, 0.0, 1.0)
 			h_alpha = pow(h_alpha, 1.75)
-			var a: float = v_alpha * h_alpha
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, v_alpha * h_alpha))
+	if sw != width or sh != height:
+		img.resize(width, height, Image.INTERPOLATE_BILINEAR)
 
 	var tex := ImageTexture.create_from_image(img)
 	_god_ray_cache[key] = tex

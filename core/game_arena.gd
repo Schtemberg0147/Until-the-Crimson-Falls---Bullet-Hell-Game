@@ -5,6 +5,19 @@ const SANCTUM_WORLD_PATH: String = "res://world/sanctum_arena.tscn"
 const CUSTOM_HUD_PATH: String = "res://screens/hud.tscn"
 const CUSTOM_LEVEL_UP_MODAL_PATH: String = "res://screens/level_up_modal.tscn"
 
+static var _socket_scene_cache: Dictionary = {}
+
+
+static func _get_cached_scene(path: String) -> PackedScene:
+	if _socket_scene_cache.has(path):
+		return _socket_scene_cache[path] as PackedScene
+	if not ResourceLoader.exists(path):
+		return null
+	var ps := load(path) as PackedScene
+	if ps != null:
+		_socket_scene_cache[path] = ps
+	return ps
+
 @onready var terrain_slot: Node2D = $TerrainSlot
 @onready var arena_placeholder: Node2D = $TerrainSlot/ArenaPlaceholder
 @onready var player: CharacterBody2D = $Player
@@ -80,9 +93,7 @@ func _ready() -> void:
 
 
 func _load_terrain_socket() -> void:
-	if not ResourceLoader.exists(TERRAIN_MAP_PATH):
-		return
-	var map_scene := load(TERRAIN_MAP_PATH) as PackedScene
+	var map_scene := _get_cached_scene(TERRAIN_MAP_PATH)
 	if map_scene == null:
 		return
 	var map_instance := map_scene.instantiate()
@@ -100,9 +111,7 @@ func _load_terrain_socket() -> void:
 
 
 func _mount_sanctum_world_overlay(base_map: Node) -> void:
-	if not ResourceLoader.exists(SANCTUM_WORLD_PATH):
-		return
-	var sanctum_scene := load(SANCTUM_WORLD_PATH) as PackedScene
+	var sanctum_scene := _get_cached_scene(SANCTUM_WORLD_PATH)
 	if sanctum_scene == null:
 		return
 	var sanctum_inst := sanctum_scene.instantiate()
@@ -141,31 +150,29 @@ func _clear_node_owner_recursive(node: Node) -> void:
 
 
 func _load_ui_sockets() -> void:
-	if ResourceLoader.exists(CUSTOM_HUD_PATH):
-		var hud_scene := load(CUSTOM_HUD_PATH) as PackedScene
-		if hud_scene != null:
-			var hud_inst := hud_scene.instantiate()
-			if hud_inst != null:
-				if hud_inst.get("use_custom_hud") == true:
-					add_child(hud_inst)
-					_custom_hud = hud_inst
-					if hud_inst.has_method("setup"):
-						hud_inst.setup(player, wave_spawner)
-					debug_hud.visible = false
-				else:
-					hud_inst.queue_free()
+	var hud_scene := _get_cached_scene(CUSTOM_HUD_PATH)
+	if hud_scene != null:
+		var hud_inst := hud_scene.instantiate()
+		if hud_inst != null:
+			if hud_inst.get("use_custom_hud") == true:
+				add_child(hud_inst)
+				_custom_hud = hud_inst
+				if hud_inst.has_method("setup"):
+					hud_inst.setup(player, wave_spawner)
+				debug_hud.visible = false
+			else:
+				hud_inst.queue_free()
 
-	if ResourceLoader.exists(CUSTOM_LEVEL_UP_MODAL_PATH):
-		var modal_scene := load(CUSTOM_LEVEL_UP_MODAL_PATH) as PackedScene
-		if modal_scene != null:
-			var modal_inst := modal_scene.instantiate()
-			if modal_inst != null:
-				if modal_inst.get("use_custom_modal") == true:
-					add_child(modal_inst)
-					_custom_level_up_modal = modal_inst
-					level_up_modal.visible = false
-				else:
-					modal_inst.queue_free()
+	var modal_scene := _get_cached_scene(CUSTOM_LEVEL_UP_MODAL_PATH)
+	if modal_scene != null:
+		var modal_inst := modal_scene.instantiate()
+		if modal_inst != null:
+			if modal_inst.get("use_custom_modal") == true:
+				add_child(modal_inst)
+				_custom_level_up_modal = modal_inst
+				level_up_modal.visible = false
+			else:
+				modal_inst.queue_free()
 
 
 func _process(delta: float) -> void:

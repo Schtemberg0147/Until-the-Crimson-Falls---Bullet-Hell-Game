@@ -115,6 +115,27 @@ class _RingPool:
 			set_process(false)
 
 
+static func prewarm(tree: SceneTree) -> void:
+	if tree == null:
+		return
+	if _ensure_pools(tree) == null:
+		return
+	# Emit a single off-screen warmup burst from one HitSparks and one DeathBurst under the loading cover
+	# so OpenGL compiles their particle pipelines before combat begins.
+	if not _sparks_pool.is_empty() and is_instance_valid(_sparks_pool[0]):
+		var sp := _sparks_pool[0]
+		sp.global_position = Vector2(-9999.0, -9999.0)
+		sp.amount_ratio = 0.1
+		sp.restart()
+		sp.emitting = true
+	if not _death_pool.is_empty() and is_instance_valid(_death_pool[0]):
+		var db := _death_pool[0]
+		db.global_position = Vector2(-9999.0, -9999.0)
+		db.amount_ratio = 0.1
+		db.restart()
+		db.emitting = true
+
+
 static func _ensure_pools(tree: SceneTree) -> Node2D:
 	if is_instance_valid(_pool_root) and _pool_root.is_inside_tree():
 		return _pool_root

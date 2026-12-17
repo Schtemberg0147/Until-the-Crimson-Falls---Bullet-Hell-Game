@@ -1,7 +1,8 @@
 class_name DeathBurst
 extends GPUParticles2D
 
-var _base_mat: ParticleProcessMaterial = null
+static var _shared_mat: ParticleProcessMaterial = null
+static var _shared_canvas_mat: CanvasItemMaterial = null
 var _busy_until_usec: int = 0
 
 
@@ -14,23 +15,22 @@ func _ready() -> void:
 	z_index = 8
 	_ensure_unshaded_material()
 	_ensure_texture()
-	if process_material is ParticleProcessMaterial:
-		_base_mat = (process_material as ParticleProcessMaterial).duplicate() as ParticleProcessMaterial
-		_base_mat.spread = 95.0
-		_base_mat.initial_velocity_min = 95.0
-		_base_mat.initial_velocity_max = 280.0
-		_base_mat.scale_min = 0.95
-		_base_mat.scale_max = 2.0
-		process_material = _base_mat
+	if _shared_mat == null and process_material is ParticleProcessMaterial:
+		_shared_mat = (process_material as ParticleProcessMaterial).duplicate() as ParticleProcessMaterial
+		_shared_mat.spread = 95.0
+		_shared_mat.initial_velocity_min = 95.0
+		_shared_mat.initial_velocity_max = 280.0
+		_shared_mat.scale_min = 0.95
+		_shared_mat.scale_max = 2.0
+	if _shared_mat != null:
+		process_material = _shared_mat
 
 
 func _ensure_unshaded_material() -> void:
-	if material is CanvasItemMaterial:
-		(material as CanvasItemMaterial).light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-		return
-	var mat := CanvasItemMaterial.new()
-	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	material = mat
+	if _shared_canvas_mat == null:
+		_shared_canvas_mat = CanvasItemMaterial.new()
+		_shared_canvas_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = _shared_canvas_mat
 
 
 func _ensure_texture() -> void:

@@ -55,7 +55,7 @@ func _ready() -> void:
 
 	var flask_key: String = FormulaVfx.key_of(formula) + "_charged"
 	_flask_sprite = Sprite2D.new()
-	_flask_sprite.texture = FormulaVfx.SHEETS[flask_key]
+	_flask_sprite.texture = FormulaVfx.get_sheet_texture(flask_key)
 	_flask_sprite.hframes = FormulaVfx.FLASK_FRAMES
 	_flask_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_flask_sprite.material = mat
@@ -300,4 +300,3 @@ func _has_blessing(blessing_id: String) -> bool:
 		return false
 	var fx: Variant = owner_player.get("_blessing_fx")
 	return fx != null and fx.has_b(blessing_id)
-

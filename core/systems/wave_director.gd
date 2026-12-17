@@ -25,12 +25,17 @@ const ENDLESS_DUAL_PAIRS: Array = [
 
 @export var thrall_scene: PackedScene = preload("res://core/enemies/thrall.tscn")
 @export var acolyte_scene: PackedScene = preload("res://core/enemies/acolyte.tscn")
-@export var weaver_scene: PackedScene = preload("res://core/enemies/weaver.tscn")
+@export var weaver_scene: PackedScene = null
 @export var rift_hound_scene: PackedScene = preload("res://core/enemies/rift_hound.tscn")
-@export var lieutenant_boss_scene: PackedScene = preload("res://core/enemies/lieutenant_boss.tscn")
-@export var villain_boss_scene: PackedScene = preload("res://core/enemies/villain_boss.tscn")
-@export var relic_chest_scene: PackedScene = preload("res://core/pickups/relic_chest.tscn")
+@export var lieutenant_boss_scene: PackedScene = null
+@export var villain_boss_scene: PackedScene = null
+@export var relic_chest_scene: PackedScene = null
 @export var projectile_scene: PackedScene = preload("res://core/projectiles/projectile.tscn")
+
+const WEAVER_SCENE_PATH: String = "res://core/enemies/weaver.tscn"
+const LIEUTENANT_BOSS_SCENE_PATH: String = "res://core/enemies/lieutenant_boss.tscn"
+const VILLAIN_BOSS_SCENE_PATH: String = "res://core/enemies/villain_boss.tscn"
+const RELIC_CHEST_SCENE_PATH: String = "res://core/pickups/relic_chest.tscn"
 
 const WAVE_ANNOUNCER = preload("res://screens/wave_announcer.gd")
 const ENEMY_AMBIENCE = preload("res://core/systems/enemy_ambience.gd")
@@ -90,7 +95,7 @@ func _ready() -> void:
 	_player = get_node_or_null(player_path) as Node2D
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as Node2D
-	EnemyBase.prewarm_visual_scenes(["thrall", "rift_hound", "acolyte", "weaver"])
+	EnemyBase.prewarm_visual_scenes(["thrall", "rift_hound", "acolyte"])
 	PickupManager.ensure_xp_pool(get_tree())
 	Projectile._ensure_pool(get_tree())
 	var announcer := WAVE_ANNOUNCER.new()
@@ -475,6 +480,30 @@ func _pick_wave_mob(weights: Dictionary) -> String:
 	return "rift_hound"
 
 
+func _get_weaver_scene() -> PackedScene:
+	if weaver_scene == null:
+		weaver_scene = load(WEAVER_SCENE_PATH) as PackedScene
+	return weaver_scene
+
+
+func _get_lieutenant_boss_scene() -> PackedScene:
+	if lieutenant_boss_scene == null:
+		lieutenant_boss_scene = load(LIEUTENANT_BOSS_SCENE_PATH) as PackedScene
+	return lieutenant_boss_scene
+
+
+func _get_villain_boss_scene() -> PackedScene:
+	if villain_boss_scene == null:
+		villain_boss_scene = load(VILLAIN_BOSS_SCENE_PATH) as PackedScene
+	return villain_boss_scene
+
+
+func _get_relic_chest_scene() -> PackedScene:
+	if relic_chest_scene == null:
+		relic_chest_scene = load(RELIC_CHEST_SCENE_PATH) as PackedScene
+	return relic_chest_scene
+
+
 func _scene_for_mob_id(mob_id: String) -> PackedScene:
 	match mob_id:
 		"thrall":
@@ -484,7 +513,7 @@ func _scene_for_mob_id(mob_id: String) -> PackedScene:
 		"acolyte":
 			return acolyte_scene
 		"weaver":
-			return weaver_scene
+			return _get_weaver_scene()
 		_:
 			return thrall_scene
 
@@ -506,6 +535,8 @@ func _get_active_enemy_count() -> int:
 
 
 func _mob_id_for_scene(scene: PackedScene) -> String:
+	if scene == null:
+		return ""
 	if scene == thrall_scene:
 		return "thrall"
 	if scene == acolyte_scene:
@@ -786,7 +817,8 @@ func _spawn_mini_boss(
 				_tint_boss_body(boss, COLOR_CORRUPTED_TINT if is_corrupted else COLOR_BRIAR_STALKER)
 
 		"censer_warden":
-			boss = weaver_scene.instantiate() as EnemyBase
+			var ws := _get_weaver_scene()
+			boss = ws.instantiate() as EnemyBase if ws != null else null
 			display_name = "Corrupted Censer Warden" if is_corrupted else "Censer Warden"
 			subtitle = "Mini-Boss II — Keeper of the Dimming Thurible"
 			if boss != null:
@@ -811,7 +843,8 @@ func _spawn_mini_boss(
 				_tint_boss_body(boss, COLOR_CORRUPTED_TINT if is_corrupted else COLOR_CENSER_WARDEN)
 
 		"hollow_lieutenant":
-			boss = lieutenant_boss_scene.instantiate() as EnemyBase
+			var ls := _get_lieutenant_boss_scene()
+			boss = ls.instantiate() as EnemyBase if ls != null else null
 			display_name = "Corrupted Hollow Lieutenant" if is_corrupted else "The Hollow Lieutenant"
 			subtitle = "Mini-Boss III — Herald of the Crimson Court"
 			if boss != null:
@@ -873,10 +906,11 @@ func _spawn_mini_boss(
 
 
 func _spawn_final_architect() -> void:
-	if villain_boss_scene == null or not is_instance_valid(_enemies_container):
+	var vs := _get_villain_boss_scene()
+	if vs == null or not is_instance_valid(_enemies_container):
 		return
 
-	var boss := villain_boss_scene.instantiate() as EnemyBase
+	var boss := vs.instantiate() as EnemyBase
 	if boss == null:
 		return
 
@@ -1227,9 +1261,10 @@ func _on_elite_died(enemy: EnemyBase) -> void:
 
 
 func _drop_relic_chest(pos: Vector2, source_boss_id: String) -> void:
-	if relic_chest_scene == null:
+	var cs := _get_relic_chest_scene()
+	if cs == null:
 		return
-	var chest := relic_chest_scene.instantiate() as RelicChest
+	var chest := cs.instantiate() as RelicChest
 	if chest == null:
 		return
 	chest.global_position = pos.clamp(-arena_half_size, arena_half_size)

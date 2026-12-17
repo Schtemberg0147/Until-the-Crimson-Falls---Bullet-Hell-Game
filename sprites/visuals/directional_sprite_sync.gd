@@ -90,6 +90,19 @@ var _ult_left: float = INF
 var _element_frames: Dictionary = {} # element -> SpriteFrames; "" is the plain set
 var _element: String = ""
 var _weapon_set_done: bool = false
+var _element_source_frames: SpriteFrames = null
+var _element_base_root: String = ""
+var _element_dir_root: String = ""
+var _element_cache_prefix: String = ""
+var _pending_element_warms: Array[String] = []
+var _pending_warm_element: String = ""
+var _pending_warm_paths: Array[String] = []
+var _pending_warm_sheets: Dictionary = {}
+var _tier2_jobs: Array[Dictionary] = [] # [{anim, path, fps, is_derived, base, root}]
+var _tier2_target_frames: SpriteFrames = null
+var _tier2_cache_key: String = ""
+var _tier2_element_cache_key: String = ""
+var _tier2_started: bool = false
 var _last_pos: Vector2 = Vector2.ZERO
 var _pos: Vector2 = Vector2.ZERO
 var _is_player: bool = false
@@ -99,6 +112,8 @@ var _has_idle_s: bool = false
 
 static var _mob_slot_counter: int = 0
 static var _mob_anim_keys: Dictionary = {} # "idle" | "walk" -> Array[StringName] (len 8)
+static var _weapon_frames_cache: Dictionary = {} # "base|p|s" -> SpriteFrames
+static var _element_frames_cache: Dictionary = {} # "prefix|el" -> SpriteFrames
 
 @onready var _sprite: AnimatedSprite2D = $Sprite
 @onready var _body: CharacterBody2D = get_parent() as CharacterBody2D
@@ -134,26 +149,216 @@ func _ready() -> void:
 			_has_walk_s = _sprite.sprite_frames.has_animation(&"walk_s")
 			_has_idle_s = _sprite.sprite_frames.has_animation(&"idle_s")
 		return
-	_add_derived_animations()
-	_add_element_sets()
+	var ids: Array = _get_weapon_ids()
+	_add_derived_animations(ids)
+	_weapon_set_done = true
+	_add_weapon_set(ids)
+	_setup_element_sets_lazy()
+
+
+func _get_weapon_ids() -> Array:
+	var ids: Array = []
+	if _body == null:
+		return ["", ""]
+	for weapon in [_body.get("primary_weapon"), _body.get("secondary_weapon")]:
+		ids.append(str(weapon.get("id", "")) if weapon is Dictionary else "")
+	return ids
+
+
+static func _is_tier1_anim(anim: StringName) -> bool:
+	var s: String = String(anim)
+	return (
+		s.begins_with("idle_")
+		or s.begins_with("walk_")
+		or s.begins_with("dash_")
+		or s.begins_with("sword_idle_")
+		or s.begins_with("sword_walk_")
+		or s.begins_with("bow_idle_")
+		or s.begins_with("bow_walk_")
+		or s.begins_with("sword1_")
+		or s.begins_with("bow1_")
+	)
+
+
+## Returns the weapon/derived/starting-element PNG paths this loadout will load, so LoadingScreen
+## can warm them in the resource cache before arena handover.
+## When tier1_only=true, only essential frame-1 animations (idle, walk, dash, sword1, bow1) are returned;
+## heavy charge/combo2-3/cast sheets stream in background threads right after the arena opens.
+static func collect_preload_paths(visual_scene: PackedScene, primary_id: String, secondary_id: String, active_element: String = "fire", tier1_only: bool = true) -> Array[String]:
+	var out: Array[String] = []
+	if visual_scene == null:
+		return out
+	var state: SceneState = visual_scene.get_state()
+	var base: String = ""
+	# Map each source sheet path -> bitmask (1 = used by non-bow anims, 2 = used by bow_* anims)
+	var source_pngs: Dictionary = {}
+	for ni in range(state.get_node_count()):
+		for pi in range(state.get_node_property_count(ni)):
+			if state.get_node_property_name(ni, pi) != &"sprite_frames":
+				continue
+			var sf := state.get_node_property_value(ni, pi) as SpriteFrames
+			if sf == null:
+				continue
+			for anim in sf.get_animation_names():
+				if tier1_only and not _is_tier1_anim(anim):
+					continue
+				var bit: int = 2 if String(anim).begins_with("bow") else 1
+				var fc: int = sf.get_frame_count(anim)
+				for fi in range(fc):
+					var at := sf.get_frame_texture(anim, fi) as AtlasTexture
+					if at == null or at.atlas == null:
+						continue
+					var rp: String = at.atlas.resource_path
+					source_pngs[rp] = int(source_pngs.get(rp, 0)) | bit
+					if base.is_empty():
+						for root in WEAPON_ROOTS:
+							if rp.begins_with(root):
+								base = root
+								break
+	if base.is_empty():
+		return out
+	var seen: Dictionary = {}
+	if base == SHIROU_ROOT:
+		var pair: String = base + "weapons/%s__%s/" % [primary_id, secondary_id]
+		var use_pair: bool = not primary_id.is_empty() and ResourceLoader.exists(pair + "combat/dash_s.png")
+		var el_root: String = (pair if use_pair else base) + "elements/%s/" % active_element
+		for rp in source_pngs:
+			var rel: String = String(rp).trim_prefix(base)
+			var ep: String = el_root + rel
+			# Skip dead pair/combat sheet when active element overrides it directly.
+			if ResourceLoader.exists(ep):
+				if not seen.has(ep):
+					seen[ep] = true
+					out.append(ep)
+			elif use_pair:
+				var pp: String = pair + rel
+				if not seen.has(pp) and ResourceLoader.exists(pp):
+					seen[pp] = true
+					out.append(pp)
+	elif base == DERIVED_ROOT:
+		var sword_root: String = base + "weapons/%s/" % primary_id
+		var bow_root: String = base + "weapons/%s/" % secondary_id
+		for rp in source_pngs:
+			var rel: String = String(rp).trim_prefix(base)
+			var mask: int = int(source_pngs[rp])
+			if (mask & 1) != 0 and not primary_id.is_empty():
+				var wp: String = sword_root + rel
+				if not seen.has(wp) and ResourceLoader.exists(wp):
+					seen[wp] = true
+					out.append(wp)
+			if (mask & 2) != 0 and not secondary_id.is_empty():
+				var bp: String = bow_root + rel
+				if not seen.has(bp) and ResourceLoader.exists(bp):
+					seen[bp] = true
+					out.append(bp)
+		for dir in DIRS:
+			for rel_info in _frey_derived_rel_paths(dir, tier1_only):
+				var is_bow: bool = bool(rel_info[1])
+				var rel: String = String(rel_info[0])
+				var wroot: String = bow_root if is_bow else sword_root
+				var chosen: String = wroot + rel if ResourceLoader.exists(wroot + rel) else (DERIVED_ROOT + rel)
+				if not seen.has(chosen) and ResourceLoader.exists(chosen):
+					seen[chosen] = true
+					out.append(chosen)
+	else:
+		var sword_root: String = base + "weapons/%s/" % primary_id
+		var bow_root: String = base + "weapons/%s/" % secondary_id
+		for rp in source_pngs:
+			var rel: String = String(rp).trim_prefix(base)
+			var mask: int = int(source_pngs[rp])
+			if (mask & 1) != 0 and not primary_id.is_empty():
+				var wp: String = sword_root + rel
+				if not seen.has(wp) and ResourceLoader.exists(wp):
+					seen[wp] = true
+					out.append(wp)
+			if (mask & 2) != 0 and not secondary_id.is_empty():
+				var bp: String = bow_root + rel
+				if not seen.has(bp) and ResourceLoader.exists(bp):
+					seen[bp] = true
+					out.append(bp)
+	return out
+
+
+static func _frey_derived_rel_paths(dir: String, tier1_only: bool = false) -> Array:
+	var list: Array = [["strips/dash_%s.png" % dir, false]]
+	for attack in MOVE_STRIPS:
+		if tier1_only and attack != "sword1" and attack != "bow1":
+			continue
+		list.append(["%s_move_%s.png" % [MOVE_STRIPS[attack], dir], String(attack).begins_with("bow")])
+	if not tier1_only:
+		for pose in CHARGE_POSES:
+			list.append(["%s_charge_%s.png" % [MOVE_STRIPS[pose], dir], String(pose).begins_with("bow")])
+		for cast in FREY_CASTS:
+			list.append([FREY_CAST_STRIPS + "%s_%s.png" % [cast, dir], false])
+	return list
 
 
 ## Only Frey has derived strips; the other characters and mobs share this script.
-func _add_derived_animations() -> void:
+## Loads Tier 1 derived strips immediately from weapon folders; queues Tier 2 (combo 2-3, charge, casts)
+## to stream on background worker threads during early gameplay.
+func _add_derived_animations(ids: Array = ["", ""]) -> void:
 	var frames: SpriteFrames = _sprite.sprite_frames
 	if frames == null or not frames.has_animation("sword1_s") or frames.has_animation("dash_s"):
 		return
+	var p_id: String = str(ids[0]) if ids.size() > 0 else ""
+	var s_id: String = str(ids[1]) if ids.size() > 1 else ""
+	var sword_root: String = DERIVED_ROOT + "weapons/%s/" % p_id if not p_id.is_empty() else ""
+	var bow_root: String = DERIVED_ROOT + "weapons/%s/" % s_id if not s_id.is_empty() else ""
+	var cache_key: String = "%s|%s|%s" % [DERIVED_ROOT, p_id, s_id]
+	if _weapon_frames_cache.has(cache_key):
+		return
+	var working: SpriteFrames = frames.duplicate(false) as SpriteFrames
 	for dir in DIRS:
-		_add_sheet(frames, "dash_%s" % dir, DERIVED_ROOT + "strips/dash_%s.png" % dir, DASH_FPS)
-		for attack in MOVE_STRIPS:
-			_add_sheet(frames, "%s_move_%s" % [attack, dir],
-				DERIVED_ROOT + "%s_move_%s.png" % [MOVE_STRIPS[attack], dir],
-				frames.get_animation_speed("%s_%s" % [attack, dir]))
+		# Tier 1 derived strips (preloaded in LoadingScreen -> instant)
+		_add_sheet_prefer(working, "dash_%s" % dir, sword_root, DERIVED_ROOT, "strips/dash_%s.png" % dir, DASH_FPS)
+		for attack in ["sword1", "bow1"]:
+			var pref: String = bow_root if attack == "bow1" else sword_root
+			_add_sheet_prefer(working, "%s_move_%s" % [attack, dir], pref, DERIVED_ROOT,
+				"%s_move_%s.png" % [MOVE_STRIPS[attack], dir],
+				working.get_animation_speed("%s_%s" % [attack, dir]))
+		# Tier 2 derived strips (streamed in background after arena opens)
+		for attack in ["sword2", "sword3", "bow2", "bow3"]:
+			var pref: String = bow_root if String(attack).begins_with("bow") else sword_root
+			var rel: String = "%s_move_%s.png" % [MOVE_STRIPS[attack], dir]
+			var chosen: String = pref + rel if (not pref.is_empty() and ResourceLoader.exists(pref + rel)) else (DERIVED_ROOT + rel)
+			if ResourceLoader.exists(chosen):
+				_tier2_jobs.append({
+					"anim": "%s_move_%s" % [attack, dir],
+					"path": chosen,
+					"fps": working.get_animation_speed("%s_%s" % [attack, dir]),
+					"is_derived": true,
+				})
 		for pose in CHARGE_POSES:
-			_add_sheet(frames, "%s_charge_%s" % [pose, dir],
-				DERIVED_ROOT + "%s_charge_%s.png" % [MOVE_STRIPS[pose], dir], STRIDE_FPS)
+			var pref: String = bow_root if String(pose).begins_with("bow") else sword_root
+			var rel: String = "%s_charge_%s.png" % [MOVE_STRIPS[pose], dir]
+			var chosen: String = pref + rel if (not pref.is_empty() and ResourceLoader.exists(pref + rel)) else (DERIVED_ROOT + rel)
+			if ResourceLoader.exists(chosen):
+				_tier2_jobs.append({
+					"anim": "%s_charge_%s" % [pose, dir],
+					"path": chosen,
+					"fps": STRIDE_FPS,
+					"is_derived": true,
+				})
 		for cast in FREY_CASTS:
-			_add_sheet(frames, "%s_%s" % [cast, dir], DERIVED_ROOT + FREY_CAST_STRIPS + "%s_%s.png" % [cast, dir], CAST_FPS)
+			var rel: String = FREY_CAST_STRIPS + "%s_%s.png" % [cast, dir]
+			var chosen: String = sword_root + rel if (not sword_root.is_empty() and ResourceLoader.exists(sword_root + rel)) else (DERIVED_ROOT + rel)
+			if ResourceLoader.exists(chosen):
+				_tier2_jobs.append({
+					"anim": "%s_%s" % [cast, dir],
+					"path": chosen,
+					"fps": CAST_FPS,
+					"is_derived": true,
+				})
+	_sprite.sprite_frames = working
+
+
+func _add_sheet_prefer(frames: SpriteFrames, anim: String, pref_root: String, fallback_root: String, rel: String, fps: float) -> void:
+	if frames.has_animation(anim):
+		return
+	if not pref_root.is_empty() and ResourceLoader.exists(pref_root + rel):
+		_add_sheet(frames, anim, pref_root + rel, fps)
+	else:
+		_add_sheet(frames, anim, fallback_root + rel, fps)
 
 
 ## Frames read left to right, then top to bottom; only the charge sheets have more than one row.
@@ -172,66 +377,350 @@ func _add_sheet(frames: SpriteFrames, anim: String, path: String, fps: float) ->
 			frames.add_frame(anim, atlas)
 
 
-## One SpriteFrames per element: every animation kept, its frames read from the element's copy of
-## the same sheet where there is one, from the plain sheet otherwise.
-func _add_element_sets() -> void:
-	var frames: SpriteFrames = _sprite.sprite_frames
-	if frames == null or not frames.has_animation("dash_s"): # Frey's only once her derived strips are in
+## Builds ONLY the active starting element (or streams its Tier 2 bow2/bow3 sheets in background)
+## and queues the remaining 3 elements for gradual background warmup after Tier 2 completes.
+func _setup_element_sets_lazy() -> void:
+	if _element_source_frames == null or _element_dir_root.is_empty():
 		return
-	var dash: AtlasTexture = frames.get_frame_texture(&"dash_s", 0) as AtlasTexture
-	var base: String = ""
-	for candidate in ELEMENT_SETS:
-		if dash != null and dash.atlas != null and dash.atlas.resource_path.begins_with(candidate):
-			base = candidate
-	if base.is_empty():
-		return
-	for element in ELEMENTS:
-		var root: String = base + "elements/%s/" % element
-		if ResourceLoader.exists(root + String(ELEMENT_SETS[base])):
-			_element_frames[element] = _copy_frames(frames, base, root, root)
-	if not _element_frames.is_empty():
-		_element_frames[""] = frames
+	_element_frames[""] = _element_source_frames
+	var start_el: String = str(_body.get("active_element")) if _body != null else "fire"
+	if not (start_el in ELEMENTS):
+		start_el = "fire"
+	if not _tier2_jobs.is_empty():
+		# Tier 2 is already streaming start_el's bow2/bow3 sheets directly into _element_source_frames.
+		_element_frames[start_el] = _element_source_frames
+	else:
+		_ensure_element_frames(start_el)
+	_pending_element_warms.clear()
+	for el in ELEMENTS:
+		if el != start_el and not _element_frames.has(el):
+			var ckey: String = "%s|%s" % [_element_cache_prefix, el]
+			if _element_frames_cache.has(ckey):
+				_element_frames[el] = _element_frames_cache[ckey]
+			else:
+				_pending_element_warms.append(el)
+
+
+func _ensure_element_frames(element: String) -> SpriteFrames:
+	if _element_frames.has(element):
+		return _element_frames[element] as SpriteFrames
+	if _element_source_frames == null or _element_dir_root.is_empty():
+		return _sprite.sprite_frames
+	var ckey: String = "%s|%s" % [_element_cache_prefix, element]
+	if _element_frames_cache.has(ckey):
+		var cached: SpriteFrames = _element_frames_cache[ckey] as SpriteFrames
+		_element_frames[element] = cached
+		return cached
+	var root: String = _element_dir_root + "%s/" % element
+	var probe: String = String(ELEMENT_SETS.get(SHIROU_ROOT, "combat/bow3_s.png"))
+	if not ResourceLoader.exists(root + probe):
+		return _element_source_frames
+	var preloaded: Dictionary = _pending_warm_sheets if _pending_warm_element == element else {}
+	var built: SpriteFrames = _copy_frames(_element_source_frames, _element_base_root, root, root, preloaded)
+	_element_frames_cache[ckey] = built
+	_element_frames[element] = built
+	if _pending_warm_element == element:
+		_pending_warm_element = ""
+		_pending_warm_paths.clear()
+		_pending_warm_sheets.clear()
+	_pending_element_warms.erase(element)
+	return built
+
+
+func _step_background_element_warmup() -> void:
+	if _pending_warm_element.is_empty():
+		while not _pending_element_warms.is_empty():
+			var next_el: String = _pending_element_warms[0]
+			if _element_frames.has(next_el):
+				_pending_element_warms.remove_at(0)
+				continue
+			var ckey: String = "%s|%s" % [_element_cache_prefix, next_el]
+			if _element_frames_cache.has(ckey):
+				_element_frames[next_el] = _element_frames_cache[ckey]
+				_pending_element_warms.remove_at(0)
+				continue
+			var root: String = _element_dir_root + "%s/" % next_el
+			var probe: String = String(ELEMENT_SETS.get(SHIROU_ROOT, "combat/bow3_s.png"))
+			if not ResourceLoader.exists(root + probe):
+				_pending_element_warms.remove_at(0)
+				continue
+			_pending_warm_element = next_el
+			_pending_warm_sheets = {}
+			_pending_warm_paths = _collect_override_paths(_element_source_frames, _element_base_root, root)
+			if not OS.has_feature("web"):
+				for p in _pending_warm_paths:
+					ResourceLoader.load_threaded_request(p, "", false)
+			break
+		if _pending_warm_element.is_empty():
+			return
+
+	# Pull up to 2 ready sheets per frame so warmup never causes a frame drop.
+	var budget: int = 2
+	var use_threaded: bool = not OS.has_feature("web")
+	while budget > 0 and not _pending_warm_paths.is_empty():
+		var path: String = _pending_warm_paths[_pending_warm_paths.size() - 1]
+		if use_threaded:
+			var st := ResourceLoader.load_threaded_get_status(path)
+			if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				return
+			_pending_warm_paths.pop_back()
+			if st == ResourceLoader.THREAD_LOAD_LOADED:
+				_pending_warm_sheets[path] = ResourceLoader.load_threaded_get(path)
+			else:
+				_pending_warm_sheets[path] = load(path)
+		else:
+			_pending_warm_paths.pop_back()
+			_pending_warm_sheets[path] = load(path)
+		budget -= 1
+
+	if _pending_warm_paths.is_empty():
+		_ensure_element_frames(_pending_warm_element)
+
+
+func _collect_override_paths(frames: SpriteFrames, base: String, root: String) -> Array[String]:
+	var out: Array[String] = []
+	var seen: Dictionary = {}
+	for anim in frames.get_animation_names():
+		var fc: int = frames.get_frame_count(anim)
+		for fi in range(fc):
+			var at := frames.get_frame_texture(anim, fi) as AtlasTexture
+			if at == null or at.atlas == null or not at.atlas.resource_path.begins_with(base):
+				continue
+			var rel: String = _strip_element_prefix(at.atlas.resource_path.trim_prefix(base))
+			var path: String = root + rel
+			if not seen.has(path) and ResourceLoader.exists(path):
+				seen[path] = true
+				out.append(path)
+	return out
+
+
+static func _strip_element_prefix(rel: String) -> String:
+	if rel.begins_with("elements/"):
+		var slash2: int = rel.find("/", 9)
+		if slash2 != -1:
+			return rel.substr(slash2 + 1)
+	return rel
+
+
+func _detect_base_root(frames: SpriteFrames) -> String:
+	if frames == null:
+		return ""
+	for anim_name in [&"dash_s", &"sword1_s", &"idle_s"]:
+		if frames.has_animation(anim_name) and frames.get_frame_count(anim_name) > 0:
+			var at := frames.get_frame_texture(anim_name, 0) as AtlasTexture
+			if at != null and at.atlas != null:
+				for root in WEAPON_ROOTS:
+					if at.atlas.resource_path.begins_with(root):
+						return root
+	return ""
 
 
 ## The primary's set draws the sword_* (LMB) slots and the stances, the secondary's the bow_* (RMB) slots;
-## read once the player has its loadout.
-func _add_weapon_set() -> void:
+## applies Tier 1 (preloaded) animations immediately in _ready() and streams Tier 2 animations in background.
+func _add_weapon_set(ids: Array = []) -> void:
+	if ids.is_empty():
+		ids = _get_weapon_ids()
 	var frames: SpriteFrames = _sprite.sprite_frames
-	var dash: AtlasTexture = frames.get_frame_texture(&"dash_s", 0) as AtlasTexture if frames.has_animation(&"dash_s") else null
-	var base: String = ""
-	for root in WEAPON_ROOTS:
-		if dash != null and dash.atlas != null and dash.atlas.resource_path.begins_with(root):
-			base = root
+	if frames == null:
+		return
+	var base: String = _detect_base_root(frames)
 	if base.is_empty():
 		return
-	var ids: Array = []
-	for weapon in [_body.get("primary_weapon"), _body.get("secondary_weapon")]:
-		ids.append(str(weapon.get("id", "")) if weapon is Dictionary else "")
+	var p_id: String = str(ids[0]) if ids.size() > 0 else ""
+	var s_id: String = str(ids[1]) if ids.size() > 1 else ""
 	if base == SHIROU_ROOT:
-		var pair: String = base + "weapons/%s__%s/" % ids
-		if not ResourceLoader.exists(pair + "combat/dash_s.png"):
+		var start_el: String = str(_body.get("active_element")) if _body != null else "fire"
+		if not (start_el in ELEMENTS):
+			start_el = "fire"
+		var pair: String = base + "weapons/%s__%s/" % [p_id, s_id]
+		var use_pair: bool = not p_id.is_empty() and ResourceLoader.exists(pair + "combat/dash_s.png")
+		var active_root: String = pair if use_pair else base
+		var el_root: String = active_root + "elements/%s/" % start_el
+		var pair_key: String = "%s|%s|%s" % [base, p_id, s_id]
+		var el_cache_key: String = "%s|%s" % [active_root, start_el]
+		if _element_frames_cache.has(el_cache_key):
+			var cached_el: SpriteFrames = _element_frames_cache[el_cache_key] as SpriteFrames
+			_element_source_frames = cached_el
+			_element_base_root = active_root
+			_element_dir_root = active_root + "elements/"
+			_element_cache_prefix = active_root
+			_set_frames(cached_el)
 			return
-		var pair_frames: SpriteFrames = _copy_frames(frames, base, pair, pair)
-		if not _element_frames.is_empty(): # his kit-coloured throw effects, redone over this pair's gear
-			for element in ELEMENTS:
-				var root: String = pair + "elements/%s/" % element
-				_element_frames[element] = _copy_frames(pair_frames, pair, root, root)
-			_element_frames[""] = pair_frames
-		_set_frames(pair_frames)
+		var partial: SpriteFrames = _copy_frames_staged(frames, base, active_root, active_root, el_root)
+		_tier2_target_frames = partial
+		_tier2_cache_key = pair_key if use_pair else ""
+		_tier2_element_cache_key = el_cache_key
+		_element_source_frames = partial
+		_element_base_root = active_root
+		_element_dir_root = active_root + "elements/"
+		_element_cache_prefix = active_root
+		_set_frames(partial)
 		return
-	_set_frames(_copy_frames(frames, base, base + "weapons/%s/" % ids[0], base + "weapons/%s/" % ids[1]))
+
+	var cache_key: String = "%s|%s|%s" % [base, p_id, s_id]
+	if _weapon_frames_cache.has(cache_key):
+		_set_frames(_weapon_frames_cache[cache_key] as SpriteFrames)
+	else:
+		var partial: SpriteFrames = _copy_frames_staged(frames, base, base + "weapons/%s/" % p_id, base + "weapons/%s/" % s_id)
+		_tier2_target_frames = partial
+		_tier2_cache_key = cache_key
+		if _tier2_jobs.is_empty():
+			_weapon_frames_cache[cache_key] = partial
+		_set_frames(partial)
 	if base == DERIVED_ROOT:
 		var mat: ShaderMaterial = ShaderMaterial.new()
 		mat.shader = ELEMENT_TINT_SHADER
 		_sprite.material = mat
 
 
-## Every animation kept, its frames read from the root's copy of the same sheet where there is one, from the
-## plain sheet otherwise: bow_* animations from bow_root, the rest from sword_root.
-func _copy_frames(frames: SpriteFrames, base: String, sword_root: String, bow_root: String) -> SpriteFrames:
+## Copies frames immediately for Tier 1 animations (already cached by LoadingScreen), while deferring
+## Tier 2 (combo 2-3, charge, casts) sheet overrides to background worker threads.
+func _copy_frames_staged(frames: SpriteFrames, base: String, sword_root: String, bow_root: String, element_root: String = "") -> SpriteFrames:
 	var copy: SpriteFrames = SpriteFrames.new()
 	copy.remove_animation(&"default")
 	var sheets: Dictionary = {}
+	var seen_tier2_paths: Dictionary = {}
+	for anim in frames.get_animation_names():
+		copy.add_animation(anim)
+		copy.set_animation_speed(anim, frames.get_animation_speed(anim))
+		copy.set_animation_loop(anim, frames.get_animation_loop(anim))
+		var root: String = bow_root if String(anim).begins_with("bow") else sword_root
+		var is_t1: bool = _is_tier1_anim(anim)
+		var fc: int = frames.get_frame_count(anim)
+		if is_t1:
+			for i in range(fc):
+				copy.add_frame(anim, _element_texture(frames.get_frame_texture(anim, i), base, root, sheets),
+					frames.get_frame_duration(anim, i))
+		else:
+			var anim_needs_patch: bool = false
+			var patch_paths: Dictionary = {} # source_rp -> override_path
+			for i in range(fc):
+				var tex: Texture2D = frames.get_frame_texture(anim, i)
+				copy.add_frame(anim, tex, frames.get_frame_duration(anim, i))
+				var at := tex as AtlasTexture
+				if at != null and at.atlas != null and at.atlas.resource_path.begins_with(base):
+					var rp: String = at.atlas.resource_path
+					if not patch_paths.has(rp):
+						var rel: String = _strip_element_prefix(rp.trim_prefix(base))
+						var chosen: String = ""
+						if not element_root.is_empty() and ResourceLoader.exists(element_root + rel):
+							chosen = element_root + rel
+						elif root != base and ResourceLoader.exists(root + rel):
+							chosen = root + rel
+						patch_paths[rp] = chosen
+						if not chosen.is_empty():
+							anim_needs_patch = true
+							seen_tier2_paths[chosen] = true
+			if anim_needs_patch:
+				_tier2_jobs.append({
+					"anim": anim,
+					"is_derived": false,
+					"patch_paths": patch_paths,
+				})
+	return copy
+
+
+func _step_tier2_stream() -> void:
+	if _tier2_jobs.is_empty() or _tier2_target_frames == null:
+		return
+	var use_threaded: bool = not OS.has_feature("web")
+	if not _tier2_started:
+		_tier2_started = true
+		if use_threaded:
+			var req_seen: Dictionary = {}
+			for job in _tier2_jobs:
+				if bool(job["is_derived"]):
+					var p: String = String(job["path"])
+					if not req_seen.has(p):
+						req_seen[p] = true
+						ResourceLoader.load_threaded_request(p, "", false)
+				else:
+					var pm: Dictionary = job["patch_paths"]
+					for rp in pm:
+						var p: String = String(pm[rp])
+						if not p.is_empty() and not req_seen.has(p):
+							req_seen[p] = true
+							ResourceLoader.load_threaded_request(p, "", false)
+
+	var budget: int = 4
+	var idx: int = 0
+	while budget > 0 and idx < _tier2_jobs.size():
+		var job: Dictionary = _tier2_jobs[idx]
+		if bool(job["is_derived"]):
+			var p: String = String(job["path"])
+			var sheet: Texture2D = null
+			if use_threaded:
+				var st := ResourceLoader.load_threaded_get_status(p)
+				if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					idx += 1
+					continue
+				sheet = ResourceLoader.load_threaded_get(p) as Texture2D if st == ResourceLoader.THREAD_LOAD_LOADED else load(p) as Texture2D
+			else:
+				sheet = load(p) as Texture2D
+			_tier2_jobs.remove_at(idx)
+			if sheet != null:
+				_add_loaded_sheet(_tier2_target_frames, String(job["anim"]), sheet, float(job["fps"]))
+			budget -= 1
+		else:
+			var pm: Dictionary = job["patch_paths"]
+			var ready_all: bool = true
+			var loaded_map: Dictionary = {}
+			for rp in pm:
+				var p: String = String(pm[rp])
+				if p.is_empty():
+					continue
+				if use_threaded:
+					var st := ResourceLoader.load_threaded_get_status(p)
+					if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+						ready_all = false
+						break
+					loaded_map[rp] = ResourceLoader.load_threaded_get(p) as Texture2D if st == ResourceLoader.THREAD_LOAD_LOADED else load(p) as Texture2D
+				else:
+					loaded_map[rp] = load(p) as Texture2D
+			if not ready_all:
+				idx += 1
+				continue
+			_tier2_jobs.remove_at(idx)
+			var anim: StringName = job["anim"]
+			var fc: int = _tier2_target_frames.get_frame_count(anim)
+			for fi in range(fc):
+				var old_at := _tier2_target_frames.get_frame_texture(anim, fi) as AtlasTexture
+				if old_at != null and old_at.atlas != null and loaded_map.has(old_at.atlas.resource_path):
+					var new_sheet: Texture2D = loaded_map[old_at.atlas.resource_path] as Texture2D
+					if new_sheet != null:
+						var swapped := AtlasTexture.new()
+						swapped.atlas = new_sheet
+						swapped.region = old_at.region
+						_tier2_target_frames.set_frame(anim, fi, swapped, _tier2_target_frames.get_frame_duration(anim, fi))
+			budget -= 1
+
+	if _tier2_jobs.is_empty():
+		if not _tier2_cache_key.is_empty():
+			_weapon_frames_cache[_tier2_cache_key] = _tier2_target_frames
+		if not _tier2_element_cache_key.is_empty():
+			_element_frames_cache[_tier2_element_cache_key] = _tier2_target_frames
+
+
+func _add_loaded_sheet(frames: SpriteFrames, anim: String, sheet: Texture2D, fps: float) -> void:
+	if frames.has_animation(anim) or sheet == null:
+		return
+	frames.add_animation(anim)
+	frames.set_animation_speed(anim, fps)
+	frames.set_animation_loop(anim, false)
+	for row in sheet.get_height() / DERIVED_FRAME:
+		for col in sheet.get_width() / DERIVED_FRAME:
+			var atlas: AtlasTexture = AtlasTexture.new()
+			atlas.atlas = sheet
+			atlas.region = Rect2(col * DERIVED_FRAME, row * DERIVED_FRAME, DERIVED_FRAME, DERIVED_FRAME)
+			frames.add_frame(anim, atlas)
+
+
+## Every animation kept, its frames read from the root's copy of the same sheet where there is one, from the
+## plain sheet otherwise: bow_* animations from bow_root, the rest from sword_root.
+func _copy_frames(frames: SpriteFrames, base: String, sword_root: String, bow_root: String, preloaded_sheets: Dictionary = {}) -> SpriteFrames:
+	var copy: SpriteFrames = SpriteFrames.new()
+	copy.remove_animation(&"default")
+	var sheets: Dictionary = preloaded_sheets
 	for anim in frames.get_animation_names():
 		copy.add_animation(anim)
 		copy.set_animation_speed(anim, frames.get_animation_speed(anim))
@@ -244,10 +733,13 @@ func _copy_frames(frames: SpriteFrames, base: String, sword_root: String, bow_ro
 
 
 func _element_texture(texture: Texture2D, base: String, root: String, sheets: Dictionary) -> Texture2D:
+	if root == base:
+		return texture
 	var atlas: AtlasTexture = texture as AtlasTexture
 	if atlas == null or atlas.atlas == null or not atlas.atlas.resource_path.begins_with(base):
 		return texture
-	var path: String = root + atlas.atlas.resource_path.trim_prefix(base)
+	var rel: String = _strip_element_prefix(atlas.atlas.resource_path.trim_prefix(base))
+	var path: String = root + rel
 	if not sheets.has(path):
 		sheets[path] = load(path) if ResourceLoader.exists(path) else null
 	if sheets[path] == null:
@@ -263,6 +755,7 @@ func _sync_element() -> void:
 	if not _weapon_set_done:
 		_weapon_set_done = true
 		_add_weapon_set()
+		_setup_element_sets_lazy()
 	var element: String = str(_body.get("active_element"))
 	if element == _element:
 		return
@@ -273,9 +766,9 @@ func _sync_element() -> void:
 		mat.set_shader_parameter("deep", ramp[0])
 		mat.set_shader_parameter("mid", ramp[1])
 		mat.set_shader_parameter("pale", ramp[2])
-	if _element_frames.is_empty():
+	if _element_source_frames == null:
 		return
-	var frames: SpriteFrames = _element_frames.get(element, _element_frames[""])
+	var frames: SpriteFrames = _ensure_element_frames(element)
 	if _sprite.sprite_frames != frames:
 		_set_frames(frames)
 
@@ -293,6 +786,10 @@ func _set_frames(frames: SpriteFrames) -> void:
 func _process(_delta: float) -> void:
 	var behind: float = 1.0 - Engine.get_physics_interpolation_fraction()
 	_sprite.global_position = to_global(_rest_position) + (_last_pos - _pos) * behind
+	if not _tier2_jobs.is_empty():
+		_step_tier2_stream()
+	elif not _pending_element_warms.is_empty() or not _pending_warm_element.is_empty():
+		_step_background_element_warmup()
 
 
 func step_mob_anim(step_dt: float) -> void:

@@ -18,20 +18,23 @@ const VOICES: Dictionary = {
 	"weaver": [["Other/ghost_long.wav", "Environment/gurgling.wav"], Vector2(0.5, 0.66)],
 }
 
+static var _shared_streams: Dictionary = {} # mob id -> Array[AudioStream]
 var _streams: Dictionary = {} # mob id -> Array[AudioStream]
 var _voices: Array[AudioStreamPlayer2D] = []
 var _timer: float = 3.0
 
 
 func _ready() -> void:
-	for mob_id in VOICES:
-		var list: Array = []
-		for rel in VOICES[mob_id][0]:
-			if ResourceLoader.exists(LIB + rel):
-				var s := load(LIB + rel) as AudioStream
-				if s != null:
-					list.append(s)
-		_streams[mob_id] = list
+	if _shared_streams.is_empty():
+		for mob_id in VOICES:
+			var list: Array = []
+			for rel in VOICES[mob_id][0]:
+				if ResourceLoader.exists(LIB + rel):
+					var s := load(LIB + rel) as AudioStream
+					if s != null:
+						list.append(s)
+			_shared_streams[mob_id] = list
+	_streams = _shared_streams
 	for i in range(MAX_VOICES):
 		var v := AudioStreamPlayer2D.new()
 		v.bus = &"SFX"

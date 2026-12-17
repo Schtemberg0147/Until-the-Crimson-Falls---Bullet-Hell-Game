@@ -4,6 +4,9 @@ extends StaticBody2D
 
 const FogTextures = preload("res://world/lighting/fog_textures.gd")
 const CaptiveSeraphimScript = preload("res://world/props/captive_seraphim.gd")
+
+static var _shared_sparkle_mat: ParticleProcessMaterial = null
+static var _shared_shatter_mat: ParticleProcessMaterial = null
 const POD_VISUAL_PATH: String = "res://sprites/visuals/seraphim_pod_visual.tscn"
 const WISP_VISUAL_PATH: String = "res://sprites/visuals/seraphim_wisp_visual.tscn"
 
@@ -339,28 +342,30 @@ func _configure_lighting_and_particles() -> void:
 		sparkle_particles.lifetime = 1.8
 		sparkle_particles.preprocess = 1.0
 
-		var mat := ParticleProcessMaterial.new()
-		mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-		mat.emission_box_extents = Vector3(14.0, 14.0, 0.0)
-		mat.direction = Vector3(0.0, -1.0, 0.0)
-		mat.spread = 24.0
-		mat.gravity = Vector3(0.0, -6.0, 0.0)
-		mat.initial_velocity_min = 10.0
-		mat.initial_velocity_max = 22.0
-		mat.scale_min = 0.14
-		mat.scale_max = 0.28
+		if _shared_sparkle_mat == null:
+			var mat := ParticleProcessMaterial.new()
+			mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+			mat.emission_box_extents = Vector3(14.0, 14.0, 0.0)
+			mat.direction = Vector3(0.0, -1.0, 0.0)
+			mat.spread = 24.0
+			mat.gravity = Vector3(0.0, -6.0, 0.0)
+			mat.initial_velocity_min = 10.0
+			mat.initial_velocity_max = 22.0
+			mat.scale_min = 0.14
+			mat.scale_max = 0.28
 
-		var grad := Gradient.new()
-		grad.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
-		grad.colors = PackedColorArray([
-			Color(1.0, 0.92, 0.65, 0.0),
-			Color(1.0, 0.90, 0.58, 0.85),
-			Color(1.0, 0.96, 0.82, 0.0),
-		])
-		var grad_tex := GradientTexture1D.new()
-		grad_tex.gradient = grad
-		mat.color_ramp = grad_tex
-		sparkle_particles.process_material = mat
+			var grad := Gradient.new()
+			grad.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 0.92, 0.65, 0.0),
+				Color(1.0, 0.90, 0.58, 0.85),
+				Color(1.0, 0.96, 0.82, 0.0),
+			])
+			var grad_tex := GradientTexture1D.new()
+			grad_tex.gradient = grad
+			mat.color_ramp = grad_tex
+			_shared_sparkle_mat = mat
+		sparkle_particles.process_material = _shared_sparkle_mat
 
 	if is_instance_valid(shatter_particles):
 		shatter_particles.texture = dot_tex
@@ -372,27 +377,29 @@ func _configure_lighting_and_particles() -> void:
 		shatter_particles.lifetime = 0.65
 		shatter_particles.emitting = false
 
-		var smat := ParticleProcessMaterial.new()
-		smat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-		smat.emission_sphere_radius = 14.0
-		smat.direction = Vector3(0.0, -1.0, 0.0)
-		smat.spread = 180.0
-		smat.gravity = Vector3(0.0, 60.0, 0.0)
-		smat.initial_velocity_min = 70.0
-		smat.initial_velocity_max = 175.0
-		smat.damping_min = 110.0
-		smat.damping_max = 180.0
-		smat.scale_min = 0.22
-		smat.scale_max = 0.44
+		if _shared_shatter_mat == null:
+			var smat := ParticleProcessMaterial.new()
+			smat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+			smat.emission_sphere_radius = 14.0
+			smat.direction = Vector3(0.0, -1.0, 0.0)
+			smat.spread = 180.0
+			smat.gravity = Vector3(0.0, 60.0, 0.0)
+			smat.initial_velocity_min = 70.0
+			smat.initial_velocity_max = 175.0
+			smat.damping_min = 110.0
+			smat.damping_max = 180.0
+			smat.scale_min = 0.22
+			smat.scale_max = 0.44
 
-		var sgrad := Gradient.new()
-		sgrad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-		sgrad.colors = PackedColorArray([
-			Color(1.0, 0.98, 0.86, 1.0),
-			Color(1.0, 0.86, 0.46, 0.92),
-			Color(1.0, 0.94, 0.72, 0.0),
-		])
-		var sgrad_tex := GradientTexture1D.new()
-		sgrad_tex.gradient = sgrad
-		smat.color_ramp = sgrad_tex
-		shatter_particles.process_material = smat
+			var sgrad := Gradient.new()
+			sgrad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+			sgrad.colors = PackedColorArray([
+				Color(1.0, 0.98, 0.86, 1.0),
+				Color(1.0, 0.86, 0.46, 0.92),
+				Color(1.0, 0.94, 0.72, 0.0),
+			])
+			var sgrad_tex := GradientTexture1D.new()
+			sgrad_tex.gradient = sgrad
+			smat.color_ramp = sgrad_tex
+			_shared_shatter_mat = smat
+		shatter_particles.process_material = _shared_shatter_mat

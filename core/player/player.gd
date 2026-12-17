@@ -12,16 +12,26 @@ signal parry_succeeded
 signal died
 
 const PROJECTILE_SCENE: PackedScene = preload("res://core/projectiles/projectile.tscn")
-const ECHO_WAVE_SCENE: PackedScene = preload("res://core/projectiles/echo_wave.tscn")
-const AEGIS_PULSE_SCENE: PackedScene = preload("res://core/projectiles/aegis_pulse.tscn")
+const ECHO_WAVE_PATH: String = "res://core/projectiles/echo_wave.tscn"
+const AEGIS_PULSE_PATH: String = "res://core/projectiles/aegis_pulse.tscn"
 const PLAYER_ARROW_SCENE: PackedScene = preload("res://core/projectiles/player_arrow.tscn")
 const ELEMENTAL_ORB_SCENE: PackedScene = preload("res://core/projectiles/elemental_orb.tscn")
-const STARFALL_ZONE_SCENE: PackedScene = preload("res://core/projectiles/starfall_zone.tscn")
-const VEIL_RUNE_SCENE: PackedScene = preload("res://core/projectiles/veil_rune.tscn")
-const SERAPHIM_WISP_SCENE: PackedScene = preload("res://core/companions/seraphim_wisp.tscn")
+const STARFALL_ZONE_PATH: String = "res://core/projectiles/starfall_zone.tscn"
+const VEIL_RUNE_PATH: String = "res://core/projectiles/veil_rune.tscn"
+const SERAPHIM_WISP_PATH: String = "res://core/companions/seraphim_wisp.tscn"
 const HOMING_BOLT_SCENE: PackedScene = preload("res://core/projectiles/homing_bolt.tscn")
-const SMITE_PILLAR_SCENE: PackedScene = preload("res://core/projectiles/smite_pillar.tscn")
-const ULT_AOE_STRIKE_SCENE: PackedScene = preload("res://core/projectiles/ult_aoe_strike.tscn")
+const SMITE_PILLAR_PATH: String = "res://core/projectiles/smite_pillar.tscn"
+const ULT_AOE_STRIKE_PATH: String = "res://core/projectiles/ult_aoe_strike.tscn"
+
+static var _lazy_scene_cache: Dictionary = {}
+
+
+static func _get_lazy_scene(path: String) -> PackedScene:
+	if _lazy_scene_cache.has(path):
+		return _lazy_scene_cache[path] as PackedScene
+	var ps := load(path) as PackedScene
+	_lazy_scene_cache[path] = ps
+	return ps
 
 const COLOR_PARRY_SHIELD: Color = Color("#ffd95a")
 const COLOR_BLOCK_SHIELD: Color = Color(0.545098, 0.019608, 0.94902, 0.7) # Translucent #8b05f2
@@ -396,7 +406,7 @@ func _load_visual_sockets() -> void:
 		var char_path: String = "res://sprites/visuals/%s_visual.tscn" % String(vid)
 		if not ResourceLoader.exists(char_path):
 			continue
-		var char_scene := load(char_path) as PackedScene
+		var char_scene := _get_lazy_scene(char_path)
 		if char_scene == null:
 			continue
 		var inst := char_scene.instantiate() as Node2D
@@ -829,7 +839,7 @@ func _sync_companions() -> void:
 		var wisp_interval: float = WISP_INTERVAL_TABLE[mini(wisp_rank - 1, WISP_INTERVAL_TABLE.size() - 1)]
 		var wisp_parent: Node = get_parent()
 		while _active_wisps.size() < desired_wisps and wisp_parent != null:
-			var wisp := SERAPHIM_WISP_SCENE.instantiate() as SeraphimWisp
+			var wisp := _get_lazy_scene(SERAPHIM_WISP_PATH).instantiate() as SeraphimWisp
 			if wisp == null:
 				break
 			wisp.owner_player = self
@@ -1426,7 +1436,7 @@ func _spawn_dash_afterimage() -> void:
 
 
 func _spawn_veil_rune() -> void:
-	var rune := VEIL_RUNE_SCENE.instantiate() as VeilRune
+	var rune := _get_lazy_scene(VEIL_RUNE_PATH).instantiate() as VeilRune
 	if rune == null:
 		return
 	rune.global_position = global_position
@@ -1532,7 +1542,7 @@ func _activate_q_skill() -> void:
 			var offset: Vector2 = _get_aim_target_position(280.0, max_cast) - global_position
 			if offset.length() > max_cast:
 				offset = offset.normalized() * max_cast
-			var zone := STARFALL_ZONE_SCENE.instantiate() as StarfallZone
+			var zone := _get_lazy_scene(STARFALL_ZONE_PATH).instantiate() as StarfallZone
 			if zone != null:
 				zone.global_position = global_position + offset
 				zone.element_type = active_kit_id
@@ -1793,7 +1803,7 @@ func _spawn_ult_aoe_strike() -> void:
 	else:
 		target = nearby[randi() % nearby.size()]
 
-	var strike := ULT_AOE_STRIKE_SCENE.instantiate() as UltAoeStrike
+	var strike := _get_lazy_scene(ULT_AOE_STRIKE_PATH).instantiate() as UltAoeStrike
 	if strike == null:
 		return
 
@@ -1834,7 +1844,7 @@ func _update_skyward_smite(delta: float) -> void:
 		return
 
 	var chosen: Node2D = nearby[randi() % nearby.size()]
-	var pillar := SMITE_PILLAR_SCENE.instantiate() as SmitePillar
+	var pillar := _get_lazy_scene(SMITE_PILLAR_PATH).instantiate() as SmitePillar
 	if pillar != null:
 		var mult: float = SMITE_MULT_TABLE[mini(smite_rank - 1, SMITE_MULT_TABLE.size() - 1)]
 		pillar.global_position = chosen.global_position
@@ -2133,7 +2143,7 @@ func _update_blade_aura() -> void:
 	if is_instance_valid(_blade_aura):
 		_blade_aura.visible = show
 		if show:
-			_blade_aura.texture = ElementVfx.BLADE[active_kit_id]
+			_blade_aura.texture = ElementVfx.get_blade_texture(active_kit_id)
 			_blade_aura.frame = int(Time.get_ticks_msec() / 70) % ElementVfx.BLADE_FRAMES
 
 
@@ -2815,7 +2825,7 @@ func _trigger_frey_awakening_volley() -> void:
 
 
 func _spawn_echo_wave(dmg: float, wave_scale: float, kb_force: float, col: Color, wave_speed: float = 460.0) -> void:
-	var wave := ECHO_WAVE_SCENE.instantiate() as EchoWave
+	var wave := _get_lazy_scene(ECHO_WAVE_PATH).instantiate() as EchoWave
 	if wave == null:
 		return
 	var dir: Vector2 = Vector2.from_angle(_aim_angle)
@@ -3305,7 +3315,7 @@ func _on_perfect_parry_effects(impact_dir: Vector2 = Vector2.ZERO) -> void:
 
 
 func _spawn_aegis_pulse(radius: float, delete_bullets: bool, stun_dur: float, col: Color) -> void:
-	var pulse := AEGIS_PULSE_SCENE.instantiate() as AegisPulse
+	var pulse := _get_lazy_scene(AEGIS_PULSE_PATH).instantiate() as AegisPulse
 	if pulse == null:
 		return
 	pulse.global_position = global_position

@@ -684,6 +684,18 @@ func _ready() -> void:
 			_endless_btn.grab_focus()
 			_refresh_endless_preview()
 
+	# Quietly prewarm shared arena scenes & highlighted hero in background threads after the menu settles.
+	if not OS.has_feature("web"):
+		get_tree().create_timer(0.15).timeout.connect(func() -> void:
+			if is_inside_tree():
+				LOADING.warm_shared_arena()
+				var cdata: Dictionary = CHAR_DB.get_character(_selected_char_id)
+				var picks: Dictionary = _weapon_picks.get(_selected_char_id, {})
+				var pri_id := String(picks.get("primary", cdata.get("default_primary", "")))
+				var sec_id := String(picks.get("secondary", cdata.get("default_secondary", "")))
+				LOADING.warm_hero_loadout(_selected_char_id, pri_id, sec_id)
+		)
+
 
 func _cache_base_positions() -> void:
 	_base_positions = {
@@ -785,6 +797,9 @@ func _process(delta: float) -> void:
 		_trigger_lightning()
 		_lightning_cooldown = randf_range(4.5, 9.0)
 
+	# Harvest finished background arena/hero preloads (full speed during the 0.70s launch zoom)
+	LOADING.poll_background_warm(12 if launching else 6)
+
 
 func _snapped_offset(key: String, delta_vec: Vector2) -> Vector2:
 	var base: Vector2 = _base_positions.get(key, Vector2.ZERO)
@@ -830,6 +845,8 @@ func _apply_hero_visuals(play_flash: bool) -> void:
 	GameState.selected_character = _selected_char_id
 	GameState.selected_primary = pri_id
 	GameState.selected_secondary = sec_id
+	if _elapsed >= 0.15:
+		LOADING.warm_hero_loadout(_selected_char_id, pri_id, sec_id)
 
 	body_sprite.texture = _load_tex("characters/%s_%s_sheet.png" % [_selected_char_id, _hero_facing])
 	hero_glow_sprite.texture = _load_tex("characters/%s_%s_glow_sheet.png" % [_selected_char_id, _hero_facing])
@@ -1305,6 +1322,9 @@ func _start() -> void:
 	if launching or _active_modal != null:
 		return
 	launching = true
+	# Ensure shared arena + final chosen loadout are preloading during the 0.70s launch animation.
+	LOADING.warm_shared_arena()
+	LOADING.warm_hero_loadout(GameState.selected_character, GameState.selected_primary, GameState.selected_secondary)
 	var start_stream: AudioStream = load(START_SFX_PATH) as AudioStream if ResourceLoader.exists(START_SFX_PATH) else null
 	if start_stream != null:
 		AudioManager.play_stream(start_stream, -3.0)

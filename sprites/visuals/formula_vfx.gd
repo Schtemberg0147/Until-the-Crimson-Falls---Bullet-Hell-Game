@@ -5,22 +5,22 @@ extends Sprite2D
 ## deployable, charge_aura() / clear_aura() keep the charge-up round Shirou while the throw is held.
 
 const SHEETS := {
-	"acid": preload("res://sprites/vfx/formulas/acid_flask.png"), "acid_charged": preload("res://sprites/vfx/formulas/acid_charged_flask.png"),
-	"flare": preload("res://sprites/vfx/formulas/flare_flask.png"), "flare_charged": preload("res://sprites/vfx/formulas/flare_charged_flask.png"),
-	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_flask.png"), "shrapnel_charged": preload("res://sprites/vfx/formulas/shrapnel_charged_flask.png"),
-	"ward": preload("res://sprites/vfx/formulas/ward_flask.png"), "ward_charged": preload("res://sprites/vfx/formulas/ward_charged_flask.png"),
+	"acid": "res://sprites/vfx/formulas/acid_flask.png", "acid_charged": "res://sprites/vfx/formulas/acid_charged_flask.png",
+	"flare": "res://sprites/vfx/formulas/flare_flask.png", "flare_charged": "res://sprites/vfx/formulas/flare_charged_flask.png",
+	"shrapnel": "res://sprites/vfx/formulas/shrapnel_flask.png", "shrapnel_charged": "res://sprites/vfx/formulas/shrapnel_charged_flask.png",
+	"ward": "res://sprites/vfx/formulas/ward_flask.png", "ward_charged": "res://sprites/vfx/formulas/ward_charged_flask.png",
 }
 const ZONE := {
-	"acid": preload("res://sprites/vfx/formulas/acid_zone.png"), "acid_charged": preload("res://sprites/vfx/formulas/acid_charged_zone.png"),
-	"flare": preload("res://sprites/vfx/formulas/flare_zone.png"), "flare_charged": preload("res://sprites/vfx/formulas/flare_charged_zone.png"),
-	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_zone.png"), "shrapnel_charged": preload("res://sprites/vfx/formulas/shrapnel_charged_zone.png"),
-	"ward": preload("res://sprites/vfx/formulas/ward_zone.png"), "ward_charged": preload("res://sprites/vfx/formulas/ward_charged_zone.png"),
+	"acid": "res://sprites/vfx/formulas/acid_zone.png", "acid_charged": "res://sprites/vfx/formulas/acid_charged_zone.png",
+	"flare": "res://sprites/vfx/formulas/flare_zone.png", "flare_charged": "res://sprites/vfx/formulas/flare_charged_zone.png",
+	"shrapnel": "res://sprites/vfx/formulas/shrapnel_zone.png", "shrapnel_charged": "res://sprites/vfx/formulas/shrapnel_charged_zone.png",
+	"ward": "res://sprites/vfx/formulas/ward_zone.png", "ward_charged": "res://sprites/vfx/formulas/ward_charged_zone.png",
 }
 const AURA := {
-	"acid": preload("res://sprites/vfx/formulas/acid_aura.png"),
-	"flare": preload("res://sprites/vfx/formulas/flare_aura.png"),
-	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_aura.png"),
-	"ward": preload("res://sprites/vfx/formulas/ward_aura.png"),
+	"acid": "res://sprites/vfx/formulas/acid_aura.png",
+	"flare": "res://sprites/vfx/formulas/flare_aura.png",
+	"shrapnel": "res://sprites/vfx/formulas/shrapnel_aura.png",
+	"ward": "res://sprites/vfx/formulas/ward_aura.png",
 }
 const FLASK_FRAMES := 6
 const AURA_FRAMES := 6
@@ -46,6 +46,21 @@ var _loop: int = 6
 var _t: float = 0.0
 
 static var _unshaded_mat: CanvasItemMaterial = null
+static var _tex_cache: Dictionary = {}
+
+
+static func _tex(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		return _tex_cache[path] as Texture2D
+	var t := load(path) as Texture2D
+	_tex_cache[path] = t
+	return t
+
+
+static func get_sheet_texture(key: String) -> Texture2D:
+	if not SHEETS.has(key):
+		return null
+	return _tex(String(SHEETS[key]))
 
 
 static func _get_unshaded_mat() -> CanvasItemMaterial:
@@ -64,7 +79,7 @@ static func key_of(formula: String) -> String:
 ## then calls on_land.
 static func throw(parent: Node, from: Vector2, to: Vector2, formula: String, charged: bool, on_land: Callable) -> void:
 	var s := Sprite2D.new()
-	s.texture = SHEETS[key_of(formula) + ("_charged" if charged else "")]
+	s.texture = _tex(String(SHEETS[key_of(formula) + ("_charged" if charged else "")]))
 	s.hframes = FLASK_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.material = _get_unshaded_mat()
@@ -93,7 +108,7 @@ static func throw(parent: Node, from: Vector2, to: Vector2, formula: String, cha
 static func attach(host: Node2D, formula: String, radius: float, charged: bool = false) -> void:
 	var key: String = key_of(formula) + ("_charged" if charged else "")
 	var s := FormulaVfx.new()
-	s.texture = ZONE[key]
+	s.texture = _tex(String(ZONE[key]))
 	s._land = ZONE_FRAMES[key][0]
 	s._loop = ZONE_FRAMES[key][1]
 	s.hframes = s._land + s._loop
@@ -118,7 +133,7 @@ static func charge_aura(host: Node2D, formula: String, ratio: float) -> void:
 		s.material = _get_unshaded_mat()
 		s.z_index = 1
 		host.add_child(s)
-	s.texture = AURA[key_of(formula)] # follows a kit switch mid-charge
+	s.texture = _tex(String(AURA[key_of(formula)])) # follows a kit switch mid-charge
 	s.scale = Vector2.ONE * lerpf(0.65, 1.0, ratio)
 	s.modulate = Color(1.4, 1.3, 1.15, 1.0) if ratio >= 1.0 else Color(1.0, 1.0, 1.0, lerpf(0.35, 0.95, ratio))
 

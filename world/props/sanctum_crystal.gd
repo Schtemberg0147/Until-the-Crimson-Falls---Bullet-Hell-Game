@@ -3,6 +3,8 @@ class_name SanctumCrystal
 extends StaticBody2D
 
 const FogTextures = preload("res://world/lighting/fog_textures.gd")
+
+static var _shared_shatter_mat: ParticleProcessMaterial = null
 const CRYSTAL_VISUAL_PATH: String = "res://sprites/visuals/sanctum_crystal_visual.tscn"
 
 @export var max_hp: float = 90.0
@@ -264,27 +266,29 @@ func _setup_lighting_and_particles() -> void:
 		shatter_particles.lifetime = 0.6
 		shatter_particles.emitting = false
 
-		var mat := ParticleProcessMaterial.new()
-		mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-		mat.emission_sphere_radius = 14.0
-		mat.direction = Vector3(0.0, -1.0, 0.0)
-		mat.spread = 180.0
-		mat.gravity = Vector3(0.0, 130.0, 0.0)
-		mat.initial_velocity_min = 80.0
-		mat.initial_velocity_max = 195.0
-		mat.damping_min = 120.0
-		mat.damping_max = 190.0
-		mat.scale_min = 0.24
-		mat.scale_max = 0.48
+		if _shared_shatter_mat == null:
+			var mat := ParticleProcessMaterial.new()
+			mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+			mat.emission_sphere_radius = 14.0
+			mat.direction = Vector3(0.0, -1.0, 0.0)
+			mat.spread = 180.0
+			mat.gravity = Vector3(0.0, 130.0, 0.0)
+			mat.initial_velocity_min = 80.0
+			mat.initial_velocity_max = 195.0
+			mat.damping_min = 120.0
+			mat.damping_max = 190.0
+			mat.scale_min = 0.24
+			mat.scale_max = 0.48
 
-		var grad := Gradient.new()
-		grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-		grad.colors = PackedColorArray([
-			Color(0.85, 1.0, 0.97, 1.0),
-			Color(0.24, 0.90, 0.77, 0.90),
-			Color(0.08, 0.35, 0.32, 0.0),
-		])
-		var grad_tex := GradientTexture1D.new()
-		grad_tex.gradient = grad
-		mat.color_ramp = grad_tex
-		shatter_particles.process_material = mat
+			var grad := Gradient.new()
+			grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+			grad.colors = PackedColorArray([
+				Color(0.85, 1.0, 0.97, 1.0),
+				Color(0.24, 0.90, 0.77, 0.90),
+				Color(0.08, 0.35, 0.32, 0.0),
+			])
+			var grad_tex := GradientTexture1D.new()
+			grad_tex.gradient = grad
+			mat.color_ramp = grad_tex
+			_shared_shatter_mat = mat
+		shatter_particles.process_material = _shared_shatter_mat

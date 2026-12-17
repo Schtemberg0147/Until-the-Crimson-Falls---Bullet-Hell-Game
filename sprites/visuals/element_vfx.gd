@@ -4,82 +4,82 @@ extends Node2D
 ## Drawn flying right, so it follows the orb's rotation. spawn_hit() leaves the impact burst in the world.
 
 const ORB := {
-	"fire": preload("res://sprites/vfx/elements/fire_orb.png"),
-	"ice": preload("res://sprites/vfx/elements/ice_orb.png"),
-	"wind": preload("res://sprites/vfx/elements/wind_orb.png"),
-	"lightning": preload("res://sprites/vfx/elements/lightning_orb.png"),
-	"fire_arrow": preload("res://sprites/vfx/elements/fire_arrow_orb.png"), # Frey's burning bow shot
+	"fire": "res://sprites/vfx/elements/fire_orb.png",
+	"ice": "res://sprites/vfx/elements/ice_orb.png",
+	"wind": "res://sprites/vfx/elements/wind_orb.png",
+	"lightning": "res://sprites/vfx/elements/lightning_orb.png",
+	"fire_arrow": "res://sprites/vfx/elements/fire_arrow_orb.png", # Frey's burning bow shot
 	# Frey's fully charged bow shots: bigger, with extra layers, so a full charge is obvious.
-	"fire_arrow_charged": preload("res://sprites/vfx/elements/fire_arrow_charged_orb.png"),
-	"ice_charged": preload("res://sprites/vfx/elements/ice_charged_orb.png"),
-	"wind_charged": preload("res://sprites/vfx/elements/wind_charged_orb.png"),
-	"lightning_charged": preload("res://sprites/vfx/elements/lightning_charged_orb.png"),
+	"fire_arrow_charged": "res://sprites/vfx/elements/fire_arrow_charged_orb.png",
+	"ice_charged": "res://sprites/vfx/elements/ice_charged_orb.png",
+	"wind_charged": "res://sprites/vfx/elements/wind_charged_orb.png",
+	"lightning_charged": "res://sprites/vfx/elements/lightning_charged_orb.png",
 	# Shirou's kit shots (vfx/source/build_formulas.py): brass needles and homing ward bolts.
-	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_orb.png"),
-	"ward": preload("res://sprites/vfx/formulas/ward_orb.png"),
+	"shrapnel": "res://sprites/vfx/formulas/shrapnel_orb.png",
+	"ward": "res://sprites/vfx/formulas/ward_orb.png",
 	# Kyle's projections (vfx/source/build_kyle_vfx.py), one per aura form, plus full charges:
 	# Rend claw wave, Bulwark aura wall, Breaker rail lance, Overdrive vortex bolt.
-	"kyle_rend": preload("res://sprites/vfx/kyle/kyle_rend_orb.png"),
-	"kyle_rend_charged": preload("res://sprites/vfx/kyle/kyle_rend_charged_orb.png"),
-	"kyle_bulwark": preload("res://sprites/vfx/kyle/kyle_bulwark_orb.png"),
-	"kyle_bulwark_charged": preload("res://sprites/vfx/kyle/kyle_bulwark_charged_orb.png"),
-	"kyle_breaker": preload("res://sprites/vfx/kyle/kyle_breaker_orb.png"),
-	"kyle_breaker_charged": preload("res://sprites/vfx/kyle/kyle_breaker_charged_orb.png"),
-	"kyle_vortex": preload("res://sprites/vfx/kyle/kyle_vortex_orb.png"),
-	"kyle_vortex_charged": preload("res://sprites/vfx/kyle/kyle_vortex_charged_orb.png"),
+	"kyle_rend": "res://sprites/vfx/kyle/kyle_rend_orb.png",
+	"kyle_rend_charged": "res://sprites/vfx/kyle/kyle_rend_charged_orb.png",
+	"kyle_bulwark": "res://sprites/vfx/kyle/kyle_bulwark_orb.png",
+	"kyle_bulwark_charged": "res://sprites/vfx/kyle/kyle_bulwark_charged_orb.png",
+	"kyle_breaker": "res://sprites/vfx/kyle/kyle_breaker_orb.png",
+	"kyle_breaker_charged": "res://sprites/vfx/kyle/kyle_breaker_charged_orb.png",
+	"kyle_vortex": "res://sprites/vfx/kyle/kyle_vortex_orb.png",
+	"kyle_vortex_charged": "res://sprites/vfx/kyle/kyle_vortex_charged_orb.png",
 }
 const HIT := {
-	"fire": preload("res://sprites/vfx/elements/fire_hit.png"),
-	"ice": preload("res://sprites/vfx/elements/ice_hit.png"),
-	"wind": preload("res://sprites/vfx/elements/wind_hit.png"),
-	"lightning": preload("res://sprites/vfx/elements/lightning_hit.png"),
-	"fire_arrow": preload("res://sprites/vfx/elements/fire_arrow_hit.png"),
-	"fire_arrow_charged": preload("res://sprites/vfx/elements/fire_arrow_charged_hit.png"),
+	"fire": "res://sprites/vfx/elements/fire_hit.png",
+	"ice": "res://sprites/vfx/elements/ice_hit.png",
+	"wind": "res://sprites/vfx/elements/wind_hit.png",
+	"lightning": "res://sprites/vfx/elements/lightning_hit.png",
+	"fire_arrow": "res://sprites/vfx/elements/fire_arrow_hit.png",
+	"fire_arrow_charged": "res://sprites/vfx/elements/fire_arrow_charged_hit.png",
 	# Shirou's kits: acid splash, phosphor starburst, needle burst, ward rune pulse.
-	"acid": preload("res://sprites/vfx/formulas/acid_hit.png"),
-	"flare": preload("res://sprites/vfx/formulas/flare_hit.png"),
-	"shrapnel": preload("res://sprites/vfx/formulas/shrapnel_hit.png"),
-	"ward": preload("res://sprites/vfx/formulas/ward_hit.png"),
+	"acid": "res://sprites/vfx/formulas/acid_hit.png",
+	"flare": "res://sprites/vfx/formulas/flare_hit.png",
+	"shrapnel": "res://sprites/vfx/formulas/shrapnel_hit.png",
+	"ward": "res://sprites/vfx/formulas/ward_hit.png",
 	# Kyle: claw marks torn across the target; his projections land with the same rake.
-	"kyle_hit": preload("res://sprites/vfx/kyle/kyle_hit.png"),
-	"kyle_hit_charged": preload("res://sprites/vfx/kyle/kyle_hit_charged.png"),
-	"kyle_bulwark_slam": preload("res://sprites/vfx/kyle/kyle_bulwark_slam.png"), # Bulwark's palm-slam shockwave
-	"shirou_hit": preload("res://sprites/vfx/shirou/shirou_hit.png"), # spear puncture star
-	"shirou_hit_charged": preload("res://sprites/vfx/shirou/shirou_hit_charged.png"),
-	"kyle_rend": preload("res://sprites/vfx/kyle/kyle_hit.png"),
-	"kyle_bulwark": preload("res://sprites/vfx/kyle/kyle_hit.png"),
-	"kyle_breaker": preload("res://sprites/vfx/kyle/kyle_hit.png"),
-	"kyle_vortex": preload("res://sprites/vfx/kyle/kyle_hit.png"),
+	"kyle_hit": "res://sprites/vfx/kyle/kyle_hit.png",
+	"kyle_hit_charged": "res://sprites/vfx/kyle/kyle_hit_charged.png",
+	"kyle_bulwark_slam": "res://sprites/vfx/kyle/kyle_bulwark_slam.png", # Bulwark's palm-slam shockwave
+	"shirou_hit": "res://sprites/vfx/shirou/shirou_hit.png", # spear puncture star
+	"shirou_hit_charged": "res://sprites/vfx/shirou/shirou_hit_charged.png",
+	"kyle_rend": "res://sprites/vfx/kyle/kyle_hit.png",
+	"kyle_bulwark": "res://sprites/vfx/kyle/kyle_hit.png",
+	"kyle_breaker": "res://sprites/vfx/kyle/kyle_hit.png",
+	"kyle_vortex": "res://sprites/vfx/kyle/kyle_hit.png",
 }
 ## Frey's dash trails, drawn along +x over DASH_LENGTH sheet pixels from the start of the dash to its end.
 const DASH := {
-	"fire": preload("res://sprites/vfx/elements/fire_dash.png"),
-	"ice": preload("res://sprites/vfx/elements/ice_dash.png"),
-	"wind": preload("res://sprites/vfx/elements/wind_dash.png"),
-	"lightning": preload("res://sprites/vfx/elements/lightning_dash.png"),
+	"fire": "res://sprites/vfx/elements/fire_dash.png",
+	"ice": "res://sprites/vfx/elements/ice_dash.png",
+	"wind": "res://sprites/vfx/elements/wind_dash.png",
+	"lightning": "res://sprites/vfx/elements/lightning_dash.png",
 }
 const DASH_FRAMES := 6
 ## Flame ring that whirls round Frey for the length of a fire dash.
-const FIRE_SPIN := preload("res://sprites/vfx/elements/fire_spin.png")
+const FIRE_SPIN_PATH := "res://sprites/vfx/elements/fire_spin.png"
 const DASH_LENGTH := 108.0
 ## Frey's sword: a looping sheath on the blade, and the crescent each swing leaves.
 const BLADE := {
-	"fire": preload("res://sprites/vfx/elements/fire_blade.png"),
-	"ice": preload("res://sprites/vfx/elements/ice_blade.png"),
-	"wind": preload("res://sprites/vfx/elements/wind_blade.png"),
-	"lightning": preload("res://sprites/vfx/elements/lightning_blade.png"),
+	"fire": "res://sprites/vfx/elements/fire_blade.png",
+	"ice": "res://sprites/vfx/elements/ice_blade.png",
+	"wind": "res://sprites/vfx/elements/wind_blade.png",
+	"lightning": "res://sprites/vfx/elements/lightning_blade.png",
 }
 const SLASH := {
-	"fire": preload("res://sprites/vfx/elements/fire_slash.png"),
-	"ice": preload("res://sprites/vfx/elements/ice_slash.png"),
-	"wind": preload("res://sprites/vfx/elements/wind_slash.png"),
-	"lightning": preload("res://sprites/vfx/elements/lightning_slash.png"),
-	"kyle": preload("res://sprites/vfx/kyle/kyle_slash.png"), # Kyle's three-claw rake
-	"kyle_heavy": preload("res://sprites/vfx/kyle/kyle_slam.png"), # his charged four-claw cleave
+	"fire": "res://sprites/vfx/elements/fire_slash.png",
+	"ice": "res://sprites/vfx/elements/ice_slash.png",
+	"wind": "res://sprites/vfx/elements/wind_slash.png",
+	"lightning": "res://sprites/vfx/elements/lightning_slash.png",
+	"kyle": "res://sprites/vfx/kyle/kyle_slash.png", # Kyle's three-claw rake
+	"kyle_heavy": "res://sprites/vfx/kyle/kyle_slam.png", # his charged four-claw cleave
 	# Shirou's spear (vfx/source/build_shirou_vfx.py): thrust and sweep alternate, a drill lance when charged.
-	"shirou_thrust": preload("res://sprites/vfx/shirou/shirou_thrust.png"),
-	"shirou_sweep": preload("res://sprites/vfx/shirou/shirou_sweep.png"),
-	"shirou_heavy": preload("res://sprites/vfx/shirou/shirou_drive.png"),
+	"shirou_thrust": "res://sprites/vfx/shirou/shirou_thrust.png",
+	"shirou_sweep": "res://sprites/vfx/shirou/shirou_sweep.png",
+	"shirou_heavy": "res://sprites/vfx/shirou/shirou_drive.png",
 }
 const BLADE_FRAMES := 6
 const SLASH_FRAMES := 6
@@ -104,10 +104,25 @@ var _t: float = 0.0
 @onready var _sprite: Sprite2D = $Sprite
 
 static var _unshaded_mat: CanvasItemMaterial = null
+static var _tex_cache: Dictionary = {} # path -> Texture2D
 static var _hit_pool: _HitPool = null
 static var _hit_frame: int = -1
 static var _hit_frame_count: int = 0
 const MAX_HITS_PER_FRAME: int = 4
+
+
+static func _tex(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		return _tex_cache[path] as Texture2D
+	var t := load(path) as Texture2D
+	_tex_cache[path] = t
+	return t
+
+
+static func get_blade_texture(element: String) -> Texture2D:
+	if not BLADE.has(element):
+		return null
+	return _tex(String(BLADE[element]))
 
 
 class _HitPool:
@@ -148,7 +163,7 @@ class _HitPool:
 		_cursor = (chosen_idx + 1) % POOL_COUNT
 
 		var sp := chosen["sprite"] as Sprite2D
-		sp.texture = ElementVfx.HIT[element]
+		sp.texture = ElementVfx._tex(String(ElementVfx.HIT[element]))
 		sp.hframes = ElementVfx.HIT_FRAMES
 		sp.frame = 0
 		sp.scale = Vector2.ONE * (radius / float(ElementVfx.HIT_REACH[element])) if radius > 0.0 else Vector2.ONE
@@ -212,7 +227,7 @@ func _ready() -> void:
 
 func setup(element: String) -> void:
 	var key: String = element if ORB.has(element) else "fire"
-	$Sprite.texture = ORB[key]
+	$Sprite.texture = _tex(String(ORB[key]))
 	_fps = FPS[key]
 	_t = 0.0 # pooled shots reuse this node, so every launch replays the cast
 
@@ -260,7 +275,7 @@ static func spawn_dash(parent: Node, from: Vector2, to: Vector2, element: String
 	if parent == null or not DASH.has(element) or from.distance_squared_to(to) < 1.0:
 		return
 	var s := Sprite2D.new()
-	s.texture = DASH[element]
+	s.texture = _tex(String(DASH[element]))
 	s.hframes = DASH_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.material = _get_unshaded_mat()
@@ -280,7 +295,7 @@ static func spawn_dash(parent: Node, from: Vector2, to: Vector2, element: String
 ## Whirls the fire ring round host for `duration` seconds, then fades it out.
 static func attach_fire_spin(host: Node2D, duration: float) -> void:
 	var s := Sprite2D.new()
-	s.texture = FIRE_SPIN
+	s.texture = _tex(FIRE_SPIN_PATH)
 	s.hframes = DASH_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.material = _get_unshaded_mat()
@@ -298,7 +313,7 @@ static func attach_fire_spin(host: Node2D, duration: float) -> void:
 static func make_blade_sprite() -> Sprite2D:
 	var s := Sprite2D.new()
 	s.hframes = BLADE_FRAMES
-	s.texture = BLADE["fire"]
+	s.texture = _tex(String(BLADE["fire"]))
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.material = _get_unshaded_mat()
 	s.z_index = 1
@@ -310,7 +325,7 @@ static func spawn_slash(parent: Node, pos: Vector2, aim: float, element: String,
 	if parent == null or not SLASH.has(element):
 		return
 	var s := Sprite2D.new()
-	s.texture = SLASH[element]
+	s.texture = _tex(String(SLASH[element]))
 	s.hframes = SLASH_FRAMES
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.material = _get_unshaded_mat()
